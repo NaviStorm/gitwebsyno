@@ -1,28 +1,95 @@
 # gitwebsyno
 
-Interface web façon GitHub pour les dépôts de Git Server (Synology) : navigation dans le code, **pull requests**, **paramètres de dépôt**, **comptes, organisations et équipes**, et accès git en **HTTPS** et en **SSH** (port 2222) avec contrôle des droits.
-Sans dépendance Python : bibliothèque standard, `git`, `openssh-server` et `curl` dans l'image.
+[Français](#français) · [English](#english)
+
+---
+
+## Français
+
+Interface web façon GitHub pour les dépôts de Git Server (Synology) : navigation dans le code, **pull requests**, **paramètres de dépôt**, **comptes, organisations et équipes**, et accès git en **HTTPS** et en **SSH** avec contrôle des droits.
+
+Sans dépendance Python : la bibliothèque standard et `git` suffisent (plus `openssh-server` pour le SSH intégré, et `curl` pour les hooks).
 
 Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 
-## Installation et mise à jour
+### Fonctions
+- **Code** : arborescence, fichiers avec coloration, README, commits, branches, tags, comparaison, diff unifié ou côte à côte.
+- **Pull requests** : création dans le navigateur ou au push (`git push -o pr.title="…"`), commentaires Markdown, brouillons, fusion (commit de fusion, squash, avance rapide), détection des conflits.
+- **Comptes** : connexion, jetons d'accès, clés SSH, administrateur initial, commande `reset-admin`.
+- **Organisations** : un dossier sous `/volume1/git` = une organisation (`novaos/app.git` → `/novaos/app`). Les dépôts de la racine et les espaces personnels fonctionnent aussi.
+- **Rôles** lecture / écriture / propriétaire, sur une organisation ou sur un dépôt, donnés à un utilisateur ou à une équipe. Le plus élevé l'emporte.
+- **Paramètres de dépôt** : branches protégées, qui peut fusionner, force-push, accès, clés de déploiement, renommage, transfert, archivage, suppression.
+- **Accès git** : HTTPS (mot de passe ou jeton), SSH intégré sur le port 2222 (clés par compte, clés de déploiement), et l'accès SSH DSM historique, qui reste valable.
 
-1. Copier ce dossier (dont le sous-dossier `gws/`) sur le NAS, par ex. `/volume1/Documents/docker/gitwebsyno`.
-2. Dans `docker-compose.yml`, mettre `ADMIN_USER` (et éventuellement `ADMIN_PASSWORD`) et `SSH_CLONE_URL`.
-3. En SSH : `cd /volume1/Documents/docker/gitwebsyno && sudo docker compose up -d --build`.
-4. Ouvrir `http://IP_DU_NAS:8200` et se connecter (mot de passe aléatoire dans `sudo docker logs gitwebsyno` si `ADMIN_PASSWORD` est vide).
+### Installation
+Trois possibilités, détaillées dans le manuel (section 1) :
+
+| Mode | SSH intégré (2222) | Pour qui |
+|---|---|---|
+| **Docker** sur le NAS (Container Manager) | Oui | Recommandé |
+| **Directement sur DSM** (paquet Python 3) | Non | NAS sans Docker |
+| **VM Ubuntu** (ou tout Linux), dépôts montés en NFS | Oui | Si tu préfères une VM |
+
+Avec Docker :
+1. Copier ce dossier (dont `gws/`) sur le NAS, par ex. `/volume1/Documents/docker/gitwebsyno`.
+2. Dans `docker-compose.yml`, renseigner `ADMIN_USER` (et éventuellement `ADMIN_PASSWORD`) et `SSH_CLONE_URL`.
+3. `cd /volume1/Documents/docker/gitwebsyno && sudo docker compose up -d --build`
+4. Ouvrir `http://IP_DU_NAS:8200`. Sans `ADMIN_PASSWORD`, le mot de passe est dans `sudo docker logs gitwebsyno`.
 
 Mot de passe perdu : `sudo docker exec gitwebsyno reset-admin`.
 
-## En bref
+### Utilisation rapide
+```sh
+git clone http://IP_DU_NAS:8200/novaos/app.git              # identifiant + mot de passe ou jeton
+git clone ssh://git@IP_DU_NAS:2222/novaos/app.git           # clé ajoutée dans « Mon compte »
+git push -o pr.title="Mon titre" origin ma-branche          # crée la pull request
+```
 
-- **Organisations** = dossiers sous `/volume1/git` (`novaos/app.git` → `/novaos/app`). Les dépôts de la racine continuent de marcher.
-- **Rôles** lecture / écriture / propriétaire, sur une organisation ou sur un dépôt, donnés à un utilisateur ou à une équipe. Le plus élevé l'emporte.
-- **Cloner** : `git clone http://IP_DU_NAS:8200/novaos/app.git` (mot de passe ou jeton) ou `git clone ssh://git@mon-nas.example:2222/novaos/app.git` (clé ajoutée dans Mon compte). L'accès SSH DSM historique reste valable.
-- **PR au push** : `git push -o pr.title="Mon titre" origin ma-branche`.
-- Base SQLite et clés d'hôte SSH dans `./data` : à sauvegarder.
+### Code
+`server.py` est le lanceur. Le code est découpé en modules dans `gws/` (voir la fin du manuel). Les anciennes versions se trouvent dans `_ancienne_version/` (explorateur seul) et `_sauvegarde_avant_utilisateurs/` (avec PR, sans comptes).
 
-## Code
+---
 
-`server.py` est le lanceur ; le code est découpé en modules dans `gws/` (voir la fin du manuel).
-L'ancienne version sans comptes est sauvegardée dans `_sauvegarde_avant_utilisateurs/`.
+## English
+
+A GitHub-style web interface for Synology Git Server repositories: code browsing, **pull requests**, **repository settings**, **accounts, organizations and teams**, and git access over **HTTPS** and **SSH** with permission checks.
+
+No Python dependencies: the standard library and `git` are enough (plus `openssh-server` for the built-in SSH server, and `curl` for the hooks).
+
+The full user guide is in [MANUEL_EN.md](MANUEL_EN.md) (French: [MANUEL.md](MANUEL.md)). The user interface is in French.
+
+### Features
+- **Code**: file tree, syntax-highlighted files, README, commits, branches, tags, compare, unified or side-by-side diff.
+- **Pull requests**: created in the browser or on push (`git push -o pr.title="…"`), Markdown comments, drafts, merge (merge commit, squash, fast-forward), conflict detection.
+- **Accounts**: sign-in, access tokens, SSH keys, initial administrator, `reset-admin` command.
+- **Organizations**: a folder under `/volume1/git` is an organization (`novaos/app.git` → `/novaos/app`). Top-level repositories and personal spaces work too.
+- **Roles**: read / write / owner, on an organization or on a single repository, granted to a user or to a team. The highest one wins.
+- **Repository settings**: protected branches, who may merge, force-push, access, deploy keys, rename, transfer, archive, delete.
+- **Git access**: HTTPS (password or token), built-in SSH on port 2222 (per-account keys, deploy keys), and the existing DSM SSH access, which keeps working.
+
+### Installation
+Three options, described in the guide (section 1):
+
+| Mode | Built-in SSH (2222) | When to use |
+|---|---|---|
+| **Docker** on the NAS (Container Manager) | Yes | Recommended |
+| **Directly on DSM** (Python 3 package) | No | NAS without Docker |
+| **Ubuntu VM** (or any Linux), repositories mounted over NFS | Yes | If you prefer a VM |
+
+With Docker:
+1. Copy this folder (including `gws/`) to the NAS, e.g. `/volume1/Documents/docker/gitwebsyno`.
+2. In `docker-compose.yml`, set `ADMIN_USER` (and optionally `ADMIN_PASSWORD`) and `SSH_CLONE_URL`.
+3. `cd /volume1/Documents/docker/gitwebsyno && sudo docker compose up -d --build`
+4. Open `http://NAS_IP:8200`. Without `ADMIN_PASSWORD`, the password is printed in `sudo docker logs gitwebsyno`.
+
+Lost password: `sudo docker exec gitwebsyno reset-admin`.
+
+### Quick start
+```sh
+git clone http://NAS_IP:8200/novaos/app.git                 # user name + password or token
+git clone ssh://git@NAS_IP:2222/novaos/app.git              # key added under "Mon compte" (My account)
+git push -o pr.title="My title" origin my-branch            # opens the pull request
+```
+
+### Code
+`server.py` is the launcher. The code is split into modules in `gws/` (see the end of the guide). Earlier versions are kept in `_ancienne_version/` (browser only) and `_sauvegarde_avant_utilisateurs/` (with PRs, no accounts).

@@ -1,5 +1,7 @@
 # gitwebsyno — manuel d'utilisation
 
+*English version: [MANUEL_EN.md](MANUEL_EN.md)*
+
 gitwebsyno est l'interface web de tes dépôts Git Server (Synology). Elle sert à parcourir le code, à gérer des pull requests (PR), à régler chaque dépôt et, depuis cette version, à gérer **des comptes, des organisations et des équipes**, avec un accès git en **HTTPS** et en **SSH** propre à gitwebsyno.
 
 Adresse : `http://IP_DU_NAS:8200`
@@ -10,13 +12,28 @@ Adresse : `http://IP_DU_NAS:8200`
 
 ## 1. Installer ou mettre à jour
 
-### Mise à jour du conteneur existant
+Trois façons d'installer gitwebsyno :
+
+| Mode | SSH intégré (port 2222) | Pour qui |
+|---|---|---|
+| [1.1 Docker sur le NAS](#11-avec-docker-sur-le-nas-recommandé) | Oui | Recommandé |
+| [1.2 Directement sur DSM](#12-directement-sur-dsm-sans-docker) | Non | NAS sans Docker / Container Manager |
+| [1.3 VM Ubuntu (ou tout Linux)](#13-dans-une-vm-ubuntu-ou-tout-linux) | Oui | Si tu préfères une VM |
+
+Dans les trois cas, l'accès SSH DSM existant aux dépôts reste valable.
+
+### 1.1 Avec Docker sur le NAS (recommandé)
 Sur le NAS, en SSH :
 ```sh
 cd /volume1/Documents/docker/gitwebsyno
 # copier ici : server.py, le dossier gws/, Dockerfile, docker-compose.yml, install-hooks.sh, README.md, MANUEL.md
 sudo docker compose up -d --build
 sudo docker logs -f gitwebsyno        # Ctrl+C pour quitter
+```
+Depuis le Mac, la copie se fait par exemple avec :
+```sh
+scp -O -r server.py gws Dockerfile docker-compose.yml install-hooks.sh README.md MANUEL.md \
+    UTILISATEUR@IP_DU_NAS:/volume1/Documents/docker/gitwebsyno/
 ```
 Les logs doivent afficher :
 ```
@@ -27,18 +44,84 @@ N dépôt(s) trouvé(s), N organisation(s)
 SSH intégré : port 2222 (utilisateur git)
 ```
 
+### 1.2 Directement sur DSM, sans Docker
+gitwebsyno n'a besoin que de Python et de git, que le NAS fournit. **Le SSH intégré n'est pas disponible dans ce mode** (il faut un sshd dédié) : on clone en HTTPS, ou avec l'accès SSH DSM habituel.
+
+1. Installe **Python 3** (3.9 ou plus récent) depuis le Centre de paquets. git est fourni par le paquet Git Server.
+2. Copie les fichiers, par exemple dans `/volume1/Documents/gitwebsyno` :
+   ```sh
+   scp -O -r server.py gws install-hooks.sh README.md MANUEL.md UTILISATEUR@IP_DU_NAS:/volume1/Documents/gitwebsyno/
+   ```
+3. Premier essai, à la main :
+   ```sh
+   cd /volume1/Documents/gitwebsyno
+   sudo env REPOS_DIR=/volume1/git DATA_DIR=/volume1/Documents/gitwebsyno/data PORT=8200 SSH_PORT=0 \
+     HOOK_URL=http://127.0.0.1:8200 ADMIN_USER=theo SITE_TITLE="Dépôts NovaOS" python3 server.py
+   ```
+   Ouvre `http://IP_DU_NAS:8200` : le mot de passe de `theo` s'affiche dans le terminal. Ctrl+C pour arrêter.
+4. Démarrage automatique : **Panneau de configuration → Planificateur de tâches → Créer → Tâche déclenchée → Script défini par l'utilisateur**, utilisateur `root`, événement **Démarrage**, avec la même commande sans `sudo`, suivie de `>> /volume1/Documents/gitwebsyno/gitwebsyno.log 2>&1 &`.
+
+Lancé en `root`, gitwebsyno passe outre les ACL Synology comme dans le conteneur, et rend ensuite les fichiers écrits à leur propriétaire.
+Mot de passe perdu : `sudo env DATA_DIR=/volume1/Documents/gitwebsyno/data python3 server.py reset-admin`.
+
+### 1.3 Dans une VM Ubuntu (ou tout Linux)
+Tout fonctionne, SSH intégré compris. Les dépôts restent sur le NAS et sont montés en NFS dans la VM : l'accès SSH DSM continue de marcher sur les mêmes dossiers.
+
+**Sur le NAS** : Panneau de configuration → Services de fichiers → **NFS** → activer. Puis Dossier partagé `git` → Modifier → **Autorisations NFS** → ajouter l'IP de la VM, privilège **Lecture/Écriture**, squash **« Aucun mappage »** (sinon root ne peut pas écrire dans les dépôts).
+
+**Dans la VM** :
+```sh
+sudo apt install -y git openssh-server curl python3 nfs-common
+sudo mkdir -p /srv/git /opt/gitwebsyno/data
+echo "IP_DU_NAS:/volume1/git /srv/git nfs defaults,_netdev 0 0" | sudo tee -a /etc/fstab
+sudo mount /srv/git
+# compte « git » des clones SSH (même rôle que dans l'image Docker : uid 0, commandes forcées uniquement)
+sudo useradd -o -u 0 -g 0 -M -N -d /run/gitwebsyno -s /bin/sh git && sudo usermod -p '*' git
+# le code
+sudo git clone https://github.com/NaviStorm/gitwebsyno /opt/gitwebsyno-src
+sudo cp -r /opt/gitwebsyno-src/server.py /opt/gitwebsyno-src/gws /opt/gitwebsyno/
+```
+Service systemd, dans `/etc/systemd/system/gitwebsyno.service` :
+```ini
+[Unit]
+Description=gitwebsyno
+After=network-online.target remote-fs.target
+Wants=network-online.target
+
+[Service]
+Environment=REPOS_DIR=/srv/git DATA_DIR=/opt/gitwebsyno/data PORT=8200 SSH_PORT=2222
+Environment=HOOK_URL=http://IP_DE_LA_VM:8200 ADMIN_USER=theo "SITE_TITLE=Dépôts NovaOS"
+Environment=SSH_CLONE_URL=ssh://git@IP_DE_LA_VM:2222
+ExecStart=/usr/bin/python3 /opt/gitwebsyno/server.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+```sh
+sudo systemctl daemon-reload && sudo systemctl enable --now gitwebsyno
+sudo journalctl -u gitwebsyno -n 20     # mot de passe de theo, « SSH intégré : port 2222 »
+```
+- `HOOK_URL` doit pointer vers la VM : c'est par là que les push faits par le SSH DSM du NAS préviennent gitwebsyno.
+- Le sshd habituel de la VM reste sur le port 22 pour l'administration. Celui de gitwebsyno n'écoute que sur 2222.
+- Mise à jour : `cd /opt/gitwebsyno-src && sudo git pull && sudo cp -r server.py gws /opt/gitwebsyno/ && sudo systemctl restart gitwebsyno`.
+- Mot de passe perdu : `sudo env DATA_DIR=/opt/gitwebsyno/data python3 /opt/gitwebsyno/server.py reset-admin`.
+- À sauvegarder : `/opt/gitwebsyno/data`.
+
 ### Ce qui change par rapport à la version précédente
 - **Connexion obligatoire.** Plus personne n'accède à gitwebsyno sans compte. Le nom saisi dans les formulaires disparaît : les PR, commentaires et fusions portent le compte connecté.
 - **Nouveau port 2222** pour le SSH intégré (à ouvrir dans le pare-feu ou la box si tu veux y accéder de l'extérieur).
 - Le code est découpé en modules dans le dossier `gws/`. `server.py` n'est plus qu'un lanceur : copie bien **le dossier `gws/`** avec lui.
-- L'image installe `openssh-server` et `curl` en plus de `git` (quelques Mo sur le disque, rien de plus en mémoire tant que personne ne se connecte en SSH).
+- L'image Docker installe `openssh-server` et `curl` en plus de `git` (quelques Mo sur le disque, rien de plus en mémoire tant que personne ne se connecte en SSH).
 - Les hooks passent en version 2 : ils sont réinstallés automatiquement au démarrage (`AUTO_HOOKS=1`). Ils s'authentifient auprès de gitwebsyno avec une clé, stockée dans `data/hook-secret`.
-- **L'accès SSH DSM actuel continue de fonctionner** : `ssh://UTILISATEUR@mon-nas.example/volume1/git/…` reste valable, avec les mêmes branches protégées.
+- **L'accès SSH DSM actuel continue de fonctionner** : `ssh://UTILISATEUR@IP_DU_NAS/volume1/git/…` reste valable, avec les mêmes branches protégées.
 
 ### Revenir en arrière
 Remets les fichiers de `_sauvegarde_avant_utilisateurs/` (et supprime le dossier `gws/`), puis relance `sudo docker compose up -d --build`. La base garde ses nouvelles tables, qui sont simplement ignorées. Les hooks v2 restent dans les dépôts : ils fonctionnent, mais l'ancienne version refusera leurs appels tant que tu ne les réinstalles pas depuis ses Paramètres.
 
-### Réglages (`docker-compose.yml`)
+### Réglages
+Avec Docker, dans `docker-compose.yml` (`environment:`). Sans Docker, en variables d'environnement (`env …` ou `Environment=` de systemd). Hors Docker, pense aussi à `REPOS_DIR` (dossier des dépôts, `/repos` par défaut), `DATA_DIR` (base et clés, `/data` par défaut) et `PORT` (8080 par défaut).
+
 | Variable | Rôle |
 |---|---|
 | `SITE_TITLE` | Titre affiché |
@@ -62,7 +145,7 @@ Remets les fichiers de `_sauvegarde_avant_utilisateurs/` (et supprime le dossier
 Trois façons, au choix :
 1. **`ADMIN_USER` dans `docker-compose.yml`** (recommandé) : le compte est créé au premier démarrage. Le mot de passe est `ADMIN_PASSWORD`, ou un mot de passe aléatoire affiché dans `sudo docker logs gitwebsyno`.
 2. **Assistant de premier lancement** : tant qu'aucun compte n'existe, `http://IP_DU_NAS:8200` ouvre la page « Créer le compte administrateur ». Elle n'est accessible que depuis le réseau local, et disparaît dès que le compte existe.
-3. **Commande de secours**, si tu perds le mot de passe :
+3. **Commande de secours**, si tu perds le mot de passe (hors Docker : voir 1.2 et 1.3) :
    ```sh
    sudo docker exec gitwebsyno reset-admin           # nouveau mot de passe pour le premier administrateur
    sudo docker exec gitwebsyno reset-admin alice     # pour un compte précis (créé en admin s'il n'existe pas)
@@ -166,7 +249,7 @@ Seules les commandes git passent (pas de shell ni de redirection de port).
 Dépôt → Paramètres → **Clés de déploiement** : une clé SSH qui n'ouvre que ce dépôt, en lecture seule (par défaut) ou avec le push. Idéal pour un serveur ou une CI.
 
 ### En SSH DSM (comme avant)
-`ssh://UTILISATEUR@mon-nas.example/volume1/git/novaos/app.git` reste valable pour les comptes DSM. Ce chemin passe par Git Server et non par gitwebsyno : les branches protégées et l'archivage s'appliquent, mais pas les rôles gitwebsyno.
+`ssh://UTILISATEUR@IP_DU_NAS/volume1/git/novaos/app.git` reste valable pour les comptes DSM. Ce chemin passe par Git Server et non par gitwebsyno : les branches protégées et l'archivage s'appliquent, mais pas les rôles gitwebsyno.
 
 ### Après un déplacement ou un renommage
 ```sh
@@ -290,7 +373,7 @@ cd /volume1/Documents/docker/gitwebsyno
 sudo sh install-hooks.sh                # tous les dépôts
 sudo sh install-hooks.sh novaos/app     # un seul dépôt
 ```
-`sudo` est nécessaire pour lire `data/hook-secret`. Tu peux aussi passer par Paramètres → Hooks Git → Réinstaller.
+`sudo` est nécessaire pour lire `data/hook-secret` (le script cherche `data/` à côté de lui ; ailleurs, utilise l'interface). Si gitwebsyno n'écoute pas sur `http://127.0.0.1:8200` (VM), précise l'adresse : `sudo GWS_URL=http://IP_DE_LA_VM:8200 sh install-hooks.sh`. Tu peux aussi passer par Paramètres → Hooks Git → Réinstaller.
 
 ---
 
@@ -313,7 +396,7 @@ L'en-tête `X-Gitwebsyno` est obligatoire pour les requêtes POST. Sans authenti
 
 | Symptôme | Cause probable / solution |
 |---|---|
-| Mot de passe administrateur perdu | `sudo docker exec gitwebsyno reset-admin` |
+| Mot de passe administrateur perdu | `sudo docker exec gitwebsyno reset-admin` (sans Docker : voir 1.2 ou 1.3) |
 | « Aucun compte » et la page de création refuse l'accès | Elle n'est ouverte que depuis le réseau local. Sinon, mets `ADMIN_USER` dans `docker-compose.yml` et relance |
 | `ssh: connect to host … port 2222: Connection refused` | Port 2222 absent de `ports:` dans `docker-compose.yml`, `SSH_PORT=0`, ou pare-feu DSM. Logs : la ligne « SSH intégré : port 2222 » doit apparaître |
 | `Permission denied (publickey)` sur le port 2222 | Clé non enregistrée dans Mon compte, compte désactivé, ou mauvaise clé envoyée : `ssh -v -p 2222 git@…` |
@@ -328,7 +411,7 @@ L'en-tête `X-Gitwebsyno` est obligatoire pour les requêtes POST. Sans authenti
 | Push DSM refusé après un push HTTPS/SSH gitwebsyno (`insufficient permission … objects`) | Des fichiers appartiennent à root : `sudo chown -R UTILISATEUR:users /volume1/git/depot.git` (normalement gitwebsyno s'en charge après chaque push) |
 | Push refusé : « branche protégée » ou « dépôt archivé » alors que gitwebsyno est arrêté | `git config --unset gitwebsyno.protected` / `gitwebsyno.archived` dans le dépôt |
 
-Logs : `sudo docker logs --tail 100 gitwebsyno`
+Logs : `sudo docker logs --tail 100 gitwebsyno` (DSM sans Docker : `gitwebsyno.log` ; VM : `sudo journalctl -u gitwebsyno -n 100`)
 Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisations et clés ; clés d'hôte SSH dans `data/ssh/`), conteneur arrêté ou via Hyper Backup.
 
 ---

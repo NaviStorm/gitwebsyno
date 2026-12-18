@@ -1,0 +1,445 @@
+# gitwebsyno — user guide
+
+*Version française : [MANUEL.md](MANUEL.md)*
+
+gitwebsyno is a web interface for your Synology Git Server repositories. It lets you browse code, manage pull requests (PRs), configure each repository and, since this version, manage **accounts, organizations and teams**, with gitwebsyno's own git access over **HTTPS** and **SSH**.
+
+Address: `http://NAS_IP:8200`
+
+The user interface is in French. Menu and button names are given below in French, with a translation in parentheses.
+
+> The previous version (without accounts) is kept in `_sauvegarde_avant_utilisateurs/`, including its guide.
+
+---
+
+## 1. Install or upgrade
+
+Three ways to install gitwebsyno:
+
+| Mode | Built-in SSH (port 2222) | When to use |
+|---|---|---|
+| [1.1 Docker on the NAS](#11-with-docker-on-the-nas-recommended) | Yes | Recommended |
+| [1.2 Directly on DSM](#12-directly-on-dsm-without-docker) | No | NAS without Docker / Container Manager |
+| [1.3 Ubuntu VM (or any Linux)](#13-in-an-ubuntu-vm-or-any-linux) | Yes | If you prefer a VM |
+
+In every case, the existing DSM SSH access to the repositories keeps working.
+
+### 1.1 With Docker on the NAS (recommended)
+On the NAS, over SSH:
+```sh
+cd /volume1/Documents/docker/gitwebsyno
+# copy here: server.py, the gws/ folder, Dockerfile, docker-compose.yml, install-hooks.sh, README.md, MANUEL.md
+sudo docker compose up -d --build
+sudo docker logs -f gitwebsyno        # Ctrl+C to exit
+```
+From a Mac, you can copy the files with:
+```sh
+scp -O -r server.py gws Dockerfile docker-compose.yml install-hooks.sh README.md MANUEL.md \
+    USER@NAS_IP:/volume1/Documents/docker/gitwebsyno/
+```
+The logs should show:
+```
+Explorateur Git : http://0.0.0.0:8080  (dépôts : /repos)
+Base : /data/gitwebsyno.db
+Compte administrateur theo créé avec le mot de passe : xxxxxxxx
+N dépôt(s) trouvé(s), N organisation(s)
+SSH intégré : port 2222 (utilisateur git)
+```
+
+### 1.2 Directly on DSM, without Docker
+gitwebsyno only needs Python and git, which the NAS provides. **The built-in SSH server is not available in this mode** (it needs a dedicated sshd): clone over HTTPS, or with the usual DSM SSH access.
+
+1. Install **Python 3** (3.9 or later) from Package Center. git comes with the Git Server package.
+2. Copy the files, for example to `/volume1/Documents/gitwebsyno`:
+   ```sh
+   scp -O -r server.py gws install-hooks.sh README.md MANUEL.md USER@NAS_IP:/volume1/Documents/gitwebsyno/
+   ```
+3. First run, by hand:
+   ```sh
+   cd /volume1/Documents/gitwebsyno
+   sudo env REPOS_DIR=/volume1/git DATA_DIR=/volume1/Documents/gitwebsyno/data PORT=8200 SSH_PORT=0 \
+     HOOK_URL=http://127.0.0.1:8200 ADMIN_USER=theo SITE_TITLE="My repositories" python3 server.py
+   ```
+   Open `http://NAS_IP:8200`: the password for `theo` is printed in the terminal. Press Ctrl+C to stop.
+4. Start at boot: **Control Panel → Task Scheduler → Create → Triggered Task → User-defined script**, user `root`, event **Boot-up**. Use the same command without `sudo`, followed by `>> /volume1/Documents/gitwebsyno/gitwebsyno.log 2>&1 &`.
+
+Running as `root`, gitwebsyno gets past Synology ACLs as it does in the container, then gives the files it wrote back to their owner.
+Lost password: `sudo env DATA_DIR=/volume1/Documents/gitwebsyno/data python3 server.py reset-admin`.
+
+### 1.3 In an Ubuntu VM (or any Linux)
+Everything works, including the built-in SSH server. The repositories stay on the NAS and are mounted in the VM over NFS, so DSM SSH access keeps working on the same folders.
+
+**On the NAS**: Control Panel → File Services → **NFS** → enable. Then Shared Folder `git` → Edit → **NFS Permissions** → add the VM's IP, privilege **Read/Write**, squash **"No mapping"** (otherwise root cannot write to the repositories).
+
+**In the VM**:
+```sh
+sudo apt install -y git openssh-server curl python3 nfs-common
+sudo mkdir -p /srv/git /opt/gitwebsyno/data
+echo "NAS_IP:/volume1/git /srv/git nfs defaults,_netdev 0 0" | sudo tee -a /etc/fstab
+sudo mount /srv/git
+# "git" account for SSH clones (same role as in the Docker image: uid 0, forced commands only)
+sudo useradd -o -u 0 -g 0 -M -N -d /run/gitwebsyno -s /bin/sh git && sudo usermod -p '*' git
+# the code
+sudo git clone https://github.com/NaviStorm/gitwebsyno /opt/gitwebsyno-src
+sudo cp -r /opt/gitwebsyno-src/server.py /opt/gitwebsyno-src/gws /opt/gitwebsyno/
+```
+systemd service, in `/etc/systemd/system/gitwebsyno.service`:
+```ini
+[Unit]
+Description=gitwebsyno
+After=network-online.target remote-fs.target
+Wants=network-online.target
+
+[Service]
+Environment=REPOS_DIR=/srv/git DATA_DIR=/opt/gitwebsyno/data PORT=8200 SSH_PORT=2222
+Environment=HOOK_URL=http://VM_IP:8200 ADMIN_USER=theo "SITE_TITLE=My repositories"
+Environment=SSH_CLONE_URL=ssh://git@VM_IP:2222
+ExecStart=/usr/bin/python3 /opt/gitwebsyno/server.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+```sh
+sudo systemctl daemon-reload && sudo systemctl enable --now gitwebsyno
+sudo journalctl -u gitwebsyno -n 20     # theo's password, "SSH intégré : port 2222"
+```
+- `HOOK_URL` must point to the VM: that is how pushes made through the NAS's DSM SSH notify gitwebsyno.
+- The VM's own sshd stays on port 22 for administration. gitwebsyno's sshd only listens on 2222.
+- Upgrade: `cd /opt/gitwebsyno-src && sudo git pull && sudo cp -r server.py gws /opt/gitwebsyno/ && sudo systemctl restart gitwebsyno`.
+- Lost password: `sudo env DATA_DIR=/opt/gitwebsyno/data python3 /opt/gitwebsyno/server.py reset-admin`.
+- Back up: `/opt/gitwebsyno/data`.
+
+### What changed since the previous version
+- **Sign-in is required.** Nobody can use gitwebsyno without an account. The name field in forms is gone: PRs, comments and merges carry the signed-in account.
+- **New port 2222** for the built-in SSH server (open it in your firewall or router if you want access from outside).
+- The code is split into modules in the `gws/` folder. `server.py` is now just a launcher: make sure you copy **the `gws/` folder** with it.
+- The Docker image installs `openssh-server` and `curl` besides `git` (a few MB on disk, nothing more in memory until someone connects over SSH).
+- Hooks move to version 2: they are reinstalled automatically at startup (`AUTO_HOOKS=1`). They authenticate to gitwebsyno with a key stored in `data/hook-secret`.
+- **Existing DSM SSH access keeps working**: `ssh://USER@NAS_IP/volume1/git/…` is still valid, with the same protected branches.
+
+### Rolling back
+Put back the files from `_sauvegarde_avant_utilisateurs/` (and delete the `gws/` folder), then run `sudo docker compose up -d --build` again. The database keeps its new tables, which are simply ignored. The v2 hooks stay in the repositories: they still run, but the old version rejects their calls until you reinstall them from its settings.
+
+### Settings
+With Docker, in `docker-compose.yml` (`environment:`). Without Docker, as environment variables (`env …` or systemd `Environment=`). Outside Docker, also set `REPOS_DIR` (repositories folder, default `/repos`), `DATA_DIR` (database and keys, default `/data`) and `PORT` (default 8080).
+
+| Variable | Purpose |
+|---|---|
+| `SITE_TITLE` | Title shown |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | Administrator account created at startup if it does not exist. Without a password, a random one is written to the logs |
+| `SSH_PORT` | Port of the built-in SSH server (`2222`). `0` disables it |
+| `SSH_CLONE_URL` | Start of the SSH addresses shown, e.g. `ssh://git@my-nas.example:2222` |
+| `SSH_PUBLIC_PORT` | SSH port as seen from client machines, if `SSH_CLONE_URL` is not set (`2222`) |
+| `HTTP_CLONE_URL` | Start of the HTTPS addresses shown, e.g. `https://git.my-nas.example`. Defaults to the browser's address |
+| `SECURE_COOKIES` | `1`: the sign-in cookie is only sent over HTTPS |
+| `MAX_PUSH_MB` | Maximum size of an HTTP push (default 2048 MB) |
+| `CLONE_URL_PREFIX` | Legacy DSM SSH address, shown to administrators only |
+| `PUBLIC_URL` | Address of the links printed in the terminal on push |
+| `HOOK_URL` | Address hooks use to reach gitwebsyno during a DSM SSH push (`http://127.0.0.1:8200`) |
+| `AUTO_HOOKS` | `1` installs or updates the hooks in repositories (checked every minute) |
+
+---
+
+## 2. Accounts and sign-in
+
+### The first administrator
+Three ways, pick one:
+1. **`ADMIN_USER` in `docker-compose.yml`** (recommended): the account is created at first startup. The password is `ADMIN_PASSWORD`, or a random password printed in `sudo docker logs gitwebsyno`.
+2. **First-run wizard**: as long as no account exists, `http://NAS_IP:8200` opens the "Créer le compte administrateur" (create the administrator account) page. It is only reachable from the local network, and it disappears once the account exists.
+3. **Recovery command**, if you lose the password (outside Docker: see 1.2 and 1.3):
+   ```sh
+   sudo docker exec gitwebsyno reset-admin           # new password for the first administrator
+   sudo docker exec gitwebsyno reset-admin alice     # for a given account (created as admin if missing)
+   ```
+   The new password is printed in the terminal, and that account's open sessions are closed.
+
+### Creating accounts
+**Administration → Utilisateurs (Users) → Nouvel utilisateur (New user)**: user name, full name, email, temporary password. Options:
+- **Peut créer des dépôts personnels** (may create personal repositories, in `/volume1/git/<user name>/`), with an optional **quota** in the account page.
+- **Administrateur** (administrator): sees and manages everything (accounts, organizations, all repositories).
+
+On an account's page, an administrator can also disable it, change its password, delete it, see its access, and set the **linked DSM account**: PRs created by a DSM SSH push from that account then carry its gitwebsyno name.
+
+### My account
+Click your name at the top right ("Mon compte"):
+- full name and email (used for merge commits and initial READMEs);
+- password;
+- **SSH keys** ("Clés SSH");
+- **access tokens** ("Jetons d'accès", read-only or read-write), used as the password for git over HTTPS and for the API. A token is only shown once, when it is created.
+
+---
+
+## 3. Organizations
+
+An organization is a folder under `/volume1/git`: `/volume1/git/novaos/app.git` is the `app` repository of the `novaos` organization, at `http://NAS_IP:8200/novaos/app`.
+
+- **Create**: Administration → Organisations → Nouvelle organisation (new organization). If a top-level repository already has that name, tick "le déplacer dans l'organisation" (move it into the organization): `novaos` becomes `novaos/novaos`.
+- A folder that contains repositories and does not match any account automatically becomes an organization.
+- **Organization page** (`/novaos`): description and repositories, then the **Équipes** (Teams), **Membres** (Members) and **Paramètres** (Settings) tabs.
+- **Settings** (owners): description, option "les membres en écriture peuvent créer des dépôts" (members with write access may create repositories), folder rename (PRs, teams and permissions follow). Deletion is reserved for administrators and only possible once the organization is empty.
+- Repositories left at the top level (`/volume1/git/tool.git`) work as before. Only administrators can access them, plus people or teams added directly to the repository.
+- **Personal spaces**: `/volume1/git/alice/…` belongs to the `alice` account, which owns it.
+- One level only: no sub-organizations.
+
+The home page lists your organizations, then the repositories outside organizations that you can see. An organization is only visible to its members (direct, through a team, or through a repository).
+
+---
+
+## 4. Roles, teams and repository access
+
+### The three roles
+| Role | What it allows |
+|---|---|
+| **Lecture** (read) | View code and PRs, clone, comment |
+| **Écriture** (write) | Also: push to unprotected branches, open, edit, close and merge PRs |
+| **Propriétaire** (owner) | Also: repository settings (access, branches, deploy keys, rename, transfer, delete). On an organization: members, teams, creating repositories |
+
+### Where to grant a role
+- **On the whole organization**: the organization's **Membres** tab (one user), or a **team** role "sur toute l'organisation" (on the whole organization).
+- **On a single repository**: repository → **Paramètres → Accès** (Settings → Access). Add **a user** or **a team** there, each with its own role. For an organization repository, you pick among that organization's teams; for a repository outside organizations, among all teams.
+- **In a team**: organization → Équipes → the team → **Dépôts** (repositories: add a repository with a role).
+
+When several permissions apply (organization member, teams, direct grant), **the highest one wins**. An administrator has every permission everywhere.
+
+### Teams
+Organization → **Équipes → Nouvelle équipe** (new team): name (`dev`, `reviewers`…), description and role on the whole organization (or "Aucun" (none) to grant only the listed repositories). On the team page: members, repositories and per-repository role, editing and deletion.
+
+### Who may merge into a protected branch
+Repository → Paramètres → Branches → "Qui peut fusionner une PR dans une branche protégée" (who may merge a PR into a protected branch): all members with write access (default), repository owners only, or **one specific team**.
+
+---
+
+## 5. Creating a repository
+**＋ Nouveau dépôt** (new repository) button at the top of the page: owner (your personal space, an organization, or the top level for an administrator), name, description, default branch, and optionally an initial README. gitwebsyno runs `git init --bare`, installs the hooks and makes you owner.
+
+Who can create: organization owners (and members with write access if the option is enabled), every user in their personal space (unless the administrator disabled it), administrators anywhere.
+
+---
+
+## 6. Cloning and pushing
+
+A repository's clone button offers several addresses (HTTPS, SSH, and DSM SSH for administrators). Your choice is remembered.
+
+### Over HTTPS (or HTTP on the local network)
+```sh
+git clone http://NAS_IP:8200/novaos/app.git
+```
+git asks for your gitwebsyno user name and password, or a **token** instead of the password (recommended). On a Mac, the keychain remembers them. Permissions are checked on every clone and push: read to clone, write to push. After 10 failed authentications in 10 minutes, an address is blocked for a few minutes.
+
+For real HTTPS from outside, use DSM's reverse proxy (Control Panel → Login Portal → Advanced → Reverse Proxy) to `http://localhost:8200`, then set `HTTP_CLONE_URL=https://git.my-nas.example` and `SECURE_COOKIES=1`.
+
+### Over SSH, with gitwebsyno's SSH server
+1. Add your public key in **Mon compte → Clés SSH** (My account → SSH keys): the content of `~/.ssh/id_ed25519.pub`. A key can belong to only one account.
+2. Clone:
+   ```sh
+   git clone ssh://git@my-nas.example:2222/novaos/app.git
+   ```
+   Everyone connects as the `git` user: the key tells gitwebsyno who you are. Test: `ssh -p 2222 git@my-nas.example` answers "Bonjour theo ! …".
+3. Handy, in `~/.ssh/config`:
+   ```
+   Host gws
+     HostName my-nas.example
+     Port 2222
+     User git
+   ```
+   then `git clone gws:novaos/app.git`.
+
+Only git commands go through (no shell, no port forwarding).
+
+### Deploy keys
+Repository → Paramètres → **Clés de déploiement** (deploy keys): an SSH key that only opens this repository, read-only (default) or with push. Ideal for a server or CI.
+
+### Over DSM SSH (as before)
+`ssh://USER@NAS_IP/volume1/git/novaos/app.git` still works for DSM accounts. This path goes through Git Server, not gitwebsyno: protected branches and archiving apply, but gitwebsyno roles do not.
+
+### After a move or rename
+```sh
+git remote set-url origin ssh://git@my-nas.example:2222/novaos/novaos.git
+```
+
+---
+
+## 7. The pull request cycle
+
+```
+git switch -c my-branch   →  commits  →  git push (with or without -o)  →  PR
+     →  review / comments  →  more pushes if needed  →  Merge
+```
+
+### Creating a PR on push (fastest)
+```sh
+git switch -c feature/login
+# … commits …
+git push -o pr.title="Login screen" origin feature/login
+```
+Terminal output:
+```
+remote: gitwebsyno
+remote:   PR #3 créée (feature/login → main) : http://NAS_IP:8200/novaos/app/-/pull/3
+```
+This works over HTTPS, gitwebsyno SSH and DSM SSH. The PR carries your account name (or the linked DSM account's, see section 2).
+
+Available options, combinable:
+| Option | Effect |
+|---|---|
+| `-o pr` | Creates the PR, titled with the last commit message |
+| `-o pr.title="…"` | Title |
+| `-o pr.target=develop` | Target branch (defaults to the repository's default branch) |
+| `-o pr.description="Line 1\nLine 2"` | Markdown description. `\n` is a line break |
+| `-o pr.draft` | Creates the PR as a draft |
+
+> Options are only read when the push sends new commits. If git answers "Everything up-to-date", no hook runs: create the PR from the browser instead.
+
+Tip: an alias to go faster.
+```sh
+git config --global alias.pr '!f() { git push -u -o pr.title="$1" origin HEAD; }; f'
+git pr "My title"
+```
+
+### Creating a PR from the browser
+- Repository → **Pull requests** tab → **Nouvelle pull request** (write role). Pick the **target** and **source**, check the diff, then enter the title and description, and tick Brouillon (draft) if needed.
+- Or click the yellow banner "La branche X a été poussée… → Ouvrir une pull request" (branch X was pushed… → open a pull request).
+- Or follow the link printed by a plain `git push`.
+
+### Updating, reviewing, commenting
+- Pushing new commits to the source branch updates the PR. The diff is recomputed on each view.
+- PR page: **Conversation**, **Commits**, **Fichiers modifiés** (files changed, unified or side by side).
+- Any member with read access can comment. The PR author and members with write access can **edit**, **close**, **reopen** it or turn it back into a draft.
+
+### Merging
+Write role required (and, for a protected branch, the repository's "who may merge" rule).
+| Method | Result on the target |
+|---|---|
+| Commit de fusion (merge commit) | A "Fusion de la PR #n" commit with two parents, keeping the full history |
+| Squash | A single "Title (#n)" commit listing the merged commits |
+| Avance rapide (fast-forward) | The target moves up to the source, without a merge commit. Only offered when possible |
+
+The merge commit carries your full name and email (My account). The **Supprimer la branche source** (delete source branch) box is ticked by default. Then, on your Mac:
+```sh
+git switch main && git pull
+git branch -d feature/login
+git fetch --prune
+```
+
+### Conflicts
+The merge box lists conflicting files. Resolve them locally:
+```sh
+git switch feature/login
+git pull
+git merge origin/main
+# fix the files, then
+git add … && git commit
+git push                           # the PR updates and becomes mergeable again
+```
+
+### Merges done outside gitwebsyno
+- If you merge locally then push the target, the PR switches to **Fusionnée** (merged) by itself.
+- If you delete the source branch (`git push origin --delete feature/login`), the PR is **closed**.
+
+---
+
+## 8. Repository settings
+Repository → **Paramètres** tab (repository owners only).
+
+| Setting | Effect |
+|---|---|
+| Description | Text shown on the repository cards |
+| Renommer (rename) | Changes the name within the same organization. PRs, permissions and keys follow |
+| Branches | Default branch, protected branches (`main, release/*`: direct push refused to everyone, go through a PR), who may merge into a protected branch, no force-push |
+| Accès (access) | Users and teams added directly to the repository, with their role |
+| Clés de déploiement (deploy keys) | SSH keys limited to this repository (read-only or push) |
+| Hooks Git | Hook status, button to (re)install |
+| Transférer (transfer) | Moves the repository to another organization, your personal space or the top level (admin). Teams from the old organization lose their access |
+| Archiver (archive) | Refuses every push and disables merging |
+| Supprimer (delete) | Type the full repository name to confirm. The repository goes to `/volume1/git/#recycle/gitwebsyno/` |
+
+Message when pushing to a protected branch:
+```
+remote: gitwebsyno : la branche main est protégée. Poussez une autre branche et ouvrez une pull request.
+ ! [remote rejected] main -> main (pre-receive hook declined)
+```
+
+---
+
+## 9. Hooks
+Each repository gets two files:
+- `hooks/pre-receive`: protected branches and archived repository. It reads the repository config and works even when gitwebsyno is stopped.
+- `hooks/post-receive`: creating and updating PRs. It calls gitwebsyno with `curl` and its key (`data/hook-secret`). If gitwebsyno does not answer, the push still succeeds.
+
+If a hook already existed, it is renamed to `*.local` and still runs.
+
+To reinstall the hooks, on the NAS:
+```sh
+cd /volume1/Documents/docker/gitwebsyno
+sudo sh install-hooks.sh                # all repositories
+sudo sh install-hooks.sh novaos/app     # a single repository
+```
+`sudo` is needed to read `data/hook-secret` (the script looks for `data/` next to itself; elsewhere, use the web interface). If gitwebsyno does not listen on `http://127.0.0.1:8200` (VM), give the address: `sudo GWS_URL=http://VM_IP:8200 sh install-hooks.sh`. You can also use Paramètres → Hooks Git → Réinstaller (reinstall).
+
+---
+
+## 10. API (scripts)
+Token authentication (My account → Access tokens):
+```sh
+# Create a PR (token with write access)
+curl -u theo:gws_xxxxx -H "X-Gitwebsyno: cli" -d repo=novaos/app -d source=feature/login -d target=main \
+     --data-urlencode "title=Login screen" http://NAS_IP:8200/api/pr
+# → {"number": 3, "created": true, "url": "http://…/novaos/app/-/pull/3"}
+
+# List PRs (state = open | closed | all)
+curl -u theo:gws_xxxxx "http://NAS_IP:8200/api/prs?repo=novaos/app&state=open"
+```
+The `X-Gitwebsyno` header is required for POST requests. Without authentication, the API answers 401.
+
+---
+
+## 11. Troubleshooting
+
+| Symptom | Likely cause / fix |
+|---|---|
+| Lost administrator password | `sudo docker exec gitwebsyno reset-admin` (without Docker: see 1.2 or 1.3) |
+| "Aucun compte" (no account) and the setup page refuses access | It is only open from the local network. Otherwise, set `ADMIN_USER` in `docker-compose.yml` and restart |
+| `ssh: connect to host … port 2222: Connection refused` | Port 2222 missing from `ports:` in `docker-compose.yml`, `SSH_PORT=0`, or DSM firewall. The logs should show "SSH intégré : port 2222" |
+| `Permission denied (publickey)` on port 2222 | Key not added in My account, account disabled, or wrong key offered: `ssh -v -p 2222 git@…` |
+| "REMOTE HOST IDENTIFICATION HAS CHANGED" warning on 2222 | Host keys live in `data/ssh/`: if that folder was lost, remove the old line from `~/.ssh/known_hosts` |
+| `dépôt introuvable ou accès refusé` (repository not found or access denied) | The repository does not exist under that name (remember the organization: `novaos/app`), or you have no role on it |
+| `accès en lecture seule … push refusé` (read-only access, push refused) | You need the write role, or a token / deploy key with write access |
+| `Authentication failed` over HTTPS | Wrong password or revoked token. On a Mac, delete the entry in Keychain Access |
+| `the receiving end does not support push options` | Hooks missing on this repository: Paramètres → Hooks Git → Installer |
+| `clé des hooks absente ou invalide` (hook key missing or invalid) on push | Old (v1) hooks: they are updated automatically within a minute, or Paramètres → Hooks Git → Réinstaller |
+| No `remote: gitwebsyno` line on push | Push without new commits, `curl` missing on the NAS (DSM push), or gitwebsyno stopped |
+| "Échec : Permission denied" in settings or when merging | Synology ACLs: the container must run as `user: "0:0"` |
+| DSM push refused after a gitwebsyno HTTPS/SSH push (`insufficient permission … objects`) | Some files belong to root: `sudo chown -R USER:users /volume1/git/repo.git` (gitwebsyno normally does this after each push) |
+| Push refused ("protected branch" or "archived repository") while gitwebsyno is stopped | `git config --unset gitwebsyno.protected` / `gitwebsyno.archived` in the repository |
+
+Logs: `sudo docker logs --tail 100 gitwebsyno` (DSM without Docker: `gitwebsyno.log`; VM: `sudo journalctl -u gitwebsyno -n 100`)
+Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organizations and keys; SSH host keys in `data/ssh/`), with the container stopped or through Hyper Backup.
+
+---
+
+## 12. Security
+- Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
+- Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
+- The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
+- To expose gitwebsyno to the Internet, go through DSM's HTTPS reverse proxy and set `SECURE_COOKIES=1`. Port 8200 over plain HTTP should not be opened to the outside. Port 2222 can be (encrypted SSH, keys only).
+- The first-account page is only open from the local network, and only while no account exists.
+
+---
+
+## 13. Code layout
+`server.py` starts the application, which lives in `gws/`:
+
+| Module | Contents |
+|---|---|
+| `config.py` | Settings (environment variables), exceptions, small helpers |
+| `db.py` | SQLite database: schema and connection |
+| `gitrepo.py` | git commands, repository discovery, hooks |
+| `accounts.py` | Accounts, sessions, tokens, organizations, teams, permissions, creating and moving repositories |
+| `keys.py` | SSH keys and starting the built-in sshd |
+| `transport.py` | git over SSH (forced command) and HTTP (`git http-backend`) |
+| `prs.py` | Pull requests, merging, API called by the hooks |
+| `diff.py` | Diff parsing and rendering |
+| `web.py` | HTML layout, styles, icons, shared components |
+| `pages_code.py`, `pages_pulls.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py` | The pages |
+| `app.py` | Routing, HTTP server, startup |
