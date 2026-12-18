@@ -1,0 +1,252 @@
+"""Pages de navigation dans le code : arborescence, fichiers, commits, branches, tags, comparaison."""
+import mimetypes
+
+from .config import e, MAX_BLOB, MAX_DIFF, NotFound, PER_PAGE, url
+from .gitrepo import clean_path, default_branch, git, log, LOG_FMT, ls_tree, parse_log, refs, resolve
+from .diff import parse_diff, render_diff
+from .web import (
+    avatar, clone_box, commit_rows, crumbs, empty_repo, human_size, ICON_BRANCH, ICON_COMMIT, ICON_DIR,
+    ICON_FILE, ICON_REPO, ICON_TAG, lang_of, md_block, page, ref_selector, repo_header, when)
+from .pages_pulls import pr_suggestions
+
+
+def page_tree(name, repo, q):
+    heads = refs(repo)
+    ref = q.get("ref") or default_branch(repo, heads)
+    if not ref:
+        return empty_repo(name)
+    sha = resolve(repo, ref)
+    path = clean_path(q.get("path"))
+    entries = ls_tree(repo, sha, path)
+    if entries is None:
+        return page_blob(name, repo, dict(q, ref=ref))
+    last = log(repo, sha, path, count=1)
+    ncommits = git(repo, "rev-list", "--count", sha).strip()
+    ntags = len(refs(repo, "tags"))
+    bar = (f'<div class="bar">{ref_selector(repo, name, "tree", ref, {"path": path})}'
+           f'<a class="muted" href="{url(name, "branches")}">{ICON_BRANCH} <b>{len(heads)}</b> branche{"s" if len(heads) > 1 else ""}</a>'
+           f'<a class="muted" href="{url(name, "tags")}">{ICON_TAG} <b>{ntags}</b> tag{"s" if ntags > 1 else ""}</a>'
+           f'<span class="grow"></span>{clone_box(name)}</div>')
+    head = ""
+    if last:
+        c = last[0]
+        head = (f'<div class="boxhead">{avatar(c["author"], c["email"])}<b>{e(c["author"])}</b>'
+                f'<a class="msg muted" href="{url(name, "commit/" + c["sha"])}">{e(c["subject"])}</a>'
+                f'<span class="sha">{e(c["short"])}</span><span class="muted">{when(c["date"])}</span>'
+                f'<a href="{url(name, "commits", ref=ref, path=path)}">{ICON_COMMIT} <b>{e(ncommits)}</b> commits</a></div>')
+    rows = []
+    if path:
+        parent = path.rsplit("/", 1)[0] if "/" in path else ""
+        rows.append(f'<tr><td class="n"><a href="{url(name, "tree", ref=ref, path=parent)}">..</a></td><td></td></tr>')
+    readme = None
+    for ent in entries:
+        full = f"{path}/{ent['name']}" if path else ent["name"]
+        if ent["type"] == "tree":
+            rows.append(f'<tr><td class="n">{ICON_DIR}<a href="{url(name, "tree", ref=ref, path=full)}">{e(ent["name"])}</a></td><td></td></tr>')
+        elif ent["type"] == "commit":
+            rows.append(f'<tr><td class="n">{ICON_REPO}<span>{e(ent["name"])} <span class="muted">(sous-module)</span></span></td><td></td></tr>')
+        else:
+            rows.append(f'<tr><td class="n">{ICON_FILE}<a href="{url(name, "blob", ref=ref, path=full)}">{e(ent["name"])}</a></td>'
+                        f'<td class="right muted">{human_size(ent["size"]) if ent["size"] != "-" else ""}</td></tr>')
+            if readme is None and ent["name"].lower() in ("readme.md", "readme", "readme.txt", "readme.markdown", "lisezmoi.md"):
+                readme = full
+    files = f'<div class="box">{head}<table class="list"><tbody>{"".join(rows)}</tbody></table></div>'
+    readme_html = ""
+    if readme:
+        text = git(repo, "cat-file", "blob", f"{sha}:{readme}", binary=True)[:MAX_BLOB].decode("utf-8", "replace")
+        body = md_block(text, "readme") if readme.lower().endswith((".md", ".markdown")) \
+            else f'<pre class="plain">{e(text)}</pre>'
+        readme_html = (f'<div class="box"><div class="boxhead">{ICON_FILE}<b>{e(readme.rsplit("/", 1)[-1])}</b></div>'
+                       f'{body}</div>')
+    crumb = crumbs(name, ref, path) if path else ""
+    sugg = "" if path or q.get("ref") else pr_suggestions(name, repo, heads, ref)
+    return page(f"{name} · {ref}", sugg + bar + crumb + files + readme_html, repo_header(name, "code", ref))
+
+
+def page_blob(name, repo, q):
+    ref = q.get("ref") or default_branch(repo)
+    if not ref:
+        return empty_repo(name)
+    sha = resolve(repo, ref)
+    path = clean_path(q.get("path"))
+    spec = f"{sha}:{path}"
+    if git(repo, "cat-file", "-t", spec, check=False).strip() != "blob":
+        raise NotFound(f"Fichier introuvable : {path}")
+    size = int(git(repo, "cat-file", "-s", spec).strip())
+    fname = path.rsplit("/", 1)[-1]
+    raw = url(name, "raw", ref=sha, path=path)
+    last = log(repo, sha, path, count=1)
+    head = f'<div class="boxhead"><span class="msg"><b>{e(fname)}</b> <span class="muted">· {human_size(size)}</span></span>'
+    if last:
+        c = last[0]
+        head += (f'<a class="muted" href="{url(name, "commit/" + c["sha"])}">{e(c["subject"][:60])}</a>'
+                 f'<span class="muted">{when(c["date"])}</span>')
+    head += (f'<a class="btn" href="{url(name, "commits", ref=ref, path=path)}">Historique</a>'
+             f'<a class="btn" href="{raw}">Brut</a></div>')
+    mime = mimetypes.guess_type(fname)[0] or ""
+    if mime.startswith("image/"):
+        content = f'<div class="blob"><img src="{raw}" alt="{e(fname)}"></div>'
+    elif size > MAX_BLOB:
+        content = f'<div class="empty">Fichier trop volumineux pour être affiché. <a href="{raw}">Télécharger</a></div>'
+    else:
+        data = git(repo, "cat-file", "blob", spec, binary=True)
+        if b"\0" in data[:8000]:
+            content = f'<div class="empty">Fichier binaire. <a href="{raw}">Télécharger</a></div>'
+        else:
+            text = data.decode("utf-8", "replace")
+            if fname.lower().endswith((".md", ".markdown")):
+                content = md_block(text, "mdview")
+            else:
+                lines = text.split("\n")
+                if lines and lines[-1] == "":
+                    lines.pop()
+                nums = "".join(f'<a id="L{i}" href="#L{i}">{i}</a>' for i in range(1, len(lines) + 1))
+                content = (f'<div class="blob"><pre class="nums">{nums}</pre>'
+                           f'<pre><code data-lang="{e(lang_of(fname))}">{e(chr(10).join(lines))}</code></pre></div>')
+    bar = f'<div class="bar">{ref_selector(repo, name, "blob", ref, {"path": path})}</div>'
+    return page(f"{fname} · {name}", bar + crumbs(name, ref, path, True)
+                + f'<div class="box">{head}{content}</div>', repo_header(name, "code", ref))
+
+
+def page_raw(name, repo, q):
+    sha = resolve(repo, q.get("ref") or "HEAD")
+    path = clean_path(q.get("path"))
+    spec = f"{sha}:{path}"
+    if git(repo, "cat-file", "-t", spec, check=False).strip() != "blob":
+        raise NotFound("Fichier introuvable")
+    data = git(repo, "cat-file", "blob", spec, binary=True)
+    fname = path.rsplit("/", 1)[-1]
+    mime = mimetypes.guess_type(fname)[0] or ""
+    if not mime.startswith("image/") or mime == "image/svg+xml":
+        mime = "text/plain; charset=utf-8" if b"\0" not in data[:8000] else "application/octet-stream"
+    if fname.lower().endswith(".svg"):
+        mime = "image/svg+xml"
+    return 200, mime, data, {"Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+                             "X-Content-Type-Options": "nosniff"}
+
+
+def page_commits(name, repo, q):
+    ref = q.get("ref") or default_branch(repo)
+    if not ref:
+        return empty_repo(name)
+    sha = resolve(repo, ref)
+    path = clean_path(q.get("path"))
+    try:
+        pg = max(1, int(q.get("page", "1")))
+    except ValueError:
+        pg = 1
+    commits = log(repo, sha, path, skip=(pg - 1) * PER_PAGE)
+    more = len(commits) > PER_PAGE
+    commits = commits[:PER_PAGE]
+    bar = f'<div class="bar">{ref_selector(repo, name, "commits", ref, {"path": path})}'
+    if path:
+        bar += f'<span class="muted">Historique de <span class="mono">{e(path)}</span></span>'
+    bar += "</div>"
+    body = commit_rows(name, commits) or '<div class="box empty">Aucun commit.</div>'
+    pager = '<div class="pager">'
+    if pg > 1:
+        pager += f'<a class="btn" href="{url(name, "commits", ref=ref, path=path, page=pg - 1)}">← Plus récents</a>'
+    if more:
+        pager += f'<a class="btn" href="{url(name, "commits", ref=ref, path=path, page=pg + 1)}">Plus anciens →</a>'
+    pager += "</div>"
+    return page(f"Commits · {name}", bar + body + pager, repo_header(name, "commits", ref))
+
+
+def page_commit(name, repo, sha_arg):
+    sha = resolve(repo, sha_arg)
+    meta = git(repo, "show", "-s", "--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%cn%x1f%P%x1f%B", sha)
+    f = meta.split("\x1f", 6)
+    full, author, email, date, committer, parents, msg = f
+    parents = parents.split()
+    subject, _, rest = msg.strip().partition("\n")
+    if parents:
+        diff, trunc = git(repo, "diff", "-M", "--no-color", "--no-ext-diff", parents[0], sha, limit=MAX_DIFF)
+    else:
+        diff, trunc = git(repo, "diff-tree", "-p", "-r", "-M", "--root", "--no-color", "--no-commit-id", sha, limit=MAX_DIFF)
+    plinks = " ".join(f'<a class="sha" href="{url(name, "commit/" + p)}">{p[:8]}</a>' for p in parents)
+    head = (f'<div class="commit-head"><div class="title">{e(subject)}</div>'
+            + (f'<div class="body">{e(rest.strip())}</div>' if rest.strip() else "")
+            + f'<div class="foot">{avatar(author, email)}<b>{e(author)}</b>'
+            + (f'<span class="muted">(validé par {e(committer)})</span>' if committer != author else "")
+            + f'<span class="muted">{when(date)}</span><span class="grow" style="flex:1"></span>'
+            + (f'<span class="muted">{"Parents" if len(parents) > 1 else "Parent"}</span> {plinks}' if parents else "")
+            + f'<span class="muted">commit</span> <span class="sha">{full}</span>'
+            + f'<a class="btn" href="{url(name, "tree", ref=full)}">Parcourir les fichiers</a></div></div>')
+    if len(parents) > 1:
+        head += '<div class="flash">Commit de fusion : le diff est affiché par rapport au premier parent.</div>'
+    return page(f"{subject} · {name}", head + render_diff(parse_diff(diff), trunc),
+                repo_header(name, "commits"))
+
+
+def page_branches(name, repo, q):
+    heads = refs(repo)
+    default = default_branch(repo, heads)
+    rows = []
+    for b in heads:
+        ahead = ""
+        if default and b["name"] != default:
+            out = git(repo, "rev-list", "--left-right", "--count", f"{default}...{b['sha']}", check=False).split()
+            if len(out) == 2:
+                ahead = (f'<span class="ahead" title="par rapport à {e(default)}">'
+                         f'{out[0]} en retard · {out[1]} en avance</span>')
+        badge = ' <span class="badge">par défaut</span>' if b["name"] == default else ""
+        cmp = "" if b["name"] == default else f'<a class="btn" href="{url(name, "compare", base=default, head=b["name"])}">Comparer</a>'
+        rows.append(f'<tr><td class="n">{ICON_BRANCH}<a class="mono" href="{url(name, "tree", ref=b["name"])}">{e(b["name"])}</a>{badge}</td>'
+                    f'<td class="muted">{e(b["subject"][:70])}</td>'
+                    f'<td class="right muted">{when(b["date"])}</td><td class="right">{ahead}</td>'
+                    f'<td class="right"><a href="{url(name, "commits", ref=b["name"])}">Commits</a> {cmp}</td></tr>')
+    body = (f'<div class="bar"><h2 class="grow" style="margin:0">Branches <span class="count">{len(heads)}</span></h2>'
+            f'<input type="search" id="filter" placeholder="Filtrer…"></div>')
+    body += (f'<div class="box"><table class="list"><tbody>'
+             + "".join(r.replace("<tr>", f'<tr data-name="{e(b["name"].lower())}">', 1) for r, b in zip(rows, heads))
+             + "</tbody></table></div>") if rows else '<div class="box empty">Aucune branche.</div>'
+    return page(f"Branches · {name}", body, repo_header(name, "branches"))
+
+
+def page_tags(name, repo, q):
+    tags = refs(repo, "tags")
+    rows = "".join(
+        f'<tr><td class="n">{ICON_TAG}<a class="mono" href="{url(name, "tree", ref=t["name"])}">{e(t["name"])}</a></td>'
+        f'<td class="muted">{e(t["subject"][:80])}</td><td class="right muted">{when(t["date"])}</td>'
+        f'<td class="right"><a class="sha" href="{url(name, "commit/" + t["sha"])}">{t["sha"][:8]}</a></td></tr>'
+        for t in tags)
+    body = f'<h2 style="margin-top:0">Tags <span class="count">{len(tags)}</span></h2>'
+    body += f'<div class="box"><table class="list"><tbody>{rows}</tbody></table></div>' if tags \
+        else '<div class="box empty">Aucun tag.</div>'
+    return page(f"Tags · {name}", body, repo_header(name, "tags"))
+
+
+def page_compare(name, repo, q):
+    heads = refs(repo)
+    default = default_branch(repo, heads)
+    if not default:
+        return empty_repo(name)
+    base = q.get("base") or default
+    head = q.get("head") or ""
+    if head == base:
+        head = ""
+
+    def sel(field, cur):
+        opts = "".join(f'<option value="{e(b["name"])}"{" selected" if b["name"] == cur else ""}>{e(b["name"])}</option>'
+                       for b in heads)
+        if cur and cur not in {b["name"] for b in heads}:
+            opts = f'<option selected value="{e(cur)}">{e(cur)}</option>' + opts
+        if field == "head" and not cur:
+            opts = '<option value="" selected>— choisir —</option>' + opts
+        return f'<select name="{field}" onchange="this.form.submit()">{opts}</select>'
+
+    form = (f'<form method="get" action="{url(name, "compare")}" class="bar">{ICON_BRANCH}'
+            f'<span class="muted">base :</span>{sel("base", base)}<span>←</span>'
+            f'<span class="muted">comparer :</span>{sel("head", head)}</form>')
+    if not head:
+        body = form + '<div class="box empty">Choisissez une branche à comparer avec la base.</div>'
+        return page(f"Comparer · {name}", body, repo_header(name, "compare"))
+    bsha, hsha = resolve(repo, base), resolve(repo, head)
+    commits = parse_log(git(repo, "log", f"--format={LOG_FMT}", "--max-count=250", f"{bsha}..{hsha}"))
+    diff, trunc = git(repo, "diff", "-M", "--no-color", "--no-ext-diff", f"{bsha}...{hsha}", limit=MAX_DIFF)
+    files = parse_diff(diff)
+    summary = (f'<div class="flash"><b>{len(commits)}</b> commit{"s" if len(commits) > 1 else ""} '
+               f'dans <span class="mono">{e(head)}</span> absent{"s" if len(commits) > 1 else ""} de '
+               f'<span class="mono">{e(base)}</span>.</div>')
+    body = form + summary + commit_rows(name, commits) + '<h3>Fichiers modifiés</h3>' + render_diff(files, trunc)
+    return page(f"{base}...{head} · {name}", body, repo_header(name, "compare", head))

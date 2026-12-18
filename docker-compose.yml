@@ -4,23 +4,35 @@ services:
     container_name: gitwebsyno
     restart: unless-stopped
     # root : nécessaire à cause des ACL Synology. Les fichiers que gitwebsyno écrit dans un dépôt
-    # (fusion, paramètres, hooks) sont rendus ensuite au propriétaire du dépôt.
+    # (fusion, paramètres, hooks, push HTTPS/SSH) sont rendus ensuite au propriétaire du dépôt.
     user: "0:0"
     environment:
       - SITE_TITLE=Dépôts NovaOS
+      # Compte administrateur créé au premier démarrage (s'il n'existe pas encore).
+      # Sans ADMIN_PASSWORD, un mot de passe aléatoire est affiché dans les logs (sudo docker logs gitwebsyno).
+      # Changez-le ensuite dans gitwebsyno → Mon compte.
+      - ADMIN_USER=theo
+      # - ADMIN_PASSWORD=...
+      # Adresse SSH « DSM » historique, affichée aux administrateurs uniquement (vide = masquée).
       - CLONE_URL_PREFIX=ssh://UTILISATEUR@mon-nas.example/volume1/git/
+      # Adresses de clonage affichées pour le SSH intégré et le HTTPS.
+      - SSH_CLONE_URL=ssh://git@mon-nas.example:2222
+      # - HTTP_CLONE_URL=https://git.mon-nas.example     # si gitwebsyno est derrière le reverse proxy de DSM
+      # - SECURE_COOKIES=1                        # si on n'y accède plus qu'en HTTPS
+      # SSH intégré : port dans le conteneur (0 = désactivé).
+      - SSH_PORT=2222
       # Adresse des liens affichés dans le terminal au push.
       # Sans réglage : la dernière adresse utilisée pour ouvrir gitwebsyno dans le navigateur.
       # - PUBLIC_URL=http://IP_DU_NAS:8200
-      # Adresse par laquelle les hooks (exécutés sur le NAS) joignent gitwebsyno.
+      # Adresse par laquelle les hooks (exécutés sur le NAS lors d'un push SSH DSM) joignent gitwebsyno.
       - HOOK_URL=http://127.0.0.1:8200
-      # 1 = installe les hooks pre/post-receive dans chaque dépôt qui n'en a pas (vérifié chaque minute).
+      # 1 = installe (ou met à jour) les hooks dans chaque dépôt (vérifié chaque minute).
       - AUTO_HOOKS=1
     ports:
-      - "8200:8080"
+      - "8200:8080"     # interface web + git en HTTP(S)
+      - "2222:2222"     # git en SSH (clés gérées dans gitwebsyno)
     volumes:
-      # Écriture nécessaire pour la fusion des PR, les paramètres et les hooks.
-      # Remettre « :ro » à la fin pour revenir à un explorateur en lecture seule.
+      # Écriture nécessaire pour la fusion des PR, les paramètres, les hooks et les push HTTPS/SSH.
       - /volume1/git:/repos
-      # Base SQLite des pull requests (à sauvegarder avec le reste du dossier).
+      # Base SQLite (PR, comptes, organisations…) et clés d'hôte SSH : à sauvegarder.
       - ./data:/data

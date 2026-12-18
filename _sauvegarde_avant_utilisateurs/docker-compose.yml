@@ -1,0 +1,26 @@
+services:
+  gitwebsyno:
+    build: .
+    container_name: gitwebsyno
+    restart: unless-stopped
+    # root : nécessaire à cause des ACL Synology. Les fichiers que gitwebsyno écrit dans un dépôt
+    # (fusion, paramètres, hooks) sont rendus ensuite au propriétaire du dépôt.
+    user: "0:0"
+    environment:
+      - SITE_TITLE=Dépôts NovaOS
+      - CLONE_URL_PREFIX=ssh://UTILISATEUR@mon-nas.example/volume1/git/
+      # Adresse des liens affichés dans le terminal au push.
+      # Sans réglage : la dernière adresse utilisée pour ouvrir gitwebsyno dans le navigateur.
+      # - PUBLIC_URL=http://IP_DU_NAS:8200
+      # Adresse par laquelle les hooks (exécutés sur le NAS) joignent gitwebsyno.
+      - HOOK_URL=http://127.0.0.1:8200
+      # 1 = installe les hooks pre/post-receive dans chaque dépôt qui n'en a pas (vérifié chaque minute).
+      - AUTO_HOOKS=1
+    ports:
+      - "8200:8080"
+    volumes:
+      # Écriture nécessaire pour la fusion des PR, les paramètres et les hooks.
+      # Remettre « :ro » à la fin pour revenir à un explorateur en lecture seule.
+      - /volume1/git:/repos
+      # Base SQLite des pull requests (à sauvegarder avec le reste du dossier).
+      - ./data:/data

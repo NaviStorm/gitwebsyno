@@ -1,0 +1,500 @@
+"""Gabarit HTML, styles, icônes et petits composants communs."""
+import json
+import re
+import sqlite3
+from urllib.parse import quote, urlsplit
+
+from .config import (
+    CLONE_PREFIX, e, HTTP_CLONE_URL, MOIS, REQ, SITE_TITLE, SSH_CLONE_URL, SSH_PORT, SSH_PUBLIC_PORT,
+    url)
+from .db import public_url
+from .gitrepo import find_repos, is_archived, refs
+from .accounts import acc, get_user, list_users, ns_kind, ROLE_LABEL
+from .prs import pr_counts
+
+
+def fdate(iso):
+    if not iso:
+        return ""
+    try:
+        y, m, d = int(iso[:4]), int(iso[5:7]), int(iso[8:10])
+        return f"{d} {MOIS[m - 1]} {y}"
+    except (ValueError, IndexError):
+        return iso
+
+
+def when(iso):
+    return f'<time datetime="{e(iso)}" title="{e(iso)}">{e(fdate(iso))}</time>'
+
+
+def avatar(name, email=""):
+    initials = "".join(w[0] for w in re.split(r"[\s._-]+", name) if w)[:2].upper() or "?"
+    hue = sum(ord(c) for c in (email or name)) * 37 % 360
+    return f'<span class="avatar" style="--h:{hue}" title="{e(name)}">{e(initials)}</span>'
+
+
+def human_size(n):
+    n = int(n)
+    for unit in ("o", "Ko", "Mo", "Go"):
+        if n < 1024:
+            return f"{n} {unit}" if unit == "o" else f"{n:.1f} {unit}"
+        n /= 1024
+    return f"{n:.1f} To"
+
+
+ICON_DIR = '<svg class="ico dir" viewBox="0 0 16 16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.22.78 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg>'
+ICON_FILE = '<svg class="ico" viewBox="0 0 16 16"><path d="M2 1.75C2 .78 2.78 0 3.75 0h6.59c.46 0 .91.18 1.24.51l2.91 2.91c.33.33.51.78.51 1.24v9.59A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .14.11.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.06V4.25c0 .14.11.25.25.25h2.69Z"/></svg>'
+ICON_REPO = '<svg class="ico" viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.71.75.75 0 0 1-1.06 1.06A2.49 2.49 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.71A2.49 2.49 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.09a.25.25 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg>'
+ICON_BRANCH = '<svg class="ico" viewBox="0 0 16 16"><path d="M9.5 3.25a2.25 2.25 0 1 1 3 2.12V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.13a2.25 2.25 0 1 1-1.5 0V5.37a2.25 2.25 0 1 1 1.5 0v1.66A2.49 2.49 0 0 1 6 7h4a1 1 0 0 0 1-1v-.63A2.25 2.25 0 0 1 9.5 3.25Zm-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Zm8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z"/></svg>'
+ICON_TAG = '<svg class="ico" viewBox="0 0 16 16"><path d="M1 7.78V2.75C1 1.78 1.78 1 2.75 1h5.03c.46 0 .91.18 1.24.51l6.25 6.25a1.75 1.75 0 0 1 0 2.48l-5.03 5.03a1.75 1.75 0 0 1-2.48 0L1.51 9.02A1.75 1.75 0 0 1 1 7.78Zm1.5 0c0 .07.03.13.07.18l6.25 6.25c.1.1.26.1.36 0l5.03-5.03a.25.25 0 0 0 0-.36L7.96 2.57a.25.25 0 0 0-.18-.07H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"/></svg>'
+ICON_COMMIT = '<svg class="ico" viewBox="0 0 16 16"><path d="M11.93 8.5a4 4 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4 4 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Zm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z"/></svg>'
+
+CSS = """
+:root{--bg:#fff;--bg2:#f6f8fa;--fg:#1f2328;--muted:#59636e;--border:#d1d9e0;--link:#0969da;
+--accent:#1f883d;--hover:#f3f5f7;--add-bg:#dafbe1;--add-ln:#aceebb;--rem-bg:#ffebe9;--rem-ln:#ffcecb;
+--hunk:#ddf4ff;--plus:#1a7f37;--minus:#d1242f;--badge:#eff2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--bg2:#151b23;--fg:#f0f6fc;--muted:#9198a1;
+--border:#3d444d;--link:#4493f8;--accent:#238636;--hover:#151b23;--add-bg:#12261e;--add-ln:#1b4721;
+--rem-bg:#25171c;--rem-ln:#542426;--hunk:#121d2f;--plus:#3fb950;--minus:#f85149;--badge:#212830}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+.mono,code,pre,.code,.ln{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;font-size:12px}
+header.top{background:var(--bg2);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;gap:12px;align-items:center}
+header.top a.site{color:var(--fg);font-weight:600;font-size:16px;display:flex;gap:8px;align-items:center}
+.wrap{max-width:1280px;margin:0 auto;padding:24px}
+.repohead{background:var(--bg2);border-bottom:1px solid var(--border);padding:16px 24px 0}
+.repohead h1{margin:0 0 12px;font-size:20px;font-weight:400;display:flex;gap:8px;align-items:center}
+.repohead h1 b{font-weight:600}
+.tabs{display:flex;gap:4px;overflow-x:auto}
+.tabs a{color:var(--fg);padding:8px 12px;border-bottom:2px solid transparent;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.tabs a:hover{text-decoration:none;background:var(--hover);border-radius:6px 6px 0 0}
+.tabs a.on{border-bottom-color:#fd8c73;font-weight:600}
+.count{background:var(--badge);border-radius:20px;padding:0 7px;font-size:12px;color:var(--fg)}
+.ico{width:16px;height:16px;fill:var(--muted);vertical-align:text-bottom;flex:none}.ico.dir{fill:#54aeff}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.bar .grow{flex:1}
+select,input[type=text],input[type=search],input[type=password],input[type=email],input[type=number]{background:var(--bg2);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:5px 10px;font:inherit}
+.btn{display:inline-flex;gap:6px;align-items:center;background:var(--bg2);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:5px 12px;font:inherit;font-weight:500;cursor:pointer}
+.btn:hover{background:var(--hover);text-decoration:none}
+.btn.green{background:var(--accent);border-color:rgba(0,0,0,.15);color:#fff}
+.box{border:1px solid var(--border);border-radius:6px;overflow:hidden;margin-bottom:16px}
+.boxhead{background:var(--bg2);padding:10px 16px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.boxhead .msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table.list{width:100%;border-collapse:collapse}
+table.list td{padding:8px 16px;border-top:1px solid var(--border);vertical-align:middle}
+table.list tr:first-child td{border-top:0}
+table.list tr:hover td{background:var(--hover)}
+table.list td.n{display:flex;gap:8px;align-items:center}
+.muted{color:var(--muted)}.right{text-align:right;white-space:nowrap}
+.empty{padding:24px;text-align:center;color:var(--muted)}
+.avatar{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:9px;font-weight:700;color:#fff;background:hsl(var(--h) 55% 45%);flex:none}
+.crumbs{font-size:16px;margin:0 0 12px}.crumbs b{font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
+.card{border:1px solid var(--border);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.card h3{margin:0;font-size:16px;display:flex;gap:8px;align-items:center}
+.card .meta{display:flex;gap:16px;color:var(--muted);font-size:12px;margin-top:auto}
+.sha{font-family:ui-monospace,monospace;font-size:12px;background:var(--badge);padding:2px 6px;border-radius:6px;color:var(--fg)}
+.badge{border:1px solid var(--border);border-radius:20px;padding:0 8px;font-size:12px;color:var(--muted)}
+.day{margin:20px 0 8px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.commit-row td.n{flex-direction:column;align-items:flex-start;gap:2px}
+.commit-row .t{font-weight:600;color:var(--fg)}
+.pager{display:flex;gap:8px;justify-content:center;margin:16px 0}
+.blob{display:flex;overflow:auto}
+.blob pre{margin:0;padding:8px 0;line-height:20px}
+.blob .nums{text-align:right;padding:8px 10px 8px 16px;color:var(--muted);user-select:none;border-right:1px solid var(--border)}
+.blob .nums a{color:inherit;display:block}
+.blob code{display:block;padding:0 16px;background:none!important}
+.blob img{max-width:100%;margin:16px auto;display:block}
+.markdown{padding:24px 32px;line-height:1.6;font-size:15px}
+.markdown img{max-width:100%}.markdown pre{background:var(--bg2);padding:12px;border-radius:6px;overflow:auto}
+.markdown code{background:var(--badge);padding:2px 5px;border-radius:5px}.markdown pre code{background:none;padding:0}
+.markdown table{border-collapse:collapse}.markdown td,.markdown th{border:1px solid var(--border);padding:6px 12px}
+.markdown h1,.markdown h2{border-bottom:1px solid var(--border);padding-bottom:.3em}
+pre.plain{padding:16px;margin:0;white-space:pre-wrap}
+.diffstat{margin:8px 0 12px}.plus{color:var(--plus);font-weight:600}.minus{color:var(--minus);font-weight:600}
+details.file{border:1px solid var(--border);border-radius:6px;margin-bottom:12px;overflow:hidden}
+details.file>summary{background:var(--bg2);padding:8px 12px;cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center;position:sticky;top:0}
+details.file>summary::-webkit-details-marker{display:none}
+details.file[open] .chev{transform:rotate(90deg)}.chev{display:inline-block;transition:transform .1s;color:var(--muted)}
+.tag{font-size:11px;border-radius:10px;padding:0 7px;background:var(--badge);color:var(--muted)}
+.tag-ajouté{color:var(--plus)}.tag-supprimé{color:var(--minus)}
+table.diff{width:100%;border-collapse:collapse;font-family:ui-monospace,monospace;font-size:12px}
+table.diff td{padding:0 8px;line-height:20px;vertical-align:top}
+table.diff td.ln{width:1%;min-width:44px;text-align:right;color:var(--muted);user-select:none}
+table.diff td.code{white-space:pre-wrap;word-break:break-all}
+tr.add td{background:var(--add-bg)}tr.add td.ln{background:var(--add-ln)}
+tr.rem td{background:var(--rem-bg)}tr.rem td.ln{background:var(--rem-ln)}
+tr.hunk td{background:var(--hunk);color:var(--muted);padding:4px 8px}
+tr.meta td{color:var(--muted)}
+.diffstat{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.diffstat>span:first-child{flex:1}
+.seg{display:inline-flex}.seg .btn{border-radius:0;font-size:12px;padding:3px 10px}
+.seg .btn:first-child{border-radius:6px 0 0 6px}.seg .btn:last-child{border-radius:0 6px 6px 0;border-left:0}
+.seg .btn.on{background:var(--link);color:#fff;border-color:var(--link)}
+body.wide .wrap{padding-left:16px;padding-right:16px}
+table.diff.split{table-layout:fixed}table.diff.split col.cl{width:50px}
+table.diff.split td.code{width:auto}table.diff.split td.ln{min-width:0}
+table.diff.split td.code.rem+td.ln,table.diff.split td.code+td.ln{border-left:1px solid var(--border)}
+td.code.add,td.ln.add{background:var(--add-bg)}td.ln.add{background:var(--add-ln)}
+td.code.rem,td.ln.rem{background:var(--rem-bg)}td.ln.rem{background:var(--rem-ln)}
+td.empty{background:var(--bg2);padding:0}
+tr.add .x,td.add .x{background:var(--add-ln);border-radius:2px}tr.rem .x,td.rem .x{background:var(--rem-ln);border-radius:2px}
+@media (prefers-color-scheme:dark){td.add .x{background:#2ea04366}td.rem .x{background:#f8514966}}
+.clone{display:flex;gap:6px;align-items:center}
+.clone input{width:340px;font-family:ui-monospace,monospace;font-size:12px}
+.flash{background:var(--hunk);border:1px solid var(--border);border-radius:6px;padding:10px 16px;margin-bottom:16px}
+.commit-head{border:1px solid var(--border);border-radius:6px;margin-bottom:16px}
+.commit-head .title{padding:16px;font-size:18px;font-weight:600;white-space:pre-wrap}
+.commit-head .body{padding:0 16px 16px;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:12px;color:var(--muted)}
+.commit-head .foot{background:var(--bg2);border-top:1px solid var(--border);padding:10px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ahead{font-size:12px;color:var(--muted);white-space:nowrap}
+.small{font-size:12px}.pad{padding:16px}
+.flash.err{background:var(--rem-bg);border-color:var(--minus)}.flash.warn{background:#fff8c5;color:#4d2d00}
+@media (prefers-color-scheme:dark){.flash.warn{background:#272115;color:#e3b341}}
+.btn.red{color:var(--minus)}.btn.red:hover{background:var(--minus);color:#fff}
+.btn[disabled],select[disabled],input[disabled]{opacity:.5;cursor:not-allowed}
+.suggest{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff8c5;border:1px solid #d4a72c66;border-radius:6px;padding:10px 16px;margin-bottom:16px;color:#1f2328}
+@media (prefers-color-scheme:dark){.suggest{background:#272115;color:var(--fg)}}
+.state{display:inline-flex;gap:4px;align-items:center;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap}
+.state .ico{fill:#fff}.state-open{background:#1f883d}.state-merged{background:#8250df}.state-closed{background:#cf222e}.state-draft{background:#6e7781}
+.pr-row{gap:12px!important}.pr-row .t{font-weight:600;color:var(--fg);font-size:15px}
+.boxhead.subtabs{gap:16px}.subtabs a{color:var(--muted)}.subtabs a.on{color:var(--fg);font-weight:600}
+textarea{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font:inherit;resize:vertical;margin-bottom:10px}
+.prform input.title,.wide{width:100%;font-size:15px;margin-bottom:10px;background:var(--bg)}
+input.who{width:160px}label{display:inline-flex;gap:6px;align-items:center}
+.lbl{display:block;font-weight:600;margin:4px 0 6px}
+.setting select{margin-bottom:12px}.setting.danger{border-color:var(--minus)}.setting.danger .boxhead{color:var(--minus)}
+.ok{color:var(--plus);font-weight:600}.ko{color:#9a6700;font-weight:600}
+.prhead h1{font-size:26px;font-weight:400;margin:0 0 8px}
+a.br{background:var(--hunk);padding:2px 6px;border-radius:6px}
+.prtabs{border-bottom:1px solid var(--border);margin-bottom:16px}
+.comment{border:1px solid var(--border);border-radius:6px;margin-bottom:16px;overflow:hidden}
+.comment .chead{background:var(--bg2);border-bottom:1px solid var(--border);padding:8px 16px;display:flex;gap:6px;align-items:center}
+.comment .markdown,.comment pre.plain{padding:12px 16px}
+.timeline{margin:0 0 16px 12px}
+.ev{color:var(--muted);padding:6px 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.ev b{color:var(--fg)}
+.ev-merged .ico{fill:#8250df}.ev-closed .ico{fill:var(--minus)}.ev-reopened .ico{fill:var(--plus)}
+.mergebox{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--border);border-left:4px solid var(--border);border-radius:6px;padding:14px 16px;margin-bottom:16px}
+.mergebox>div{flex:1}.mergebox ul{margin:6px 0}.mergebox pre{background:var(--bg2);border-radius:6px;font-size:12px}
+.mergebox.mok{border-left-color:var(--plus)}.mergebox.merged{border-left-color:#8250df}.mergebox.closed,.mergebox.conflict{border-left-color:var(--minus)}
+.mergebox.draft{border-left-color:#6e7781}
+.usermenu{margin-left:auto;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.usermenu a{color:var(--fg);display:inline-flex;gap:6px;align-items:center}
+form.inline{display:inline-flex;gap:6px;align-items:center;margin:0 0 0 6px}
+.hidden-js{display:none}
+.authbox{max-width:420px;margin:40px auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+ul.plain{list-style:none;padding:0;margin:0}ul.plain li{padding:3px 0;display:flex;gap:6px;align-items:center}
+.clone select{font-size:12px}
+@media (max-width:700px){.grid2{grid-template-columns:1fr}}
+@media (max-width:700px){.wrap{padding:12px}.clone input{width:200px}.cards{grid-template-columns:1fr}}
+"""
+
+JS = """
+(function(){
+  var rtf = window.Intl && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat('fr',{numeric:'auto'}) : null;
+  var steps=[[60,'second'],[60,'minute'],[24,'hour'],[30,'day'],[12,'month'],[Infinity,'year']];
+  document.querySelectorAll('time[datetime]').forEach(function(t){
+    var d=new Date(t.getAttribute('datetime')); if(isNaN(d)||!rtf) return;
+    var v=(d-new Date())/1000;
+    for(var i=0;i<steps.length;i++){ if(Math.abs(v)<steps[i][0]){ t.textContent=rtf.format(Math.round(v),steps[i][1]); break;} v/=steps[i][0]; }
+    t.title=d.toLocaleString('fr-FR');
+  });
+  document.querySelectorAll('[data-copy]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var i=document.getElementById(b.getAttribute('data-copy')); i.select();
+      var done=function(){var o=b.textContent;b.textContent='Copié ✓';setTimeout(function(){b.textContent=o},1500)};
+      if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(i.value).then(done)}
+      else{try{document.execCommand('copy');done()}catch(x){}}
+    });
+  });
+  // Côte à côte : largeur adaptée à la ligne la plus longue, sans dépasser la fenêtre.
+  var splits=document.querySelectorAll('table.diff.split[data-longest]');
+  if(splits.length){
+    var longest=0; splits.forEach(function(t){longest=Math.max(longest,+t.getAttribute('data-longest')||0)});
+    var probe=document.createElement('span'); probe.className='mono'; probe.style.cssText='position:absolute;visibility:hidden;white-space:pre';
+    probe.textContent='0'.repeat(100); document.body.appendChild(probe);
+    var cw=probe.getBoundingClientRect().width/100||7.3; probe.remove();
+    var need=Math.ceil(2*(50+16+longest*cw)+2+32);
+    if(need>1280){document.body.classList.add('wide'); document.querySelector('main.wrap').style.maxWidth=need+'px';}
+  }
+  document.querySelectorAll('[data-diffview]').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.cookie='gws_diff='+b.getAttribute('data-diffview')+'; Path=/; Max-Age=31536000; SameSite=Lax';
+      location.reload();
+    });
+  });
+  document.querySelectorAll('select[data-clone]').forEach(function(s){
+    s.addEventListener('change',function(){document.getElementById(s.getAttribute('data-clone')).value=s.value;
+      try{localStorage.setItem('gws_clone',s.selectedIndex)}catch(x){}});
+    try{var i=+localStorage.getItem('gws_clone');if(i>0&&i<s.options.length){s.selectedIndex=i;document.getElementById(s.getAttribute('data-clone')).value=s.value}}catch(x){}
+  });
+  var f=document.getElementById('filter');
+  if(f){f.addEventListener('input',function(){var q=f.value.toLowerCase();
+    document.querySelectorAll('[data-name]').forEach(function(c){c.style.display=c.getAttribute('data-name').indexOf(q)>=0?'':'none'})})}
+  document.querySelectorAll('script[type="application/json"][data-md]').forEach(function(s){
+    var target=document.getElementById(s.getAttribute('data-md'));
+    if(!window.marked||!target) return;
+    var h=marked.parse(JSON.parse(s.textContent));
+    if(window.DOMPurify) h=DOMPurify.sanitize(h);
+    target.innerHTML=h; target.className='markdown';
+    if(window.hljs) target.querySelectorAll('pre code').forEach(function(c){hljs.highlightElement(c)});
+  });
+  if(window.hljs){document.querySelectorAll('code[data-lang]').forEach(function(c){
+    var l=c.getAttribute('data-lang');
+    try{ if(l&&hljs.getLanguage(l)){c.innerHTML=hljs.highlight(c.textContent,{language:l}).value}
+         else if(c.textContent.length<100000){c.innerHTML=hljs.highlightAuto(c.textContent).value} }catch(x){}
+  })}
+})();
+"""
+
+CDN = """
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" media="(prefers-color-scheme: dark)">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js" defer></script>
+"""
+
+
+def page(title, body, repo_header=""):
+    return f"""<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{e(title)}</title>
+<style>{CSS}</style>{CDN}
+<script>document.addEventListener('DOMContentLoaded',function(){{ {JS} }});</script>
+</head><body>
+<header class="top"><a class="site" href="/">{ICON_REPO} {e(SITE_TITLE)}</a>{user_menu()}</header>
+{repo_header}
+<main class="wrap">{body}</main>
+</body></html>"""
+
+
+def user_menu():
+    u = getattr(REQ, "user", None)
+    if not u:
+        return ""
+    items = []
+    if acc().create_targets():
+        items.append('<a href="/-/new" title="Nouveau dépôt">＋ Nouveau dépôt</a>')
+    if u["is_admin"]:
+        items.append(f'<a href="/-/admin">{ICON_GEAR} Administration</a>')
+    items.append(f'<a href="/-/profile" title="Mon compte">{avatar(u["username"])} {e(u["username"])}</a>')
+    items.append('<form method="post" action="/-/logout" class="inline"><button class="btn">Déconnexion</button></form>')
+    return '<nav class="usermenu">' + "".join(items) + "</nav>"
+
+
+def repo_header(name, tab, ref=None):
+    tabs = [("code", "Code", url(name, "tree", ref=ref), ICON_FILE),
+            ("commits", "Commits", url(name, "commits", ref=ref), ICON_COMMIT),
+            ("branches", "Branches", url(name, "branches"), ICON_BRANCH),
+            ("tags", "Tags", url(name, "tags"), ICON_TAG),
+            ("compare", "Comparer", url(name, "compare", head=ref), ICON_BRANCH),
+            ("pulls", "Pull requests", url(name, "pulls"), ICON_PR),
+            ("settings", "Paramètres", url(name, "settings"), ICON_GEAR)]
+    if acc().repo(name) < 3:
+        tabs.pop()
+    n_open = 0
+    try:
+        n_open = pr_counts(name)[0]
+    except sqlite3.Error:
+        pass
+    t = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{i}{lbl}'
+                + (f' <span class="count">{n_open}</span>' if k == "pulls" and n_open else "") + "</a>"
+                for k, lbl, h, i in tabs)
+    repo = find_repos().get(name)
+    archived = ' <span class="badge">Archivé</span>' if repo and is_archived(repo) else ""
+    parts = name.split("/")
+    title = " / ".join(f'<a href="/{quote(p)}">{e(p)}</a>' if i == 0 and ns_kind(p) else e(p) for i, p in enumerate(parts[:-1]))
+    title = (title + " / " if title else "") + f'<b><a href="{url(name)}">{e(parts[-1])}</a></b>'
+    return f'<div class="repohead"><h1>{ICON_REPO} {title}{archived}</h1><nav class="tabs">{t}</nav></div>'
+
+
+def ref_selector(repo, name, action, ref, extra=None):
+    heads, tags = refs(repo), refs(repo, "tags")
+    opts = []
+    names = {b["name"] for b in heads} | {t["name"] for t in tags}
+    if ref not in names:
+        opts.append(f'<option selected value="{e(ref)}">{e(ref[:12])}</option>')
+    opts.append('<optgroup label="Branches">' + "".join(
+        f'<option value="{e(b["name"])}"{" selected" if b["name"] == ref else ""}>{e(b["name"])}</option>'
+        for b in heads) + "</optgroup>")
+    if tags:
+        opts.append('<optgroup label="Tags">' + "".join(
+            f'<option value="{e(t["name"])}"{" selected" if t["name"] == ref else ""}>{e(t["name"])}</option>'
+            for t in tags) + "</optgroup>")
+    hidden = "".join(f'<input type="hidden" name="{e(k)}" value="{e(v)}">'
+                     for k, v in (extra or {}).items() if v)
+    return (f'<form method="get" action="{url(name, action)}" class="clone">{ICON_BRANCH}'
+            f'<select name="ref" onchange="this.form.submit()">{"".join(opts)}</select>{hidden}</form>')
+
+
+def crumbs(name, ref, path, last_is_file=False):
+    out = [f'<a href="{url(name, "tree", ref=ref)}"><b>{e(name.split("/")[-1])}</b></a>']
+    parts = path.split("/") if path else []
+    for i, p in enumerate(parts):
+        sub = "/".join(parts[:i + 1])
+        if i == len(parts) - 1:
+            out.append(f"<b>{e(p)}</b>")
+        else:
+            out.append(f'<a href="{url(name, "tree", ref=ref, path=sub)}">{e(p)}</a>')
+    return '<div class="crumbs">' + " / ".join(out) + "</div>"
+
+
+def clone_box(name):
+    urls = clone_urls(name)
+    if not urls:
+        return ""
+    sel = ""
+    if len(urls) > 1:
+        sel = ('<select data-clone="clone-url">' + "".join(f'<option value="{e(u)}">{e(k)}</option>' for k, u in urls)
+               + "</select>")
+    return (f'<div class="clone">{sel}<input id="clone-url" type="text" readonly value="{e(urls[0][1])}">'
+            f'<button class="btn green" data-copy="clone-url">Copier</button></div>')
+
+
+def md_block(text, target_id):
+    payload = json.dumps(text).replace("<", "\\u003c")
+    return (f'<div id="{target_id}"><pre class="plain">{e(text)}</pre></div>'
+            f'<script type="application/json" data-md="{target_id}">{payload}</script>')
+
+
+LANG_BY_NAME = {"makefile": "makefile", "dockerfile": "dockerfile", "cmakelists.txt": "cmake",
+                "cargo.lock": "toml", "justfile": "makefile"}
+
+
+def lang_of(filename):
+    low = filename.lower()
+    if low in LANG_BY_NAME:
+        return LANG_BY_NAME[low]
+    return low.rsplit(".", 1)[1] if "." in low else ""
+
+
+# --------------------------------------------------------------------------- pages
+
+def empty_repo(name):
+    return page(name, '<div class="box empty">Ce dépôt est vide : aucun commit n\'a encore été poussé.</div>'
+                + f'<div style="text-align:center">{clone_box(name)}</div>', repo_header(name, "code"))
+
+
+def commit_rows(name, commits):
+    out, day = [], None
+    for c in commits:
+        d = c["date"][:10]
+        if d != day:
+            if day is not None:
+                out.append("</tbody></table></div>")
+            day = d
+            out.append(f'<div class="day">{ICON_COMMIT} Commits du {e(fdate(c["date"]))}</div>'
+                       '<div class="box"><table class="list"><tbody>')
+        out.append(f'<tr class="commit-row"><td class="n"><a class="t" href="{url(name, "commit/" + c["sha"])}">{e(c["subject"])}</a>'
+                   f'<span class="muted">{avatar(c["author"], c["email"])} <b>{e(c["author"])}</b> · {when(c["date"])}</span></td>'
+                   f'<td class="right"><a class="sha" href="{url(name, "commit/" + c["sha"])}">{e(c["short"])}</a> '
+                   f'<a class="btn" title="Parcourir les fichiers" href="{url(name, "tree", ref=c["sha"])}">&lt;&gt;</a></td></tr>')
+    if day is not None:
+        out.append("</tbody></table></div>")
+    return "".join(out)
+
+
+def page_error(status, message):
+    body = (f'<div class="box empty"><h2 style="margin-top:0">{status}</h2><p>{e(message)}</p>'
+            f'<a class="btn" href="/">Retour aux dépôts</a></div>')
+    return page(f"Erreur {status}", body)
+
+
+ICON_PR = '<svg class="ico" viewBox="0 0 16 16"><path d="M1.5 3.25a2.25 2.25 0 1 1 3 2.12v5.26a2.25 2.25 0 1 1-1.5 0V5.37a2.25 2.25 0 0 1-1.5-2.12Zm5.68-.53L9.62.28a.25.25 0 0 1 .43.18V2h1.2A2.75 2.75 0 0 1 14 4.75v5.88a2.25 2.25 0 1 1-1.5 0V4.75c0-.69-.56-1.25-1.25-1.25h-1.2v1.54a.25.25 0 0 1-.43.18L7.18 2.78a.25.25 0 0 1 0-.36ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z"/></svg>'
+ICON_GEAR = '<svg class="ico" viewBox="0 0 16 16"><rect x="1" y="2.5" width="14" height="1.5" rx=".75"/><rect x="1" y="7.25" width="14" height="1.5" rx=".75"/><rect x="1" y="12" width="14" height="1.5" rx=".75"/><circle cx="10.5" cy="3.25" r="2"/><circle cx="5" cy="8" r="2"/><circle cx="11" cy="12.75" r="2"/></svg>'
+
+STATE_LABEL = {"open": "Ouverte", "merged": "Fusionnée", "closed": "Fermée"}
+
+
+def state_badge(pr):
+    st = "draft" if pr["state"] == "open" and pr["draft"] else pr["state"]
+    label = "Brouillon" if st == "draft" else STATE_LABEL.get(st, st)
+    return f'<span class="state state-{st}">{ICON_PR} {label}</span>'
+
+
+def flash_from(q):
+    out = ""
+    if q.get("msg"):
+        out += f'<div class="flash">{e(q["msg"])}</div>'
+    if q.get("err"):
+        out += f'<div class="flash err">{e(q["err"])}</div>'
+    return out
+
+
+def name_input():
+    return ""
+
+
+def branch_select(field, heads, cur, placeholder=None, submit=True):
+    opts = "".join(f'<option value="{e(b["name"])}"{" selected" if b["name"] == cur else ""}>{e(b["name"])}</option>'
+                   for b in heads)
+    if placeholder is not None:
+        opts = f'<option value=""{" selected" if not cur else ""}>{e(placeholder)}</option>' + opts
+    auto = ' onchange="this.form.submit()"' if submit else ""
+    return f'<select name="{field}"{auto}>{opts}</select>'
+
+
+# --------------------------------------------------------------------------- pages : comptes et organisations
+
+ICON_ORG = '<svg class="ico" viewBox="0 0 16 16"><path d="M1.75 16A1.75 1.75 0 0 1 0 14.25V1.75C0 .78.78 0 1.75 0h8.5C11.22 0 12 .78 12 1.75v12.5c0 .09 0 .17-.02.25h2.27a.25.25 0 0 0 .25-.25V7.5h-1.25a.75.75 0 0 1 0-1.5H15a1 1 0 0 1 1 1v7.25A1.75 1.75 0 0 1 14.25 16ZM1.5 1.75v12.5c0 .14.11.25.25.25h2.75V12a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2.5h1.25a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25h-8.5a.25.25 0 0 0-.25.25ZM3 3.75A.75.75 0 0 1 3.75 3h.5a.75.75 0 0 1 0 1.5h-.5A.75.75 0 0 1 3 3.75Zm4 0A.75.75 0 0 1 7.75 3h.5a.75.75 0 0 1 0 1.5h-.5A.75.75 0 0 1 7 3.75ZM3.75 6h.5a.75.75 0 0 1 0 1.5h-.5a.75.75 0 0 1 0-1.5ZM7 6.75A.75.75 0 0 1 7.75 6h.5a.75.75 0 0 1 0 1.5h-.5A.75.75 0 0 1 7 6.75ZM3.75 9h.5a.75.75 0 0 1 0 1.5h-.5a.75.75 0 0 1 0-1.5ZM7 9.75A.75.75 0 0 1 7.75 9h.5a.75.75 0 0 1 0 1.5h-.5A.75.75 0 0 1 7 9.75Z"/></svg>'
+ICON_USER = '<svg class="ico" viewBox="0 0 16 16"><path d="M10.56 8.45a5.5 5.5 0 0 1 3.94 5.3.75.75 0 0 1-1.5 0 4 4 0 0 0-8 0 .75.75 0 0 1-1.5 0 5.5 5.5 0 0 1 3.94-5.3 3.5 3.5 0 1 1 3.12 0ZM11 5.5a2 2 0 1 0-4 0 2 2 0 0 0 4 0Z"/></svg>'
+ICON_TEAM = '<svg class="ico" viewBox="0 0 16 16"><path d="M2 5.5a3.5 3.5 0 1 1 5.9 2.55 5 5 0 0 1 2.97 4.5.75.75 0 0 1-1.5 0 3.5 3.5 0 0 0-7 0 .75.75 0 0 1-1.5 0 5 5 0 0 1 2.97-4.5A3.49 3.49 0 0 1 2 5.5ZM5.5 3.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6.27.5a2.5 2.5 0 0 1 1.94 4.08A4 4 0 0 1 16 11.75a.75.75 0 0 1-1.5 0 2.5 2.5 0 0 0-1.87-2.42.75.75 0 0 1-.18-1.38A1 1 0 0 0 11.77 5.5a.75.75 0 0 1 0-1.5Z"/></svg>'
+ICON_KEY = '<svg class="ico" viewBox="0 0 16 16"><path d="M10.5 0a5.5 5.5 0 1 1-1.18 10.87l-.8.8a.75.75 0 0 1-.53.22H7v1.25a.75.75 0 0 1-.75.75H5v1.25a.75.75 0 0 1-.75.75H1.75A1.75 1.75 0 0 1 0 14.25v-2.19c0-.46.18-.91.51-1.24l4.62-4.62A5.5 5.5 0 0 1 10.5 0Zm-4 5.5c0 .42.06.82.16 1.2a.75.75 0 0 1-.19.72L1.56 12.3a.25.25 0 0 0-.06.17v2.03c0 .14.11.25.25.25H3.5v-1.25a.75.75 0 0 1 .75-.75H5.5v-1.25a.75.75 0 0 1 .75-.75h1.69l.95-.95a.75.75 0 0 1 .72-.19A4 4 0 1 0 6.5 5.5ZM11 4a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"/></svg>'
+
+
+def safe_next(n):
+    return n if n and n.startswith("/") and not n.startswith("//") and not n.startswith("/-/log") else "/"
+
+
+def role_select(field="role", cur="read", none_label=None, submit=False):
+    opts = (f'<option value=""{" selected" if not cur else ""}>{e(none_label)}</option>' if none_label is not None else "")
+    opts += "".join(f'<option value="{k}"{" selected" if k == cur else ""}>{v}</option>' for k, v in ROLE_LABEL.items())
+    auto = ' onchange="this.form.submit()"' if submit else ""
+    return f'<select name="{field}"{auto}>{opts}</select>'
+
+
+def user_select(field="user", exclude=()):
+    ex = {x.lower() for x in exclude}
+    opts = "".join(f'<option value="{e(u["username"])}">{e(u["username"])}'
+                   + (f' ({e(u["full_name"])})' if u["full_name"] else "") + "</option>"
+                   for u in list_users(True) if u["username"].lower() not in ex)
+    if not opts:
+        return ""
+    return f'<select name="{field}" required><option value="">— utilisateur —</option>{opts}</select>'
+
+
+def mini_form(action, hidden, inner, btn, cls="btn", confirm=None):
+    h = "".join(f'<input type="hidden" name="{e(k)}" value="{e(str(v))}">' for k, v in hidden.items())
+    onsub = f' onsubmit="return confirm({e(json.dumps(confirm))})"' if confirm else ""
+    return f'<form method="post" action="{action}" class="inline"{onsub}>{h}{inner}<button class="{cls}">{btn}</button></form>'
+
+
+def who_html(username):
+    u = get_user(username) if username else None
+    if not u:
+        return f'{avatar(username or "?")} <b>{e(username or "?")}</b>'
+    full = f' <span class="muted">{e(u["full_name"])}</span>' if u["full_name"] else ""
+    return f'{avatar(u["username"])} <a href="/{quote(u["username"])}"><b>{e(u["username"])}</b></a>{full}'
+
+
+def auth_page(title, inner, q=None, err=""):
+    body = (f'<div class="authbox">{flash_from(q or {})}'
+            + (f'<div class="flash err">{e(err)}</div>' if err else "") + inner + "</div>")
+    return page(title, body)
+
+
+def clone_urls(name):
+    """[(libellé, url)] des adresses de clonage proposées."""
+    out = []
+    host = urlsplit(public_url()).hostname or "IP_DU_NAS"
+    http_base = HTTP_CLONE_URL or public_url()
+    out.append(("HTTPS", f"{http_base}/{name}.git"))
+    if SSH_PORT > 0:
+        base = SSH_CLONE_URL or f"ssh://git@{host}:{SSH_PUBLIC_PORT}"
+        out.append(("SSH", f"{base}/{name}.git"))
+    if CLONE_PREFIX and acc().admin:
+        out.append(("SSH DSM", CLONE_PREFIX.rstrip("/") + "/" + name + ".git"))
+    return out

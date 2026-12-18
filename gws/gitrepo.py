@@ -1,0 +1,360 @@
+"""Accès aux dépôts bare : commandes git, recherche des dépôts, hooks."""
+import fnmatch
+import os
+import re
+import subprocess
+import threading
+import time
+
+from .config import AUTO_HOOKS, GIT_ENV, GitError, HOOK_URL, NotFound, PER_PAGE, REPOS_DIR
+from .db import hook_secret
+
+
+_auto_hooks = AUTO_HOOKS
+SCAN_CALLBACKS = []   # fonctions appelées après chaque recherche des dépôts (ex. organisations)
+
+
+def set_auto_hooks(on):
+    global _auto_hooks
+    _auto_hooks = on
+
+
+# --------------------------------------------------------------------------- git
+
+def git(repo, *args, check=True, binary=False, limit=None, env=None, input=None):
+    p = subprocess.run(["git", "--git-dir", repo, *args], input=input,
+                       capture_output=True, env=dict(GIT_ENV, **env) if env else GIT_ENV, timeout=120)
+    if check and p.returncode != 0:
+        raise GitError(p.stderr.decode("utf-8", "replace").strip() or "erreur git")
+    out = p.stdout
+    truncated = False
+    if limit and len(out) > limit:
+        out, truncated = out[:limit], True
+    if binary:
+        return out
+    text = out.decode("utf-8", "replace")
+    return (text, truncated) if limit else text
+
+
+_repo_cache = {"t": 0.0, "repos": {}}
+
+
+def find_repos(force=False):
+    """Cherche les dépôts bare (jusqu'à 3 niveaux), en ignorant #recycle et @eaDir."""
+    now = time.time()
+    if not force and now - _repo_cache["t"] < 20:
+        return _repo_cache["repos"]
+    repos = {}
+    for root, dirs, _files in os.walk(REPOS_DIR):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(("#", "@")))
+        if root != REPOS_DIR and os.path.isfile(os.path.join(root, "HEAD")) \
+                and os.path.isdir(os.path.join(root, "objects")):
+            rel = os.path.relpath(root, REPOS_DIR).replace(os.sep, "/")
+            repos[rel[:-4] if rel.endswith(".git") else rel] = root
+            dirs[:] = []
+            continue
+        if root[len(REPOS_DIR):].count(os.sep) >= 3:
+            dirs[:] = []
+    _repo_cache.update(t=now, repos=repos)
+    for cb in SCAN_CALLBACKS:
+        cb(repos)
+    if _auto_hooks:
+        for path in repos.values():
+            try:
+                st = hook_status(path)
+                if not (st["pre"] and st["post"]) and repo_writable(path):
+                    install_hooks(path)
+                    print(f"Hooks installés dans {path}", flush=True)
+            except Exception as ex:  # noqa: BLE001
+                print(f"Hooks non installés dans {path} : {ex}", flush=True)
+    return repos
+
+
+def refs(repo, kind="heads"):
+    sort = "-committerdate" if kind == "heads" else "-creatordate"
+    out = git(repo, "for-each-ref", f"--sort={sort}",
+              "--format=%(refname:short)%1f%(objectname)%1f%(committerdate:iso-strict)"
+              "%1f%(authorname)%1f%(subject)%1f%(creatordate:iso-strict)",
+              f"refs/{kind}", check=False)
+    res = []
+    for line in out.splitlines():
+        f = line.split("\x1f")
+        if len(f) >= 6:
+            res.append(dict(name=f[0], sha=f[1], date=f[2] or f[5], author=f[3], subject=f[4]))
+    return res
+
+
+def default_branch(repo, branches=None):
+    names = [b["name"] for b in (branches if branches is not None else refs(repo))]
+    head = git(repo, "symbolic-ref", "--short", "-q", "HEAD", check=False).strip()
+    if head in names:
+        return head
+    for b in ("main", "master"):
+        if b in names:
+            return b
+    return names[0] if names else None
+
+
+def resolve(repo, ref):
+    if not ref or ref.startswith("-") or "\0" in ref or ".." in ref:
+        raise NotFound("Référence invalide")
+    sha = git(repo, "rev-parse", "--verify", "-q", ref + "^{commit}", check=False).strip()
+    if not re.fullmatch(r"[0-9a-f]{40,64}", sha):
+        raise NotFound(f"Branche ou commit introuvable : {ref}")
+    return sha
+
+
+def clean_path(path):
+    parts = [p for p in (path or "").split("/") if p not in ("", ".")]
+    if ".." in parts:
+        raise NotFound("Chemin invalide")
+    return "/".join(parts)
+
+
+LOG_FMT = "%H%x1f%h%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%P%x1e"
+
+
+def parse_log(out):
+    commits = []
+    for rec in out.split("\x1e"):
+        rec = rec.strip("\n")
+        if not rec:
+            continue
+        f = rec.split("\x1f")
+        commits.append(dict(sha=f[0], short=f[1], author=f[2], email=f[3],
+                            date=f[4], subject=f[5], parents=f[6].split()))
+    return commits
+
+
+def log(repo, rev, path="", skip=0, count=PER_PAGE + 1):
+    args = ["log", f"--format={LOG_FMT}", f"--skip={skip}", f"--max-count={count}", rev]
+    if path:
+        args += ["--", path]
+    return parse_log(git(repo, *args))
+
+
+def ls_tree(repo, sha, path):
+    spec = f"{sha}:{path}"
+    if git(repo, "cat-file", "-t", spec, check=False).strip() != "tree":
+        return None
+    entries = []
+    for rec in git(repo, "ls-tree", "-z", "-l", spec).split("\0"):
+        if not rec:
+            continue
+        meta, name = rec.split("\t", 1)
+        mode, typ, _obj, size = meta.split()
+        entries.append(dict(mode=mode, type=typ, name=name, size=size))
+    entries.sort(key=lambda x: (x["type"] != "tree", x["name"].lower()))
+    return entries
+
+
+# --------------------------------------------------------------------------- écriture dans les dépôts
+
+ZERO = "0" * 40
+_repo_locks = {}
+_locks_guard = threading.Lock()
+
+
+def repo_lock(path):
+    with _locks_guard:
+        return _repo_locks.setdefault(path, threading.Lock())
+
+
+def repo_writable(repo):
+    try:
+        if os.statvfs(repo).f_flag & os.ST_RDONLY:
+            return False
+    except OSError:
+        return False
+    return os.access(repo, os.W_OK)
+
+
+def fix_ownership(repo):
+    """Les fichiers créés par le conteneur (root) sont rendus au propriétaire du dépôt,
+    sinon les pushes SSH suivants ne pourraient plus écrire dans les mêmes dossiers."""
+    my_uid = os.geteuid()
+    st = os.stat(repo)
+    if st.st_uid == my_uid:
+        return
+    uid, gid = st.st_uid, st.st_gid
+    stack = [repo]
+    while stack:
+        d = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                for ent in it:
+                    try:
+                        est = ent.stat(follow_symlinks=False)
+                        if est.st_uid == my_uid:
+                            os.lchown(ent.path, uid, est.st_gid if est.st_gid != 0 else gid)
+                        if ent.is_dir(follow_symlinks=False):
+                            stack.append(ent.path)
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+
+
+def read_only_notice():
+    return ('<div class="flash warn">Les dépôts sont montés en lecture seule : retirez <span class="mono">:ro</span> '
+            'du volume <span class="mono">/repos</span> dans docker-compose.yml pour activer cette fonction.</div>')
+
+
+def gconf(repo, key, default=""):
+    v = git(repo, "config", "--get", key, check=False).strip()
+    return v or default
+
+
+def repo_description(repo):
+    try:
+        with open(os.path.join(repo, "description"), encoding="utf-8", errors="replace") as fh:
+            desc = fh.read().strip()
+    except OSError:
+        return ""
+    return "" if desc.startswith("Unnamed repository") else desc
+
+
+def is_archived(repo):
+    return gconf(repo, "gitwebsyno.archived").lower() == "true"
+
+
+def is_ancestor(repo, a, b):
+    return subprocess.run(["git", "--git-dir", repo, "merge-base", "--is-ancestor", a, b],
+                          capture_output=True, env=GIT_ENV, timeout=60).returncode == 0
+
+
+def branch_sha(repo, branch):
+    if not branch or branch.startswith("-") or ".." in branch:
+        return None
+    sha = git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}^{{commit}}", check=False).strip()
+    return sha if re.fullmatch(r"[0-9a-f]{40,64}", sha) else None
+
+
+VALID_BRANCH = re.compile(r"^(?!/)(?!.*//)(?!.*\.\.)(?!.*@\{)[^\x00-\x20~^:?*\[\\\x7f]+(?<![/.])$")
+
+
+# --------------------------------------------------------------------------- hooks
+
+HOOK_MARK = "# gitwebsyno-hook"
+
+PRE_RECEIVE = r"""#!/bin/sh
+# gitwebsyno-hook v1 (pre-receive) : dépôt archivé et branches protégées.
+# Réglages dans gitwebsyno → Paramètres. Ne pas modifier : ce fichier est réécrit à la réinstallation.
+input=$(cat)
+if [ "$(git config --bool gitwebsyno.archived 2>/dev/null)" = "true" ]; then
+  echo "gitwebsyno : ce dépôt est archivé, les pushes sont refusés." >&2
+  exit 1
+fi
+protected=$(git config gitwebsyno.protected 2>/dev/null | tr ',' ' ')
+if [ -n "$protected" ]; then
+  printf '%s\n' "$input" | while read -r old new ref; do
+    b=${ref#refs/heads/}
+    [ "$b" = "$ref" ] && continue
+    for p in $protected; do
+      case "$b" in
+        $p) echo "gitwebsyno : la branche $b est protégée. Poussez une autre branche et ouvrez une pull request." >&2
+            exit 1 ;;
+      esac
+    done
+  done || exit 1
+fi
+if [ -x hooks/pre-receive.local ]; then
+  printf '%s\n' "$input" | hooks/pre-receive.local || exit $?
+fi
+exit 0
+"""
+
+POST_RECEIVE = r"""#!/bin/sh
+# gitwebsyno-hook v2 (post-receive) : crée et met à jour les pull requests.
+# Options : git push -o pr.title="Titre" -o pr.target=main -o pr.description="…" -o pr.draft origin ma-branche
+input=$(cat)
+GWS_URL="${GWS_HOOK_URL:-__HOOK_URL__}"
+set --
+i=0
+while [ "$i" -lt "${GIT_PUSH_OPTION_COUNT:-0}" ]; do
+  eval "o=\${GIT_PUSH_OPTION_$i}"
+  set -- "$@" --data-urlencode "opt=$o"
+  i=$((i + 1))
+done
+if command -v curl >/dev/null 2>&1; then
+  curl -s -m 20 -H "X-Gitwebsyno: hook" -H "X-Gitwebsyno-Key: __HOOK_KEY__" \
+    --data-urlencode "path=$(pwd)" \
+    --data-urlencode "refs=$input" \
+    --data-urlencode "pusher=${GWS_PUSHER:-${USER:-$(id -un 2>/dev/null)}}" \
+    --data-urlencode "internal=${GWS_INTERNAL:-}" \
+    "$@" "$GWS_URL/api/push" 2>/dev/null
+fi
+if [ -x hooks/post-receive.local ]; then
+  printf '%s\n' "$input" | hooks/post-receive.local
+fi
+exit 0
+"""
+
+
+def hook_status(repo):
+    res = {}
+    for kind in ("pre", "post"):
+        p = os.path.join(repo, "hooks", f"{kind}-receive")
+        try:
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                txt = fh.read(8192)
+            res[kind] = HOOK_MARK in txt and (kind == "pre" or ("hook v2" in txt and hook_secret() in txt))
+        except OSError:
+            res[kind] = False
+    res["options"] = gconf(repo, "receive.advertisePushOptions").lower() == "true"
+    return res
+
+
+def install_hooks(repo):
+    if not repo_writable(repo):
+        raise GitError("dépôt en lecture seule")
+    hooks = os.path.join(repo, "hooks")
+    os.makedirs(hooks, exist_ok=True)
+    for kind, content in (("pre-receive", PRE_RECEIVE), ("post-receive", POST_RECEIVE.replace("__HOOK_URL__", HOOK_URL).replace("__HOOK_KEY__", hook_secret()))):
+        p = os.path.join(hooks, kind)
+        if os.path.exists(p):
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                ours = HOOK_MARK in fh.read(4096)
+            if not ours:
+                local = p + ".local"
+                if os.path.exists(local):
+                    raise GitError(f"{kind} existe déjà ainsi que {kind}.local")
+                os.rename(p, local)
+        tmp = p + ".gws-tmp"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(content)
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, p)
+    git(repo, "config", "receive.advertisePushOptions", "true")
+    fix_ownership(repo)
+
+
+def obj_exists(repo, sha):
+    return bool(sha) and subprocess.run(["git", "--git-dir", repo, "cat-file", "-e", sha + "^{commit}"],
+                                        capture_output=True, env=GIT_ENV, timeout=30).returncode == 0
+
+
+# --------------------------------------------------------------------------- API appelée par les hooks
+
+def repo_from_path(host_path):
+    """Retrouve le dépôt à partir du chemin vu sur le NAS (/volume1/git/x.git)."""
+    host_path = (host_path or "").rstrip("/")
+    for force in (False, True):
+        best = None
+        for name, p in find_repos(force).items():
+            rel = os.path.relpath(p, REPOS_DIR).replace(os.sep, "/")
+            if host_path == rel or host_path.endswith("/" + rel):
+                if best is None or len(rel) > best[2]:
+                    best = (name, p, len(rel))
+        if best:
+            return best[0], best[1]
+    return None, None
+
+
+def merge_rule(repo):
+    return gconf(repo, "gitwebsyno.mergers")
+
+
+def is_protected(repo, branch):
+    pats = [p.strip() for p in gconf(repo, "gitwebsyno.protected").split(",") if p.strip()]
+    return any(fnmatch.fnmatchcase(branch, p) for p in pats)

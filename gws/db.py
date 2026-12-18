@@ -1,0 +1,189 @@
+"""Base SQLite : schéma, connexion, petites valeurs clé/valeur."""
+import hashlib
+import os
+import re
+import secrets
+import sqlite3
+import threading
+from datetime import datetime, timezone
+
+from .config import DATA_DIR, HOOK_URL, PUBLIC_URL
+
+
+# --------------------------------------------------------------------------- base de données des PR
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS prs(
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL,
+  target TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'open',
+  draft INTEGER NOT NULL DEFAULT 0,
+  author TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL,
+  closed_at TEXT,
+  merged_by TEXT,
+  base_sha TEXT,
+  head_sha TEXT,
+  merge_sha TEXT,
+  UNIQUE(repo, number));
+CREATE INDEX IF NOT EXISTS prs_repo_state ON prs(repo, state);
+CREATE TABLE IF NOT EXISTS events(
+  id INTEGER PRIMARY KEY,
+  pr_id INTEGER NOT NULL REFERENCES prs(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS events_pr ON events(pr_id);
+CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  full_name TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  pw_hash TEXT NOT NULL DEFAULT '',
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  personal INTEGER NOT NULL DEFAULT 1,
+  quota INTEGER NOT NULL DEFAULT 0,
+  dsm_user TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  last_login TEXT);
+CREATE TABLE IF NOT EXISTS sessions(
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created TEXT NOT NULL,
+  expires TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tokens(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  write INTEGER NOT NULL DEFAULT 1,
+  created TEXT NOT NULL,
+  last_used TEXT);
+CREATE TABLE IF NOT EXISTS ssh_keys(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  repo TEXT,
+  title TEXT NOT NULL DEFAULT '',
+  key TEXT NOT NULL,
+  fingerprint TEXT NOT NULL UNIQUE,
+  write INTEGER NOT NULL DEFAULT 1,
+  created TEXT NOT NULL,
+  last_used TEXT);
+CREATE TABLE IF NOT EXISTS orgs(
+  name TEXT PRIMARY KEY,
+  description TEXT NOT NULL DEFAULT '',
+  members_create INTEGER NOT NULL DEFAULT 0,
+  created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS org_members(
+  org TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  PRIMARY KEY(org, user_id));
+CREATE TABLE IF NOT EXISTS teams(
+  id INTEGER PRIMARY KEY,
+  org TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT '',
+  UNIQUE(org, name));
+CREATE TABLE IF NOT EXISTS team_members(
+  team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY(team_id, user_id));
+CREATE TABLE IF NOT EXISTS repo_users(
+  repo TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  PRIMARY KEY(repo, user_id));
+CREATE TABLE IF NOT EXISTS repo_teams(
+  repo TEXT NOT NULL,
+  team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  PRIMARY KEY(repo, team_id));
+"""
+
+_db_write = threading.Lock()
+_db_ready = False
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def db():
+    global _db_ready
+    if not _db_ready:
+        os.makedirs(DATA_DIR, exist_ok=True)
+    con = sqlite3.connect(os.path.join(DATA_DIR, "gitwebsyno.db"), timeout=15)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    if not _db_ready:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.executescript(SCHEMA)
+        _db_ready = True
+    return con
+
+
+def kv_get(k, default=""):
+    with db() as con:
+        r = con.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
+    return r["v"] if r else default
+
+
+def kv_set(k, v):
+    with _db_write, db() as con:
+        con.execute("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
+
+
+_public = {"url": None}
+
+
+def public_url():
+    if PUBLIC_URL:
+        return PUBLIC_URL
+    if _public["url"] is None:
+        _public["url"] = kv_get("public_url")
+    return _public["url"] or HOOK_URL
+
+
+def remember_host(host):
+    """Mémorise l'adresse utilisée dans le navigateur, pour les liens affichés au push."""
+    if PUBLIC_URL or not host or host.split(":")[0] in ("localhost", "127.0.0.1", "[::1]"):
+        return
+    if not re.fullmatch(r"[A-Za-z0-9.\-:\[\]]+", host):
+        return
+    u = "http://" + host
+    if _public["url"] != u:
+        _public["url"] = u
+        kv_set("public_url", u)
+
+
+def sha256(s):
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def hook_secret():
+    s = kv_get("hook_secret")
+    if not s:
+        s = secrets.token_hex(20)
+        kv_set("hook_secret", s)
+    return s
+
+
+def write_hook_secret_file():
+    p = os.path.join(DATA_DIR, "hook-secret")
+    try:
+        with open(p, "w", encoding="ascii") as fh:
+            fh.write(hook_secret() + "\n")
+        os.chmod(p, 0o600)
+    except OSError:
+        pass
