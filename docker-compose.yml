@@ -1,0 +1,14 @@
+services:
+  gitwebsyno:
+    build: .
+    container_name: gitwebsyno
+    restart: unless-stopped
+    # root : nécessaire à cause des ACL Synology ; les dépôts restent en lecture seule (:ro)
+    user: "0:0"
+    environment:
+      - SITE_TITLE=Dépôts NovaOS
+      - CLONE_URL_PREFIX=ssh://UTILISATEUR@mon-nas.example/volume1/git/
+    ports:
+      - "8200:8080"
+    volumes:
+      - /volume1/git:/repos:ro
