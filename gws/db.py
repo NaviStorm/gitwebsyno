@@ -119,11 +119,21 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+class _Conn(sqlite3.Connection):
+    """Connexion fermée à la sortie du bloc « with » (sqlite3 ne fait que valider la transaction)."""
+
+    def __exit__(self, *exc):
+        try:
+            return super().__exit__(*exc)
+        finally:
+            self.close()
+
+
 def db():
     global _db_ready
     if not _db_ready:
         os.makedirs(DATA_DIR, exist_ok=True)
-    con = sqlite3.connect(os.path.join(DATA_DIR, "gitwebsyno.db"), timeout=15)
+    con = sqlite3.connect(os.path.join(DATA_DIR, "gitwebsyno.db"), timeout=15, factory=_Conn)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
     if not _db_ready:

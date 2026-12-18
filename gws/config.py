@@ -113,3 +113,12 @@ SSH_USER = os.environ.get("SSH_USER", "git")
 # --------------------------------------------------------------------------- routing
 
 HTML = "text/html; charset=utf-8"
+
+
+def trim_memory():
+    """Rend au système la mémoire libérée par Python mais gardée par malloc (glibc uniquement)."""
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass

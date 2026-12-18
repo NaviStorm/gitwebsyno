@@ -12,6 +12,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY server.py .
 COPY gws ./gws
-ENV REPOS_DIR=/repos PORT=8080 SSH_PORT=2222 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# MALLOC_ARENA_MAX : limite la mémoire gardée par malloc pour chaque thread de requête.
+ENV REPOS_DIR=/repos PORT=8080 SSH_PORT=2222 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MALLOC_ARENA_MAX=2
 EXPOSE 8080 2222
 CMD ["python", "/app/server.py"]

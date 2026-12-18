@@ -12,7 +12,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
-from .config import AuthRequired, DATA_DIR, GitError, HTML, NotFound, PORT, redirect, REPOS_DIR, REQ
+from .config import AuthRequired, DATA_DIR, GitError, HTML, NotFound, PORT, redirect, REPOS_DIR, REQ, trim_memory
 from .db import db, hook_secret, remember_host, write_hook_secret_file
 from .gitrepo import find_repos, set_auto_hooks
 from .keys import ssh_start
@@ -242,6 +242,9 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
                 self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             pass
+        if len(body) > 256_000:
+            body = None
+            trim_memory()
 
     def do_GET(self):
         try:
@@ -304,6 +307,7 @@ def main():
             time.sleep(60)
             try:
                 find_repos(True)
+                trim_memory()
                 if sshd["p"] is not None and sshd["p"].poll() is not None:
                     print("SSH intégré arrêté : redémarrage.", flush=True)
                     sshd["p"] = ssh_start()

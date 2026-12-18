@@ -7,7 +7,7 @@ import tempfile
 import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from .config import GIT_ENV, MAX_PUSH, PORT, REPOS_DIR, REQ
+from .config import GIT_ENV, MAX_PUSH, PORT, REPOS_DIR, REQ, trim_memory
 from .db import _db_write, db, now_iso
 from .gitrepo import find_repos, set_auto_hooks, fix_ownership, repo_writable
 from .accounts import Access, basic_auth, get_user, throttled
@@ -209,3 +209,4 @@ class GitHTTP:
                 p.wait()
                 if write:
                     fix_ownership(repo)
+                trim_memory()

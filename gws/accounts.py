@@ -164,8 +164,15 @@ _fails_guard = threading.Lock()
 
 def throttled(ip):
     with _fails_guard:
-        lst = [t for t in _fails.get(ip, []) if t > time.time() - 600]
-        _fails[ip] = lst
+        limit = time.time() - 600
+        if len(_fails) > 200:
+            for k in [k for k, v in _fails.items() if not v or v[-1] < limit]:
+                del _fails[k]
+        lst = [t for t in _fails.get(ip, []) if t > limit]
+        if lst:
+            _fails[ip] = lst
+        else:
+            _fails.pop(ip, None)
         return len(lst) >= 10
 
 
