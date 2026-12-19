@@ -191,10 +191,11 @@ The home page lists your organizations, then the repositories outside organizati
 
 ## 4. Roles, teams and repository access
 
-### The three roles
+### The four roles
 | Role | What it allows |
 |---|---|
-| **Lecture** (read) | View code and PRs, clone, comment |
+| **Lecture** (read) | View code, PRs and issues, clone, comment |
+| **Demandes** (issues) | Also: create, edit, assign, label, close and reopen issues, without being able to delete them. No push |
 | **Écriture** (write) | Also: push to unprotected branches, open, edit, close and merge PRs |
 | **Propriétaire** (owner) | Also: repository settings (access, branches, deploy keys, rename, transfer, delete). On an organization: members, teams, creating repositories |
 
@@ -281,7 +282,24 @@ git remote set-url origin ssh://git@my-nas.example:2222/novaos/novaos.git
 
 ---
 
-## 7. The pull request cycle
+## 7. Issues (« Demandes »)
+A repository's **Demandes** (issues) tab: bugs, ideas, tasks. Each issue has a number (`#1`, `#2`…), a title, a Markdown description, comments, labels and an assignee.
+
+- **Nouvelle demande** (new issue): title, description, comma-separated labels (`bug, idea, urgent`), assignee (among people with at least the Demandes role).
+- **Issue page**: description, history (comments, closing, reopening, title, label and assignee changes), **Modifier** (edit), **Assigner** (assign), **Changer les étiquettes** (change labels), **Fermer la demande** (close) / **Rouvrir** (reopen) buttons.
+- **List**: open or closed, text filter, click a label to show only the issues that carry it.
+- **Delete** (danger zone at the bottom of the issue): repository owners only. Deleting also removes the comments and is recorded in the repository's access history.
+- Archived repository: issues stay visible, read-only.
+
+| Action | Lecture (read) | Demandes (issues) | Écriture (write) | Propriétaire (owner) |
+|---|---|---|---|---|
+| View, comment | ✓ | ✓ | ✓ | ✓ |
+| Create, edit, assign, label, close, reopen | | ✓ | ✓ | ✓ |
+| Delete | | | | ✓ |
+
+---
+
+## 8. The pull request cycle
 
 ```
 git switch -c my-branch   →  commits  →  git push (with or without -o)  →  PR
@@ -363,7 +381,7 @@ git push                           # the PR updates and becomes mergeable again
 
 ---
 
-## 8. Repository settings
+## 9. Repository settings
 Repository → **Paramètres** tab (repository owners only).
 
 | Setting | Effect |
@@ -388,7 +406,7 @@ remote: gitwebsyno : la branche main est protégée. Poussez une autre branche e
 
 ---
 
-## 9. Hooks
+## 10. Hooks
 Each repository gets two files:
 - `hooks/pre-receive`: protected branches and archived repository. It reads the repository config and works even when gitwebsyno is stopped.
 - `hooks/post-receive`: creating and updating PRs. It calls gitwebsyno with `curl` and its key (`data/hook-secret`). If gitwebsyno does not answer, the push still succeeds.
@@ -405,7 +423,7 @@ sudo sh install-hooks.sh novaos/app     # a single repository
 
 ---
 
-## 10. API (scripts)
+## 11. API (scripts)
 Token authentication (My account → Access tokens):
 ```sh
 # Create a PR (token with write access)
@@ -420,7 +438,7 @@ The `X-Gitwebsyno` header is required for POST requests. Without authentication,
 
 ---
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 | Symptom | Likely cause / fix |
 |---|---|
@@ -444,7 +462,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 12. Security
+## 13. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -453,7 +471,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 13. Code layout
+## 14. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -467,5 +485,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `prs.py` | Pull requests, merging, API called by the hooks |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

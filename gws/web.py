@@ -7,7 +7,7 @@ from urllib.parse import quote, urlsplit
 from .config import (
     CLONE_PREFIX, e, HTTP_CLONE_URL, MOIS, REQ, SITE_TITLE, SSH_CLONE_URL, SSH_PORT, SSH_PUBLIC_PORT,
     url)
-from .db import public_url
+from .db import db, public_url
 from .gitrepo import find_repos, is_archived, refs
 from .accounts import acc, get_user, list_users, ns_kind, ROLE_LABEL
 from .prs import pr_counts
@@ -96,6 +96,7 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .card .meta{display:flex;gap:16px;color:var(--muted);font-size:12px;margin-top:auto}
 .sha{font-family:ui-monospace,monospace;font-size:12px;background:var(--badge);padding:2px 6px;border-radius:6px;color:var(--fg)}
 .badge{border:1px solid var(--border);border-radius:20px;padding:0 8px;font-size:12px;color:var(--muted)}
+.badge.label{color:var(--fg);background:var(--badge);margin-left:4px;text-decoration:none}
 .badge.green{color:var(--accent);border-color:var(--accent)}.badge.red{color:var(--minus);border-color:var(--minus)}
 .day{margin:20px 0 8px;color:var(--muted);display:flex;gap:8px;align-items:center}
 .commit-row td.n{flex-direction:column;align-items:flex-start;gap:2px}
@@ -293,17 +294,20 @@ def repo_header(name, tab, ref=None):
             ("branches", "Branches", url(name, "branches"), ICON_BRANCH),
             ("tags", "Tags", url(name, "tags"), ICON_TAG),
             ("compare", "Comparer", url(name, "compare", head=ref), ICON_BRANCH),
+            ("issues", "Demandes", url(name, "issues"), ICON_ISSUE),
             ("pulls", "Pull requests", url(name, "pulls"), ICON_PR),
             ("settings", "Paramètres", url(name, "settings"), ICON_GEAR)]
     if acc().repo(name) < 3:
         tabs.pop()
-    n_open = 0
+    counts = {}
     try:
-        n_open = pr_counts(name)[0]
+        counts["pulls"] = pr_counts(name)[0]
+        with db() as con:
+            counts["issues"] = con.execute("SELECT COUNT(*) FROM issues WHERE repo=? AND state='open'", (name,)).fetchone()[0]
     except sqlite3.Error:
         pass
     t = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{i}{lbl}'
-                + (f' <span class="count">{n_open}</span>' if k == "pulls" and n_open else "") + "</a>"
+                + (f' <span class="count">{counts[k]}</span>' if counts.get(k) else "") + "</a>"
                 for k, lbl, h, i in tabs)
     repo = find_repos().get(name)
     archived = ' <span class="badge">Archivé</span>' if repo and is_archived(repo) else ""
@@ -444,6 +448,8 @@ def branch_select(field, heads, cur, placeholder=None, submit=True):
 ICON_ORG = '<svg class="ico" viewBox="0 0 16 16"><path d="M1.75 16A1.75 1.75 0 0 1 0 14.25V1.75C0 .78.78 0 1.75 0h8.5C11.22 0 12 .78 12 1.75v12.5c0 .09 0 .17-.02.25h2.27a.25.25 0 0 0 .25-.25V7.5h-1.25a.75.75 0 0 1 0-1.5H15a1 1 0 0 1 1 1v7.25A1.75 1.75 0 0 1 14.25 16ZM1.5 1.75v12.5c0 .14.11.25.25.25h2.75V12a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2.5h1.25a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25h-8.5a.25.25 0 0 0-.25.25ZM3 3.75A.75.75 0 0 1 3.75 3h.5a.75.75 0 0 1 0 1.5h-.5A.75.75 0 0 1 3 3.75Zm4 0A.75.75 0 0 1 7.75 3h.5a.75.75 0 0 1 0 1.5h-.5A.75.75 0 0 1 7 3.75ZM3.75 6h.5a.75.75 0 0 1 0 1.5h-.5a.75.75 0 0 1 0-1.5ZM7 6.75A.75.75 0 0 1 7.75 6h.5a.75.75 0 0 1 0 1.5h-.5A.75.75 0 0 1 7 6.75ZM3.75 9h.5a.75.75 0 0 1 0 1.5h-.5a.75.75 0 0 1 0-1.5ZM7 9.75A.75.75 0 0 1 7.75 9h.5a.75.75 0 0 1 0 1.5h-.5A.75.75 0 0 1 7 9.75Z"/></svg>'
 ICON_USER = '<svg class="ico" viewBox="0 0 16 16"><path d="M10.56 8.45a5.5 5.5 0 0 1 3.94 5.3.75.75 0 0 1-1.5 0 4 4 0 0 0-8 0 .75.75 0 0 1-1.5 0 5.5 5.5 0 0 1 3.94-5.3 3.5 3.5 0 1 1 3.12 0ZM11 5.5a2 2 0 1 0-4 0 2 2 0 0 0 4 0Z"/></svg>'
 ICON_TEAM = '<svg class="ico" viewBox="0 0 16 16"><path d="M2 5.5a3.5 3.5 0 1 1 5.9 2.55 5 5 0 0 1 2.97 4.5.75.75 0 0 1-1.5 0 3.5 3.5 0 0 0-7 0 .75.75 0 0 1-1.5 0 5 5 0 0 1 2.97-4.5A3.49 3.49 0 0 1 2 5.5ZM5.5 3.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6.27.5a2.5 2.5 0 0 1 1.94 4.08A4 4 0 0 1 16 11.75a.75.75 0 0 1-1.5 0 2.5 2.5 0 0 0-1.87-2.42.75.75 0 0 1-.18-1.38A1 1 0 0 0 11.77 5.5a.75.75 0 0 1 0-1.5Z"/></svg>'
+ICON_ISSUE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/>'
+              '<path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z"/></svg>')
 ICON_KEY = '<svg class="ico" viewBox="0 0 16 16"><path d="M10.5 0a5.5 5.5 0 1 1-1.18 10.87l-.8.8a.75.75 0 0 1-.53.22H7v1.25a.75.75 0 0 1-.75.75H5v1.25a.75.75 0 0 1-.75.75H1.75A1.75 1.75 0 0 1 0 14.25v-2.19c0-.46.18-.91.51-1.24l4.62-4.62A5.5 5.5 0 0 1 10.5 0Zm-4 5.5c0 .42.06.82.16 1.2a.75.75 0 0 1-.19.72L1.56 12.3a.25.25 0 0 0-.06.17v2.03c0 .14.11.25.25.25H3.5v-1.25a.75.75 0 0 1 .75-.75H5.5v-1.25a.75.75 0 0 1 .75-.75h1.69l.95-.95a.75.75 0 0 1 .72-.19A4 4 0 1 0 6.5 5.5ZM11 4a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"/></svg>'
 
 

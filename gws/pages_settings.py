@@ -118,7 +118,7 @@ def page_settings(name, repo, q):
                           "Ajouter l'équipe", "btn green") if topts else "")
              + "</div>" + ("" if topts else f'<p class="muted small" style="margin-bottom:0">{no_team}</p>') + "</div></div>")
     people = repo_access_list(name)
-    lvl_label = {1: "Lecture", 2: "Écriture", 3: "Propriétaire"}
+    lvl_label = {lvl: ROLE_LABEL[k] for k, lvl in ROLES.items()}
     rows = "".join(f'<tr><td class="n">{who_html(p["username"])}</td><td><span class="badge">{lvl_label[p["level"]]}</span></td>'
                    f'<td class="muted small">{"<br>".join(e(s) for s in p["sources"])}</td></tr>' for p in people)
     body += ('<div class="box setting"><div class="boxhead"><b>Qui a accès</b> <span class="muted small">'

@@ -21,6 +21,7 @@ from .accounts import (
     user_count)
 from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
+from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_action, post_issue_new
 from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action, post_pull_new
 from .pages_code import (
     page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
@@ -124,13 +125,17 @@ def route(raw_path):
     action, _, arg = rest.partition("/")
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
-                "pulls": page_pulls, "settings": page_settings}
+                "pulls": page_pulls, "settings": page_settings, "issues": page_issues}
     if action == "raw":
         return page_raw(name, repo, q)
     if action == "commit" and arg:
         return 200, HTML, page_commit(name, repo, arg), {}
     if action == "pulls" and arg == "new":
         return 200, HTML, page_pull_new(name, repo, q), {}
+    if action == "issues" and arg == "new":
+        return 200, HTML, page_issue_new(name, repo, q), {}
+    if action == "issue" and arg:
+        return 200, HTML, page_issue(name, repo, pr_number(arg), q), {}
     if action == "pull" and arg:
         return 200, HTML, page_pull(name, repo, pr_number(arg), q), {}
     if action in handlers and not arg:
@@ -183,6 +188,11 @@ def route_post(raw_path, form):
         return post_pull_action(name, repo, pr_number(num), sub, f)
     if action == "settings" and not arg:
         return post_settings(name, repo, f)
+    if action == "issues" and arg == "new":
+        return post_issue_new(name, repo, f)
+    if action == "issue" and "/" in arg:
+        num, _, sub = arg.partition("/")
+        return post_issue_action(name, repo, pr_number(num), sub, f)
     raise NotFound("Page introuvable")
 
 

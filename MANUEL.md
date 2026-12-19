@@ -189,10 +189,11 @@ L'accueil liste tes organisations, puis les dépôts hors organisation que tu pe
 
 ## 4. Rôles, équipes et accès aux dépôts
 
-### Les trois rôles
+### Les quatre rôles
 | Rôle | Ce qu'il permet |
 |---|---|
-| **Lecture** | Voir le code et les PR, cloner, commenter |
+| **Lecture** | Voir le code, les PR et les demandes, cloner, commenter |
+| **Demandes** | En plus : créer, modifier, assigner, étiqueter, fermer et rouvrir les demandes (issues), sans pouvoir les supprimer. Pas de push |
 | **Écriture** | En plus : pousser sur les branches non protégées, ouvrir, modifier, fermer et fusionner des PR |
 | **Propriétaire** | En plus : paramètres du dépôt (accès, branches, clés de déploiement, renommage, transfert, suppression). Sur une organisation : membres, équipes, création de dépôts |
 
@@ -279,7 +280,24 @@ git remote set-url origin ssh://git@mon-nas.example:2222/novaos/novaos.git
 
 ---
 
-## 7. Le cycle d'une pull request
+## 7. Les demandes (issues)
+Onglet **Demandes** d'un dépôt : bugs, idées, tâches. Chaque demande a un numéro (`#1`, `#2`…), un titre, une description en Markdown, des commentaires, des étiquettes et une personne assignée.
+
+- **Nouvelle demande** : titre, description, étiquettes séparées par des virgules (`bug, idée, urgent`), personne assignée (parmi celles qui ont au moins le rôle Demandes).
+- **Page d'une demande** : description, historique (commentaires, fermeture, réouverture, changements de titre, d'étiquettes, d'assignation), boutons **Modifier**, **Assigner**, **Changer les étiquettes**, **Fermer la demande** / **Rouvrir**.
+- **Liste** : ouvertes ou fermées, filtre par texte, clic sur une étiquette pour ne voir que les demandes qui la portent.
+- **Supprimer** (zone danger en bas de la demande) : réservé aux propriétaires du dépôt. La suppression efface aussi les commentaires et reste inscrite dans l'historique des accès du dépôt.
+- Dépôt archivé : les demandes restent visibles, en lecture seule.
+
+| Action | Lecture | Demandes | Écriture | Propriétaire |
+|---|---|---|---|---|
+| Voir, commenter | ✓ | ✓ | ✓ | ✓ |
+| Créer, modifier, assigner, étiqueter, fermer, rouvrir | | ✓ | ✓ | ✓ |
+| Supprimer | | | | ✓ |
+
+---
+
+## 8. Le cycle d'une pull request
 
 ```
 git switch -c ma-branche   →  commits  →  git push (avec ou sans -o)  →  PR
@@ -361,7 +379,7 @@ git push                           # la PR se met à jour et redevient fusionnab
 
 ---
 
-## 8. Paramètres d'un dépôt
+## 9. Paramètres d'un dépôt
 Dépôt → onglet **Paramètres** (propriétaires du dépôt seulement).
 
 | Réglage | Effet |
@@ -386,7 +404,7 @@ remote: gitwebsyno : la branche main est protégée. Poussez une autre branche e
 
 ---
 
-## 9. Les hooks
+## 10. Les hooks
 Chaque dépôt reçoit deux fichiers :
 - `hooks/pre-receive` : branches protégées et dépôt archivé. Il lit la config du dépôt et fonctionne même si gitwebsyno est arrêté.
 - `hooks/post-receive` : création et mise à jour des PR. Il appelle gitwebsyno avec `curl` et sa clé (`data/hook-secret`). Si gitwebsyno ne répond pas, le push réussit quand même.
@@ -403,7 +421,7 @@ sudo sh install-hooks.sh novaos/app     # un seul dépôt
 
 ---
 
-## 10. API (scripts)
+## 11. API (scripts)
 Authentification par jeton (Mon compte → Jetons d'accès) :
 ```sh
 # Créer une PR (jeton avec écriture)
@@ -418,7 +436,7 @@ L'en-tête `X-Gitwebsyno` est obligatoire pour les requêtes POST. Sans authenti
 
 ---
 
-## 11. Dépannage
+## 12. Dépannage
 
 | Symptôme | Cause probable / solution |
 |---|---|
@@ -442,7 +460,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 12. Sécurité
+## 13. Sécurité
 - Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
@@ -451,7 +469,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 13. Organisation du code
+## 14. Organisation du code
 `server.py` lance l'application, qui vit dans `gws/` :
 
 | Module | Contenu |
@@ -465,5 +483,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |

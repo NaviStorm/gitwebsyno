@@ -128,6 +128,30 @@ CREATE TABLE IF NOT EXISTS pr_reviews(
   reviewer TEXT NOT NULL DEFAULT '',
   updated TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS pr_reviews_pr ON pr_reviews(pr_id);
+CREATE TABLE IF NOT EXISTS issues(
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'open',
+  author TEXT NOT NULL DEFAULT '',
+  assignee TEXT NOT NULL DEFAULT '',
+  labels TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL,
+  closed_at TEXT,
+  closed_by TEXT,
+  UNIQUE(repo, number));
+CREATE INDEX IF NOT EXISTS issues_repo_state ON issues(repo, state);
+CREATE TABLE IF NOT EXISTS issue_events(
+  id INTEGER PRIMARY KEY,
+  issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS issue_events_issue ON issue_events(issue_id);
 """
 
 _db_write = threading.Lock()

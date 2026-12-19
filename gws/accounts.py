@@ -27,9 +27,11 @@ def current_user():
 
 # --------------------------------------------------------------------------- comptes et sessions
 
-ROLES = {"read": 1, "write": 2, "owner": 3}
-ROLE_NAMES = {1: "read", 2: "write", 3: "owner"}
-ROLE_LABEL = {"read": "Lecture", "write": "Écriture", "owner": "Propriétaire"}
+# « issues » (Demandes) : lecture du code, plus créer, modifier, fermer et rouvrir les demandes (pas les supprimer).
+ISSUES = 1.5
+ROLES = {"read": 1, "issues": ISSUES, "write": 2, "owner": 3}
+ROLE_NAMES = {v: k for k, v in ROLES.items()}
+ROLE_LABEL = {"read": "Lecture", "issues": "Demandes", "write": "Écriture", "owner": "Propriétaire"}
 VALID_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$")
 RESERVED_NAMES = {"api", "-", "favicon.ico", "robots.txt"}
 PW_ITER = 150_000
@@ -443,14 +445,14 @@ def ensure_ns_dir(ns):
 
 def db_rename_repo(old, new):
     with _db_write, db() as con:
-        for t in ("prs", "repo_users", "repo_teams", "ssh_keys"):
+        for t in ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit"):
             con.execute(f"UPDATE {t} SET repo=? WHERE repo=?", (new, old))
 
 
 def db_rename_ns(old, new):
     n = len(old) + 1
     with _db_write, db() as con:
-        for t in ("prs", "repo_users", "repo_teams", "ssh_keys"):
+        for t in ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit"):
             con.execute(f"UPDATE {t} SET repo=?||substr(repo,?) WHERE substr(repo,1,?)=?",
                         (new + "/", n + 1, n, old + "/"))
 

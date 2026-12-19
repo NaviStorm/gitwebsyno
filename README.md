@@ -17,7 +17,8 @@ Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 - **Pull requests** : création dans le navigateur ou au push (`git push -o pr.title="…"`), commentaires Markdown, brouillons, revues demandées à une personne ou à une équipe, fusion (commit de fusion, squash, avance rapide), détection des conflits.
 - **Comptes** : connexion, jetons d'accès, clés SSH, administrateur initial, commande `reset-admin`.
 - **Organisations** : un dossier sous `/volume1/git` = une organisation (`novaos/app.git` → `/novaos/app`). Les dépôts de la racine et les espaces personnels fonctionnent aussi.
-- **Rôles** lecture / écriture / propriétaire, sur une organisation ou sur un dépôt, donnés à un utilisateur ou à une équipe. Le plus élevé l'emporte.
+- **Demandes** (issues) : étiquettes, assignation, commentaires, fermeture ; suppression réservée aux propriétaires.
+- **Rôles** lecture / demandes / écriture / propriétaire, sur une organisation ou sur un dépôt, donnés à un utilisateur ou à une équipe. Le plus élevé l'emporte.
 - **Équipes** : globales (indépendantes des organisations) ou d'organisation, avec des mainteneurs qui gèrent les membres. Vue « Qui a accès » par dépôt et historique de tous les changements de droits.
 - **Paramètres de dépôt** : branches protégées, qui peut fusionner ou pousser directement (par exemple une équipe), revue approuvée exigée, force-push, accès, clés de déploiement, renommage, transfert, archivage, suppression.
 - **Accès git** : HTTPS (mot de passe ou jeton), SSH intégré sur le port 2222 (clés par compte, clés de déploiement), et l'accès SSH DSM historique, qui reste valable.
@@ -64,7 +65,8 @@ The full user guide is in [MANUEL_EN.md](MANUEL_EN.md) (French: [MANUEL.md](MANU
 - **Pull requests**: created in the browser or on push (`git push -o pr.title="…"`), Markdown comments, drafts, review requests to a person or a team, merge (merge commit, squash, fast-forward), conflict detection.
 - **Accounts**: sign-in, access tokens, SSH keys, initial administrator, `reset-admin` command.
 - **Organizations**: a folder under `/volume1/git` is an organization (`novaos/app.git` → `/novaos/app`). Top-level repositories and personal spaces work too.
-- **Roles**: read / write / owner, on an organization or on a single repository, granted to a user or to a team. The highest one wins.
+- **Issues** (« Demandes »): labels, assignee, comments, closing; deletion reserved to owners.
+- **Roles**: read / issues / write / owner, on an organization or on a single repository, granted to a user or to a team. The highest one wins.
 - **Teams**: global (independent of organizations) or per organization, with maintainers who manage members. A "who has access" view per repository and a history of every permission change.
 - **Repository settings**: protected branches, who may merge or push directly (a team, for instance), approved review required, force-push, access, deploy keys, rename, transfer, archive, delete.
 - **Git access**: HTTPS (password or token), built-in SSH on port 2222 (per-account keys, deploy keys), and the existing DSM SSH access, which keeps working.
