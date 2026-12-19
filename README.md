@@ -33,7 +33,7 @@ Trois possibilités, détaillées dans le manuel (section 1) :
 
 Avec Docker :
 1. Copier ce dossier (dont `gws/`) sur le NAS, par ex. `/volume1/Documents/docker/gitwebsyno`.
-2. Dans `docker-compose.yml`, renseigner `ADMIN_USER` (et éventuellement `ADMIN_PASSWORD`) et `SSH_CLONE_URL`.
+2. Copier `docker-compose.yml.modele` en `docker-compose.yml` (première installation seulement : les mises à jour ne l'écrasent pas), puis y renseigner `ADMIN_USER` (et éventuellement `ADMIN_PASSWORD`) et `SSH_CLONE_URL`.
 3. `cd /volume1/Documents/docker/gitwebsyno && sudo docker compose up -d --build`
 4. Ouvrir `http://IP_DU_NAS:8200`. Sans `ADMIN_PASSWORD`, le mot de passe est dans `sudo docker logs gitwebsyno`.
 
@@ -80,7 +80,7 @@ Three options, described in the guide (section 1):
 
 With Docker:
 1. Copy this folder (including `gws/`) to the NAS, e.g. `/volume1/Documents/docker/gitwebsyno`.
-2. In `docker-compose.yml`, set `ADMIN_USER` (and optionally `ADMIN_PASSWORD`) and `SSH_CLONE_URL`.
+2. Copy `docker-compose.yml.modele` to `docker-compose.yml` (first install only: updates never overwrite it), then set `ADMIN_USER` (and optionally `ADMIN_PASSWORD`) and `SSH_CLONE_URL`.
 3. `cd /volume1/Documents/docker/gitwebsyno && sudo docker compose up -d --build`
 4. Open `http://NAS_IP:8200`. Without `ADMIN_PASSWORD`, the password is printed in `sudo docker logs gitwebsyno`.
 

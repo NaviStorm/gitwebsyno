@@ -26,15 +26,18 @@ Dans les trois cas, l'accès SSH DSM existant aux dépôts reste valable.
 Sur le NAS, en SSH :
 ```sh
 cd /volume1/Documents/docker/gitwebsyno
-# copier ici : server.py, le dossier gws/, Dockerfile, docker-compose.yml, install-hooks.sh, README.md, MANUEL.md
+# copier ici : server.py, le dossier gws/, Dockerfile, docker-compose.yml.modele, install-hooks.sh, README.md, MANUEL.md
+# première installation seulement : créer ta configuration à partir du modèle, puis l'adapter
+cp docker-compose.yml.modele docker-compose.yml
 sudo docker compose up -d --build
 sudo docker logs -f gitwebsyno        # Ctrl+C pour quitter
 ```
 Depuis le Mac, la copie se fait par exemple avec :
 ```sh
-scp -O -r server.py gws Dockerfile docker-compose.yml install-hooks.sh README.md MANUEL.md \
+scp -O -r server.py gws Dockerfile docker-compose.yml.modele install-hooks.sh README.md MANUEL.md \
     UTILISATEUR@IP_DU_NAS:/volume1/Documents/docker/gitwebsyno/
 ```
+Le projet fournit `docker-compose.yml.modele` et non `docker-compose.yml` : une mise à jour n'écrase donc jamais ta configuration. Après une mise à jour, compare les deux fichiers pour reprendre les nouveaux réglages éventuels.
 Les logs doivent afficher :
 ```
 Explorateur Git : http://0.0.0.0:8080  (dépôts : /repos)
