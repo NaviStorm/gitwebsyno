@@ -6,14 +6,18 @@ from .config import e, GitError, MAX_DIFF, NotFound, PRError, redirect, url
 from .gitrepo import (
     branch_sha, default_branch, gconf, git, is_ancestor, is_archived, LOG_FMT, obj_exists, parse_log,
     read_only_notice, refs, repo_writable)
-from .accounts import acc, me, merge_denied, need_repo
+from .config import REQ
+from .db import _db_write, db, now_iso
+from .gitrepo import review_required
+from .accounts import (
+    acc, Access, get_user, me, merge_denied, need_repo, repo_access_list, review_status, team_label, teams_for_repo)
 from .prs import (
     comment_counts, do_merge, mark_closed, mark_merged, merge_check, pr_counts, pr_create, pr_event,
     pr_events, pr_get, pr_list, pr_open_for, pr_shas, pr_update, pr_url)
 from .diff import parse_diff, render_diff
 from .web import (
-    branch_select, commit_rows, empty_repo, flash_from, ICON_BRANCH, ICON_COMMIT, ICON_PR, md_block,
-    name_input, page, repo_header, state_badge, when, who_html)
+    branch_select, commit_rows, empty_repo, flash_from, ICON_BRANCH, ICON_COMMIT, ICON_PR, ICON_TEAM, md_block,
+    mini_form, name_input, page, repo_header, state_badge, when, who_html)
 
 
 def pr_suggestions(name, repo, heads, default):
@@ -138,6 +142,16 @@ def timeline_item(ev, name):
     if k == "comment":
         return (f'<div class="comment" id="c{ev["id"]}"><div class="chead">{who_html(ev["author"])} '
                 f'<span class="muted">a commenté {t}</span></div>{md_block(ev["body"], "md" + str(ev["id"]))}</div>')
+    if k in ("review_approved", "review_changes"):
+        verb = "a approuvé" if k == "review_approved" else "a demandé des modifications"
+        cls = "green" if k == "review_approved" else "red"
+        if ev["body"]:
+            return (f'<div class="comment" id="c{ev["id"]}"><div class="chead">{who_html(ev["author"])} '
+                    f'<span class="badge {cls}">{verb}</span> <span class="muted">{t}</span></div>'
+                    f'{md_block(ev["body"], "md" + str(ev["id"]))}</div>')
+        return f'<div class="ev">{ICON_PR} {who} <span class="badge {cls}">{verb}</span> {t}</div>'
+    if k == "review_requested":
+        return f'<div class="ev">{ICON_PR} {who} a demandé une revue à <b>{e(ev["body"])}</b> {t}</div>'
     if k == "push":
         n, old, new, forced = (ev["body"].split("|") + ["", "", "", "0"])[:4]
         txt = (f'a forcé la branche ({e(old[:7])} → {e(new[:7])})' if forced == "1"
@@ -191,7 +205,7 @@ def merge_box(name, repo, pr):
         return '<div class="mergebox draft"><div>Dépôt archivé : fusion désactivée.</div></div>'
     if acc().repo(name) < 2:
         return f'<div class="mergebox mok"><div><b>✓ Fusion possible.</b> Un membre en écriture peut la fusionner.</div></div>'
-    denied = merge_denied(name, repo, pr["target"])
+    denied = merge_denied(name, repo, pr["target"], pr)
     if denied:
         return f'<div class="mergebox draft"><div><b>✓ Aucun conflit.</b> {e(denied)}</div></div>'
     methods = [("merge", "Commit de fusion"), ("squash", "Squash (un seul commit)")]
@@ -205,6 +219,105 @@ def merge_box(name, repo, pr):
             f'<select name="method">{opts}</select>{name_input()}'
             + ("" if keep else '<label><input type="checkbox" name="delete_branch" value="1" checked> Supprimer la branche source</label>')
             + f'<button class="btn green" type="submit">Fusionner</button></div></div></form>')
+
+
+REVIEW_STATE = {"pending": ("en attente", ""), "approved": ("approuvée", "green"), "changes": ("modifications demandées", "red")}
+
+
+def review_box(name, repo, pr):
+    """Relecteurs demandés (personnes ou équipes) et avis rendus, avec les formulaires de demande et d'avis."""
+    revs = review_status(pr["id"])
+    a, who = acc(), me()
+    pu = pr_url(name, pr["number"])
+    is_open = pr["state"] == "open"
+    can_ask = is_open and a.repo(name) >= 2
+    rows = ""
+    for r in revs:
+        lbl, cls = REVIEW_STATE.get(r["state"], (r["state"], ""))
+        icon = ICON_TEAM if r["team_id"] else ""
+        by = f' par <b>{e(r["reviewer"])}</b>' if r["reviewer"] and (r["team_id"] or r["reviewer"] != r["label"]) else ""
+        rows += (f'<tr><td class="n">{icon}<b>{e(r["label"])}</b></td>'
+                 f'<td><span class="badge {cls}">{lbl}</span><span class="muted small">{by} {when(r["updated"])}</span></td>'
+                 f'<td class="right">'
+                 + (mini_form(pu + "/reviewers", {"do": "remove", "id": r["id"]}, "", "Retirer", "btn") if can_ask else "")
+                 + "</td></tr>")
+    body = ('<div class="box"><div class="boxhead"><b>Revues</b>'
+            + (' <span class="muted small">(une revue approuvée est exigée pour fusionner dans une branche protégée)</span>'
+               if review_required(repo) else "") + "</div>"
+            + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else '<div class="empty">Aucune revue demandée.</div>'))
+    if can_ask:
+        asked_u = {r["username"] for r in revs if r["user_id"]}
+        asked_t = {r["team_id"] for r in revs if r["team_id"]}
+        uopts = "".join(f'<option value="u:{e(p["username"])}">{e(p["username"])}</option>' for p in repo_access_list(name)
+                        if p["username"] != pr["author"] and p["username"] not in asked_u)
+        topts = "".join(f'<option value="t:{t["id"]}">Équipe {e(team_label(t))}</option>' for t in teams_for_repo(name)
+                        if t["id"] not in asked_t)
+        if uopts or topts:
+            body += ('<div class="pad" style="border-top:1px solid var(--border)">'
+                     + mini_form(pu + "/reviewers", {"do": "add"},
+                                 f'<select name="who" required><option value="">— relecteur —</option>'
+                                 + (f'<optgroup label="Équipes">{topts}</optgroup>' if topts else "")
+                                 + (f'<optgroup label="Personnes">{uopts}</optgroup>' if uopts else "") + "</select>",
+                                 "Demander une revue", "btn") + "</div>")
+    if is_open and a.user and a.repo(name) >= 1 and who != pr["author"]:
+        body += (f'<form method="post" action="{pu}/review" class="pad" style="border-top:1px solid var(--border)">'
+                 '<textarea name="body" rows="2" placeholder="Votre avis (facultatif, Markdown)"></textarea>'
+                 f'<div class="bar" style="margin:0">{name_input()}<span class="grow"></span>'
+                 '<button class="btn red" name="do" value="changes">Demander des modifications</button>'
+                 '<button class="btn green" name="do" value="approve">Approuver</button></div></form>')
+    return body + "</div>"
+
+
+def post_review(name, pr, action, f):
+    """Demande de revue (/reviewers) ou avis (/review). Renvoie la redirection."""
+    a, who = acc(), me()
+    back = pr_url(name, pr["number"])
+    if pr["state"] != "open":
+        return redirect(back)
+    if action == "reviewers":
+        need_repo(name, 2)
+        do = f.get("do")
+        with _db_write, db() as con:
+            if do == "remove":
+                con.execute("DELETE FROM pr_reviews WHERE id=? AND pr_id=?", (int(f.get("id") or 0), pr["id"]))
+                return redirect(back)
+            kind, _, val = f.get("who", "").partition(":")
+            if kind == "u":
+                u = get_user(val)
+                if not u or Access(u).repo(name) < 1:
+                    return redirect(back + "?" + urlencode({"err": "Cette personne n'a pas accès au dépôt."}))
+                if not con.execute("SELECT 1 FROM pr_reviews WHERE pr_id=? AND user_id=?", (pr["id"], u["id"])).fetchone():
+                    con.execute("INSERT INTO pr_reviews(pr_id,user_id,requested_by,updated) VALUES(?,?,?,?)",
+                                (pr["id"], u["id"], who, now_iso()))
+                label = u["username"]
+            elif kind == "t" and val.isdigit() and int(val) in {t["id"] for t in teams_for_repo(name)}:
+                tid = int(val)
+                if not con.execute("SELECT 1 FROM pr_reviews WHERE pr_id=? AND team_id=?", (pr["id"], tid)).fetchone():
+                    con.execute("INSERT INTO pr_reviews(pr_id,team_id,requested_by,updated) VALUES(?,?,?,?)",
+                                (pr["id"], tid, who, now_iso()))
+                label = "l'équipe " + team_label(con.execute("SELECT org, name FROM teams WHERE id=?", (tid,)).fetchone())
+            else:
+                return redirect(back + "?" + urlencode({"err": "Relecteur invalide."}))
+        pr_event(pr["id"], "review_requested", who, label)
+        return redirect(back)
+    # action == "review"
+    need_repo(name, 1)
+    if who == pr["author"]:
+        raise PermissionError("Vous ne pouvez pas relire votre propre pull request.")
+    state = {"approve": "approved", "changes": "changes"}.get(f.get("do"))
+    if not state:
+        return redirect(back)
+    uid = REQ.user["id"]
+    with _db_write, db() as con:
+        tids = sorted(a.team_ids) or [0]
+        cur = con.execute(
+            f"UPDATE pr_reviews SET state=?, reviewer=?, updated=? WHERE pr_id=? AND "
+            f"(user_id=? OR team_id IN ({','.join('?' * len(tids))}))", (state, who, now_iso(), pr["id"], uid, *tids))
+        if not cur.rowcount:
+            con.execute("INSERT INTO pr_reviews(pr_id,user_id,state,reviewer,updated) VALUES(?,?,?,?,?)",
+                        (pr["id"], uid, state, who, now_iso()))
+    pr_event(pr["id"], "review_" + state, who, f.get("body", "").strip()[:65000])
+    return redirect(back)
 
 
 def page_pull(name, repo, number, q):
@@ -260,6 +373,7 @@ def page_pull(name, repo, number, q):
                  f'<span class="muted">a ouvert la PR {when(pr["created"])}</span></div>'
                  + (md_block(desc, "prbody") if desc else '<div class="pad muted"><i>Pas de description.</i></div>') + "</div>")
         body += '<div class="timeline">' + "".join(timeline_item(ev, name) for ev in events) + "</div>"
+        body += review_box(name, repo, pr)
         body += merge_box(name, repo, pr)
         actions = ""
         if not can_edit:
@@ -292,6 +406,8 @@ def post_pull_action(name, repo, number, action, f):
     pr = pr_get(name, number)
     who = me()
     back = pr_url(name, number)
+    if action in ("review", "reviewers"):
+        return post_review(name, pr, action, f)
     can_edit = acc().repo(name) >= 2 or (pr["author"] and pr["author"] == who)
     if action != "comment" and not can_edit or action == "comment" and f.get("do", "comment") != "comment" and not can_edit:
         raise PermissionError("Vos droits sur ce dépôt ne permettent pas cette action.")
@@ -339,7 +455,7 @@ def post_pull_action(name, repo, number, action, f):
         return redirect(back)
     if action == "merge":
         need_repo(name, 2)
-        denied = merge_denied(name, repo, pr["target"])
+        denied = merge_denied(name, repo, pr["target"], pr)
         if denied:
             return redirect(back + "?" + urlencode({"err": denied}))
         try:

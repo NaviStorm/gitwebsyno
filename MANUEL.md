@@ -195,16 +195,34 @@ L'accueil liste tes organisations, puis les dépôts hors organisation que tu pe
 
 ### Où donner un rôle
 - **Sur toute l'organisation** : onglet **Membres** de l'organisation (un utilisateur), ou rôle d'une **équipe** « sur toute l'organisation ».
-- **Sur un seul dépôt** : dépôt → **Paramètres → Accès**. On y ajoute **un utilisateur** ou **une équipe**, chacun avec son rôle. Pour un dépôt d'organisation, on choisit parmi les équipes de cette organisation ; pour un dépôt hors organisation, parmi toutes les équipes.
-- **Dans une équipe** : organisation → Équipes → l'équipe → **Dépôts** (ajouter un dépôt avec un rôle).
+- **Sur un seul dépôt** : dépôt → **Paramètres → Accès**. On y ajoute **un utilisateur** ou **une équipe**, chacun avec son rôle. On y choisit parmi les **équipes globales** et, pour un dépôt d'organisation, les équipes de cette organisation. Le rôle (lecture, écriture, propriétaire) se choisit équipe par équipe.
+- **Dans une équipe** : page de l'équipe → **Dépôts** (ajouter un dépôt avec un rôle ; administrateurs et propriétaires de l'organisation).
 
 Quand plusieurs droits s'appliquent (membre de l'organisation, équipes, ajout direct), **c'est le plus élevé qui compte**. Un administrateur a tous les droits partout.
 
 ### Équipes
-Organisation → **Équipes → Nouvelle équipe** : nom (`dev`, `relecteurs`…), description et rôle sur toute l'organisation (ou « Aucun » pour ne donner que les dépôts listés). Sur la page de l'équipe : membres, dépôts et rôle par dépôt, modification et suppression.
+Une équipe est un groupe d'utilisateurs à qui l'on donne des droits d'un coup. Il en existe deux sortes :
+- **Équipes globales**, indépendantes des organisations : menu **Équipes** en haut de page (`/-/teams`). Les administrateurs les créent (**Nouvelle équipe** : nom, description) et les suppriment. On les ajoute à n'importe quel dépôt.
+- **Équipes d'organisation** : organisation → **Équipes → Nouvelle équipe**, avec en plus un rôle possible sur toute l'organisation (ou « Aucun » pour ne donner que les dépôts listés). Les propriétaires de l'organisation les gèrent.
 
-### Qui peut fusionner dans une branche protégée
-Dépôt → Paramètres → Branches → « Qui peut fusionner une PR dans une branche protégée » : tous les membres en écriture (par défaut), les propriétaires du dépôt seulement, ou **une équipe** précise.
+Sur la page d'une équipe : membres (ajouter, retirer), dépôts et rôle par dépôt, modification, historique et suppression.
+
+**Mainteneurs.** Sur la page de l'équipe, **Nommer mainteneur** à côté d'un membre. Un mainteneur gère l'équipe sans être administrateur : il ajoute et retire des membres, nomme d'autres mainteneurs, change le nom et la description. Il ne peut ni supprimer l'équipe ni lui donner des droits sur des dépôts (c'est le rôle des propriétaires des dépôts, dans Paramètres → Accès).
+
+### Qui a accès à un dépôt
+Dépôt → Paramètres → **Qui a accès** : chaque personne, son rôle effectif et d'où il vient (administrateur, dépôt personnel, membre de l'organisation, accès direct, équipe X…).
+
+### Historique
+Chaque changement de droits est enregistré avec son auteur et sa date : comptes créés, supprimés, désactivés, droits d'administrateur, membres et mainteneurs d'équipe, rôles d'organisation, accès aux dépôts, clés de déploiement, réglages des branches protégées.
+- Dépôt → Paramètres → **Historique des accès** ;
+- page d'une équipe → **Historique de l'équipe** (mainteneurs et gestionnaires) ;
+- **Administration → Journal** : tout, les 500 derniers changements.
+
+### Branches protégées et équipes
+Dépôt → Paramètres → Branches :
+- **Qui peut fusionner une PR dans une branche protégée** : tous les membres en écriture (par défaut), les propriétaires du dépôt seulement, ou **une équipe** précise.
+- **Qui peut pousser directement sur une branche protégée** : personne (par défaut, pull request obligatoire), les propriétaires, ou **une équipe**. Vaut pour les pushes HTTPS et SSH (port 2222) de gitwebsyno. Les pushes par le SSH de DSM restent refusés.
+- **Exiger une revue approuvée** : pour fusionner dans une branche protégée, il faut au moins une approbation et aucune demande de modifications en cours.
 
 ---
 
@@ -305,8 +323,11 @@ git pr "Mon titre"
 - Page d'une PR : **Conversation**, **Commits**, **Fichiers modifiés** (unifié ou côte à côte).
 - Tout membre en lecture peut commenter. L'auteur de la PR et les membres en écriture peuvent la **modifier**, la **fermer**, la **rouvrir** ou la passer en brouillon.
 
+### Demander une revue (à une personne ou à une équipe)
+Encadré **Revues** de la PR : un membre en écriture choisit un relecteur (une personne qui a accès au dépôt, ou **une équipe**) puis **Demander une revue**. Toute personne qui a accès au dépôt, sauf l'auteur, peut ensuite **Approuver** ou **Demander des modifications**, avec un commentaire facultatif. Quand c'est un membre de l'équipe demandée qui répond, son avis vaut pour l'équipe. L'état de chaque demande (en attente, approuvée, modifications demandées) s'affiche dans l'encadré et dans la conversation. Si le dépôt exige une revue approuvée, le bouton Fusionner n'apparaît qu'une fois la PR approuvée.
+
 ### Fusionner
-Rôle écriture requis (et, pour une branche protégée, la règle « Qui peut fusionner » du dépôt).
+Rôle écriture requis (et, pour une branche protégée, la règle « Qui peut fusionner » du dépôt, plus une revue approuvée si le dépôt l'exige).
 | Méthode | Résultat sur la cible |
 |---|---|
 | Commit de fusion | Un commit « Fusion de la PR #n » avec deux parents, qui garde tout l'historique |
@@ -344,11 +365,13 @@ Dépôt → onglet **Paramètres** (propriétaires du dépôt seulement).
 |---|---|
 | Description | Texte affiché sur les cartes du dépôt |
 | Renommer | Change le nom dans la même organisation. Les PR, droits et clés suivent |
-| Branches | Branche par défaut, branches protégées (`main, release/*` : push direct refusé à tous, on passe par une PR), qui peut fusionner dans une branche protégée, interdiction des force-push |
+| Branches | Branche par défaut, branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, interdiction des force-push |
 | Accès | Utilisateurs et équipes ajoutés directement au dépôt, avec leur rôle |
+| Qui a accès | Rôle effectif de chaque personne et d'où il vient |
+| Historique des accès | Qui a donné ou retiré quels droits sur ce dépôt, et quand |
 | Clés de déploiement | Clés SSH limitées à ce dépôt (lecture seule ou push) |
 | Hooks Git | État des hooks, bouton pour (ré)installer |
-| Transférer | Déplace le dépôt vers une autre organisation, ton espace personnel ou la racine (admin). Les équipes de l'ancienne organisation perdent leur accès |
+| Transférer | Déplace le dépôt vers une autre organisation, ton espace personnel ou la racine (admin). Les équipes de l'ancienne organisation perdent leur accès (les équipes globales le gardent) |
 | Archiver | Refuse tous les push et désactive la fusion |
 | Supprimer | Tape le nom complet du dépôt pour confirmer. Le dépôt part dans `/volume1/git/#recycle/gitwebsyno/` |
 

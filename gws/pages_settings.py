@@ -8,14 +8,14 @@ from .config import e, FormError, GitError, NotFound, redirect, REPOS_DIR, url
 from .db import _db_write, db
 from .gitrepo import (
     branch_sha, default_branch, find_repos, fix_ownership, gconf, git, hook_status, install_hooks,
-    is_archived, merge_rule, read_only_notice, refs, repo_description, repo_lock, repo_writable)
+    is_archived, merge_rule, push_rule, read_only_notice, review_required, refs, repo_description, repo_lock, repo_writable)
 from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
     acc, db_forget_repo, get_user, move_repo, need_repo, ns_kind, repo_ns, ROLE_LABEL, ROLES,
-    teams_for_repo)
+    audit, audit_rows, repo_access_list, rule_labels, team_label, team_url, teams_for_repo)
 from .web import (
     branch_select, flash_from, ICON_KEY, ICON_TEAM, mini_form, page, repo_header, role_select,
-    user_select, when, who_html)
+    audit_box, user_select, when, who_html)
 
 
 # --------------------------------------------------------------------------- pages : paramètres du dépôt
@@ -60,16 +60,21 @@ def page_settings(name, repo, q):
                     '<span class="mono">git remote set-url origin …/nouveau-nom.git</span>.</p>'
                     f'<div class="bar"><span class="grow"></span><button class="btn"{dis}>Renommer</button></div>')
     if heads:
-        rule = merge_rule(repo)
-        mopts = [("", "Tous les membres en écriture"), ("owners", "Les propriétaires du dépôt seulement")]
-        mopts += [(f"team:{t['id']}", f"L'équipe {t['org']}/{t['name']}") for t in teams_for_repo(name)]
-        msel = "".join(f'<option value="{e(k)}"{" selected" if k == rule else ""}>{e(v)}</option>' for k, v in mopts)
+        labels = rule_labels(name)
+        rule, prule = merge_rule(repo), push_rule(repo)
+        msel = "".join(f'<option value="{e(k)}"{" selected" if k == rule else ""}>{e(v)}</option>' for k, v in labels.items())
+        popts = [("", "Personne : pull request obligatoire")] + [(k, v) for k, v in labels.items() if k]
+        psel = "".join(f'<option value="{e(k)}"{" selected" if k == prule else ""}>{e(v)}</option>' for k, v in popts)
         body += section("branches", "Branches",
                         f'<label class="lbl">Branche par défaut</label>{branch_select("default", heads, default, submit=False)}'
                         f'<label class="lbl">Branches protégées <span class="muted">(séparées par des virgules, motifs acceptés : release/*)</span></label>'
                         f'<input type="text" name="protected" class="wide" placeholder="{e(default or "main")}" value="{e(protected)}"{dis}>'
-                        f'<p class="muted small">Les pushes directs sur ces branches sont refusés à tous : on passe par une pull request.</p>'
                         f'<label class="lbl">Qui peut fusionner une PR dans une branche protégée</label><select name="mergers"{dis}>{msel}</select>'
+                        f'<label class="lbl">Qui peut pousser directement sur une branche protégée</label><select name="pushers"{dis}>{psel}</select>'
+                        f'<p class="muted small" style="margin-top:4px">Vaut pour les pushes HTTPS et SSH (port 2222) de gitwebsyno. '
+                        f'Les pushes par le SSH de DSM restent refusés : passez par une pull request.</p>'
+                        f'<label><input type="checkbox" name="require_review" value="1"{" checked" if review_required(repo) else ""}{dis}> '
+                        f'Exiger une revue approuvée (et aucune demande de modifications) pour fusionner dans une branche protégée</label><br>'
                         f'<p></p><label><input type="checkbox" name="deny_ff" value="1"{" checked" if noff else ""}{dis}> '
                         f'Interdire les force-push (sur tout le dépôt)</label>'
                         f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>Enregistrer</button></div>')
@@ -88,7 +93,7 @@ def page_settings(name, repo, q):
                  + mini_form(act, {"section": "access", "do": "del_user", "user": u["username"]}, "", "Retirer", "btn red")
                  + "</td></tr>")
     for t in rteams:
-        rows += (f'<tr><td class="n">{ICON_TEAM}<a href="{url(t["org"], "teams/" + t["name"])}"><b>{e(t["org"])}/{e(t["name"])}</b></a>'
+        rows += (f'<tr><td class="n">{ICON_TEAM}<a href="{team_url(t)}"><b>{e(team_label(t))}</b></a>'
                  '<span class="badge">équipe</span></td><td class="right">'
                  + mini_form(act, {"section": "access", "do": "set_team", "team": t["id"]}, role_select("role", t["role"], submit=True), "Changer", "btn hidden-js")
                  + mini_form(act, {"section": "access", "do": "del_team", "team": t["id"]}, "", "Retirer", "btn red")
@@ -97,7 +102,12 @@ def page_settings(name, repo, q):
                "user": f"{e(ns)} est propriétaire de ce dépôt personnel."}.get(kind, "Les administrateurs ont accès à tout.")
     usel = user_select("user", [u["username"] for u in rusers])
     have_t = {t["id"] for t in rteams}
-    topts = "".join(f'<option value="{t["id"]}">{e(t["org"])}/{e(t["name"])}</option>' for t in teams_for_repo(name) if t["id"] not in have_t)
+    no_team = ('Aucune équipe pour l\'instant : un administrateur peut en créer dans <a href="/-/teams">Équipes</a>'
+               + (f', et les propriétaires de {e(ns)} dans l\'onglet <a href="{url(ns, "teams")}">Équipes</a> de l\'organisation.'
+                  if kind == "org" else "."))
+    if teams_for_repo(name) and not [t for t in teams_for_repo(name) if t["id"] not in have_t]:
+        no_team = "Toutes les équipes disponibles ont déjà accès à ce dépôt."
+    topts = "".join(f'<option value="{t["id"]}">{e(team_label(t))}</option>' for t in teams_for_repo(name) if t["id"] not in have_t)
     body += ('<div class="box setting"><div class="boxhead"><b>Accès</b></div>'
              + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else '<div class="empty">Aucun utilisateur ni équipe ajouté directement.</div>')
              + f'<div class="pad" style="border-top:1px solid var(--border)"><p class="muted small" style="margin-top:0">{inherit} '
@@ -106,7 +116,15 @@ def page_settings(name, repo, q):
              + (mini_form(act, {"section": "access", "do": "add_team"},
                           f'<select name="team" required><option value="">— équipe —</option>{topts}</select>' + role_select("role", "write"),
                           "Ajouter l'équipe", "btn green") if topts else "")
-             + "</div></div></div>")
+             + "</div>" + ("" if topts else f'<p class="muted small" style="margin-bottom:0">{no_team}</p>') + "</div></div>")
+    people = repo_access_list(name)
+    lvl_label = {1: "Lecture", 2: "Écriture", 3: "Propriétaire"}
+    rows = "".join(f'<tr><td class="n">{who_html(p["username"])}</td><td><span class="badge">{lvl_label[p["level"]]}</span></td>'
+                   f'<td class="muted small">{"<br>".join(e(s) for s in p["sources"])}</td></tr>' for p in people)
+    body += ('<div class="box setting"><div class="boxhead"><b>Qui a accès</b> <span class="muted small">'
+             '(rôle effectif de chacun, et d\'où il vient)</span></div>'
+             + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else '<div class="empty">Personne.</div>') + "</div>")
+    body += audit_box(audit_rows(repo=name), "Historique des accès")
     # Clés de déploiement.
     with db() as con:
         dkeys = [dict(r) for r in con.execute("SELECT * FROM ssh_keys WHERE repo=? ORDER BY id", (name,))]
@@ -170,30 +188,42 @@ def post_settings(name, repo, f):
                     return done(err="Utilisateur introuvable.")
                 if do == "del_user":
                     con.execute("DELETE FROM repo_users WHERE repo=? AND user_id=?", (name, u["id"]))
+                    audit(con, f"a retiré l'accès direct de {u['username']} à {name}", repo=name)
                     return done(f"{u['username']} retiré du dépôt.")
                 con.execute("INSERT OR REPLACE INTO repo_users(repo,user_id,role) VALUES(?,?,?)", (name, u["id"], role))
+                audit(con, f"a donné à {u['username']} le rôle {ROLE_LABEL[role]} sur {name}", repo=name)
                 return done(f"{u['username']} : {ROLE_LABEL[role]}.")
             if do in ("add_team", "set_team", "del_team"):
                 try:
                     tid = int(f.get("team") or 0)
                 except ValueError:
                     tid = 0
+                t = con.execute("SELECT * FROM teams WHERE id=?", (tid,)).fetchone()
                 if do == "del_team":
                     con.execute("DELETE FROM repo_teams WHERE repo=? AND team_id=?", (name, tid))
+                    if t:
+                        audit(con, f"a retiré l'accès de l'équipe {team_label(t)} à {name}", repo=name, team_id=tid)
                     return done("Équipe retirée du dépôt.")
-                if tid not in {t["id"] for t in teams_for_repo(name)}:
+                if not t or tid not in {x["id"] for x in teams_for_repo(name)}:
                     return done(err="Équipe invalide pour ce dépôt.")
                 con.execute("INSERT OR REPLACE INTO repo_teams(repo,team_id,role) VALUES(?,?,?)", (name, tid, role))
-                return done(f"Équipe : {ROLE_LABEL[role]}.")
+                audit(con, f"a donné à l'équipe {team_label(t)} le rôle {ROLE_LABEL[role]} sur {name}", repo=name, team_id=tid)
+                return done(f"Équipe {team_label(t)} : {ROLE_LABEL[role]}.")
         return done(err="Action inconnue.")
     if sec == "deploy":
         try:
             if do == "add":
                 fp = add_ssh_key(f.get("key", ""), f.get("title", ""), repo=name, write=bool(f.get("write")))
+                with _db_write, db() as con:
+                    audit(con, f"a ajouté une clé de déploiement {'en écriture' if f.get('write') else 'en lecture'} "
+                               f"« {f.get('title', '').strip() or fp} » sur {name}", repo=name)
                 return done(f"Clé de déploiement ajoutée : {fp}")
             if do == "del":
                 with _db_write, db() as con:
+                    k = con.execute("SELECT title FROM ssh_keys WHERE id=? AND repo=?", (int(f.get("id") or 0), name)).fetchone()
                     con.execute("DELETE FROM ssh_keys WHERE id=? AND repo=?", (int(f.get("id") or 0), name))
+                    if k:
+                        audit(con, f"a supprimé la clé de déploiement « {k['title']} » de {name}", repo=name)
                 write_authorized_keys()
                 return done("Clé de déploiement supprimée.")
         except (FormError, ValueError) as ex:
@@ -219,11 +249,25 @@ def post_settings(name, repo, f):
                     git(repo, "config", "gitwebsyno.protected", ",".join(pats))
                 else:
                     git(repo, "config", "--unset", "gitwebsyno.protected", check=False)
-                rule = f.get("mergers", "")
-                if rule in ("owners",) or re.fullmatch(r"team:\d+", rule):
-                    git(repo, "config", "gitwebsyno.mergers", rule)
+                old = (gconf(repo, "gitwebsyno.protected"), merge_rule(repo), push_rule(repo), review_required(repo))
+                for key, field in (("gitwebsyno.mergers", "mergers"), ("gitwebsyno.pushers", "pushers")):
+                    rule = f.get(field, "")
+                    if rule in ("owners",) or re.fullmatch(r"team:\d+", rule):
+                        git(repo, "config", key, rule)
+                    else:
+                        git(repo, "config", "--unset", key, check=False)
+                if f.get("require_review"):
+                    git(repo, "config", "gitwebsyno.requirereview", "true")
                 else:
-                    git(repo, "config", "--unset", "gitwebsyno.mergers", check=False)
+                    git(repo, "config", "--unset", "gitwebsyno.requirereview", check=False)
+                new = (gconf(repo, "gitwebsyno.protected"), merge_rule(repo), push_rule(repo), review_required(repo))
+                if new != old:
+                    labels = rule_labels(name)
+                    with _db_write, db() as con:
+                        audit(con, f"a changé les branches protégées de {name} : « {new[0] or 'aucune'} », "
+                                   f"fusion : {labels.get(new[1], new[1])}, push direct : "
+                                   f"{labels.get(new[2], new[2]) if new[2] else 'personne'}, "
+                                   f"revue approuvée {'exigée' if new[3] else 'facultative'}", repo=name)
                 if f.get("deny_ff"):
                     git(repo, "config", "receive.denyNonFastForwards", "true")
                 else:

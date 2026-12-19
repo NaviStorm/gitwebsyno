@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from .config import GIT_ENV, MAX_PUSH, PORT, REPOS_DIR, REQ, trim_memory
 from .db import _db_write, db, now_iso
 from .gitrepo import find_repos, set_auto_hooks, fix_ownership, repo_writable
-from .accounts import Access, basic_auth, get_user, throttled
+from .accounts import Access, basic_auth, get_user, protected_push_ok, throttled
 
 
 SSH_CMD_RE = re.compile(r"^(git[ -](?:upload-pack|receive-pack|upload-archive)) +'?(/?[^'\\]+?)'?$")
@@ -60,6 +60,8 @@ def ssh_serve(key_id):
         con.execute("UPDATE ssh_keys SET last_used=? WHERE id=?", (now_iso(), key_id))
     env = dict(GIT_ENV, GWS_PUSHER=user["username"] if user else f"deploy:{k['title']}",
                GWS_HOOK_URL=f"http://127.0.0.1:{PORT}", GWS_INTERNAL="1")
+    if write and user and protected_push_ok(Access(user), rpath, repo):
+        env["GWS_PROTECTED_PUSH"] = "1"
     if os.environ.get("GIT_PROTOCOL"):
         env["GIT_PROTOCOL"] = os.environ["GIT_PROTOCOL"]
     rc = subprocess.call(["git", service[4:], repo], env=env)
@@ -172,6 +174,8 @@ class GitHTTP:
                    REQUEST_METHOD=self.command, QUERY_STRING=query, REMOTE_USER=user["username"], REMOTE_ADDR=REQ.ip,
                    CONTENT_TYPE=self.headers.get("Content-Type", ""), GWS_PUSHER=user["username"],
                    GWS_HOOK_URL=f"http://127.0.0.1:{PORT}", GWS_INTERNAL="1")
+        if write and protected_push_ok(Access(user), name, repo):
+            env["GWS_PROTECTED_PUSH"] = "1"
         for h, k in (("Git-Protocol", "GIT_PROTOCOL"), ("Content-Encoding", "HTTP_CONTENT_ENCODING")):
             if self.headers.get(h):
                 env[k] = self.headers[h]

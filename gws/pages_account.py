@@ -10,12 +10,12 @@ from .db import _db_write, db, public_url
 from .gitrepo import find_repos
 from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
-    _auth_cache, acc, Access, check_pw, create_org, create_repo, create_user, get_user, is_local_ip,
+    _auth_cache, acc, Access, audit, audit_rows, check_pw, create_org, create_repo, create_user, get_user, is_local_ip,
     list_users, me, namespaces, need_admin, note_fail, org_members, org_teams, password_login,
     ROLE_LABEL, ROLE_NAMES, session_cookie, session_create, session_delete, set_password, throttled,
     token_create, user_count)
 from .web import (
-    auth_page, avatar, flash_from, ICON_GEAR, ICON_KEY, ICON_ORG, ICON_REPO, mini_form, page,
+    audit_box, auth_page, avatar, flash_from, ICON_GEAR, ICON_KEY, ICON_ORG, ICON_REPO, mini_form, page,
     page_error, safe_next, user_select, when)
 
 
@@ -89,7 +89,8 @@ def post_setup(f):
 # --------------------------------------------------------------------------- pages : administration et profil
 
 def admin_tabs(tab):
-    t = [("users", "Utilisateurs", "/-/admin"), ("orgs", "Organisations", "/-/admin/orgs")]
+    t = [("users", "Utilisateurs", "/-/admin"), ("orgs", "Organisations", "/-/admin/orgs"),
+         ("teams", "Équipes", "/-/teams"), ("audit", "Journal", "/-/admin/audit")]
     links = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{lbl}</a>' for k, lbl, h in t)
     return f'<div class="repohead"><h1>{ICON_GEAR} <b>Administration</b></h1><nav class="tabs">{links}</nav></div>'
 
@@ -175,6 +176,8 @@ def post_admin(rest, f):
                             bool(f.get("is_admin")), bool(f.get("personal")))
         except FormError as ex:
             return redirect("/-/admin?" + urlencode({"err": str(ex)}))
+        with _db_write, db() as con:
+            audit(con, f"a créé le compte {u['username']}" + (" (administrateur)" if u["is_admin"] else ""))
         namespaces(True)
         return redirect(f"/-/admin/users/{quote(u['username'])}?" + urlencode({"msg": "Compte créé. Communiquez-lui son mot de passe provisoire."}))
     if rest.startswith("users/"):
@@ -197,6 +200,11 @@ def post_admin(rest, f):
                              quota, 1 if f.get("active") else 0, 1 if f.get("personal") else 0, 1 if f.get("is_admin") else 0, u["id"]))
                 if not f.get("active"):
                     con.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
+                if bool(f.get("is_admin")) != bool(u["is_admin"]):
+                    audit(con, f"a {'donné' if f.get('is_admin') else 'retiré'} les droits d'administrateur "
+                               f"{'à' if f.get('is_admin') else 'de'} {u['username']}")
+                if bool(f.get("active")) != bool(u["active"]):
+                    audit(con, f"a {'réactivé' if f.get('active') else 'désactivé'} le compte {u['username']}")
             _auth_cache.clear()
             write_authorized_keys()
             return redirect(back + "?" + urlencode({"msg": "Compte enregistré."}))
@@ -209,6 +217,7 @@ def post_admin(rest, f):
         if do == "delete" and not self_:
             with _db_write, db() as con:
                 con.execute("DELETE FROM users WHERE id=?", (u["id"],))
+                audit(con, f"a supprimé le compte {u['username']}")
             namespaces(True)
             _auth_cache.clear()
             write_authorized_keys()
@@ -222,6 +231,13 @@ def post_admin(rest, f):
             return redirect("/-/admin/orgs?" + urlencode({"err": str(ex)}))
         return redirect(f"/{quote(name)}?" + urlencode({"msg": f"Organisation {name} créée."}))
     raise NotFound("Page introuvable")
+
+
+def page_admin_audit(q):
+    need_admin()
+    body = (flash_from(q) + '<p class="muted">Les 500 derniers changements de comptes, d\'équipes et de droits.</p>'
+            + audit_box(audit_rows(limit=500), "Journal"))
+    return page("Administration · Journal", body, admin_tabs("audit"))
 
 
 def page_admin_orgs(q):

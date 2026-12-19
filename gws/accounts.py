@@ -11,12 +11,13 @@ import subprocess
 import threading
 import time
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 from .config import (
     ADMIN_PASSWORD, ADMIN_USER, FormError, GIT_ENV, MERGE_EMAIL, NotFound, REPOS_DIR, REQ,
-    SECURE_COOKIES)
+    SECURE_COOKIES, url)
 from .db import _db_write, db, now_iso, sha256
-from .gitrepo import find_repos, fix_ownership, git, install_hooks, SCAN_CALLBACKS, is_protected, merge_rule, VALID_BRANCH
+from .gitrepo import find_repos, fix_ownership, git, install_hooks, SCAN_CALLBACKS, is_protected, merge_rule, push_rule, review_required, VALID_BRANCH
 from .keys import write_authorized_keys
 
 
@@ -525,32 +526,128 @@ def move_repo(name, repo, dest_ns, new_short=None):
     if old_ns != dest_ns:
         # Les équipes d'une autre organisation n'ont plus de sens sur le dépôt déplacé.
         with _db_write, db() as con:
-            con.execute("DELETE FROM repo_teams WHERE repo=? AND team_id IN (SELECT id FROM teams WHERE org!=?)",
+            con.execute("DELETE FROM repo_teams WHERE repo=? AND team_id IN (SELECT id FROM teams WHERE org!=? AND org!='')",
                         (new, dest_ns)) if ns_kind(dest_ns) == "org" else None
     find_repos(True)
     write_authorized_keys()
     return new
 
 
-def merge_denied(name, repo, target):
-    """Raison du refus de fusion sur une branche protégée réservée, ou None."""
-    if not is_protected(repo, target):
+def rule_denied(a, name, rule, what):
+    """Message de refus si la règle ("owners", "team:<id>") n'autorise pas a ; None sinon."""
+    if a.admin:
         return None
-    rule = merge_rule(repo)
-    a = acc()
     if rule == "owners" and a.repo(name) < 3:
-        return f"Seuls les propriétaires peuvent fusionner dans {target}."
+        return f"Seuls les propriétaires du dépôt peuvent {what}."
     if rule.startswith("team:"):
         try:
             tid = int(rule[5:])
         except ValueError:
             return None
-        if not a.admin and tid not in a.team_ids:
+        if tid not in a.team_ids:
             with db() as con:
                 r = con.execute("SELECT org, name FROM teams WHERE id=?", (tid,)).fetchone()
             if r:
-                return f"Seule l'équipe {r['org']}/{r['name']} peut fusionner dans {target}."
+                return f"Seule l'équipe {team_label(r)} peut {what}."
     return None
+
+
+def review_status(pr_id):
+    """Demandes et avis de revue d'une PR, avec le libellé du relecteur demandé."""
+    with db() as con:
+        rows = con.execute(
+            "SELECT r.*, u.username, t.org AS t_org, t.name AS t_name FROM pr_reviews r "
+            "LEFT JOIN users u ON u.id=r.user_id LEFT JOIN teams t ON t.id=r.team_id WHERE r.pr_id=? ORDER BY r.id",
+            (pr_id,)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["label"] = (team_label({"org": d["t_org"], "name": d["t_name"]}) if d["team_id"] else d["username"]) or "?"
+        out.append(d)
+    return out
+
+
+def merge_denied(name, repo, target, pr=None):
+    """Raison du refus de fusion sur une branche protégée réservée, ou None."""
+    if not is_protected(repo, target):
+        return None
+    msg = rule_denied(acc(), name, merge_rule(repo), f"fusionner dans {target}")
+    if msg:
+        return msg
+    if pr is not None and review_required(repo):
+        revs = review_status(pr["id"])
+        if any(r["state"] == "changes" for r in revs):
+            return f"Des modifications ont été demandées en revue : fusion dans {target} bloquée."
+        if not any(r["state"] == "approved" for r in revs):
+            return f"Une revue approuvée est nécessaire pour fusionner dans {target}."
+    return None
+
+
+def protected_push_ok(a, name, repo):
+    """L'utilisateur peut-il pousser directement sur les branches protégées de ce dépôt ?"""
+    rule = push_rule(repo)
+    return bool(rule) and a.user is not None and rule_denied(a, name, rule, "") is None
+
+
+def audit(con, text, repo="", team_id=None, actor=None):
+    """Journal des changements de droits (dans la transaction en cours)."""
+    con.execute("INSERT INTO audit(created,actor,text,repo,team_id) VALUES(?,?,?,?,?)",
+                (now_iso(), me() if actor is None else actor, text, repo, team_id))
+
+
+def audit_rows(repo=None, team_id=None, limit=200):
+    with db() as con:
+        if repo is not None:
+            q, args = "SELECT * FROM audit WHERE repo=? ORDER BY id DESC LIMIT ?", (repo, limit)
+        elif team_id is not None:
+            q, args = "SELECT * FROM audit WHERE team_id=? ORDER BY id DESC LIMIT ?", (team_id, limit)
+        else:
+            q, args = "SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,)
+        return [dict(r) for r in con.execute(q, args)]
+
+
+def team_maintainer(team_id, user=None):
+    u = user or REQ.user
+    if not u:
+        return False
+    with db() as con:
+        r = con.execute("SELECT maintainer FROM team_members WHERE team_id=? AND user_id=?", (team_id, u["id"])).fetchone()
+    return bool(r and r["maintainer"])
+
+
+def repo_access_list(name):
+    """Qui a accès au dépôt et pourquoi : [{username, level, sources:[texte]}], du rôle le plus élevé au plus bas."""
+    ns = repo_ns(name)
+    kind = ns_kind(ns) if ns else None
+    people = {}
+
+    def add(username, full_name, level, why):
+        p = people.setdefault(username, {"username": username, "full_name": full_name, "level": 0, "sources": []})
+        p["level"] = max(p["level"], level)
+        p["sources"].append(why)
+
+    with db() as con:
+        for u in con.execute("SELECT username, full_name FROM users WHERE is_admin=1 AND active=1"):
+            add(u["username"], u["full_name"], 3, "administrateur")
+        if kind == "user":
+            u = con.execute("SELECT username, full_name FROM users WHERE username=? AND active=1", (ns,)).fetchone()
+            if u:
+                add(u["username"], u["full_name"], 3, "dépôt personnel")
+        if kind == "org":
+            for r in con.execute("SELECT u.username, u.full_name, m.role FROM org_members m JOIN users u ON u.id=m.user_id "
+                                 "WHERE m.org=? AND u.active=1", (ns,)):
+                add(r["username"], r["full_name"], ROLES[r["role"]], f"membre de l'organisation {ns} ({ROLE_LABEL[r['role']]})")
+            for r in con.execute("SELECT u.username, u.full_name, t.name, t.role FROM teams t JOIN team_members m ON m.team_id=t.id "
+                                 "JOIN users u ON u.id=m.user_id WHERE t.org=? AND t.role!='' AND u.active=1", (ns,)):
+                add(r["username"], r["full_name"], ROLES[r["role"]],
+                    f"équipe {ns}/{r['name']} sur toute l'organisation ({ROLE_LABEL[r['role']]})")
+        for r in con.execute("SELECT u.username, u.full_name, r.role FROM repo_users r JOIN users u ON u.id=r.user_id "
+                             "WHERE r.repo=? AND u.active=1", (name,)):
+            add(r["username"], r["full_name"], ROLES[r["role"]], f"accès direct ({ROLE_LABEL[r['role']]})")
+        for r in con.execute("SELECT u.username, u.full_name, t.org, t.name, rt.role FROM repo_teams rt JOIN teams t ON t.id=rt.team_id "
+                             "JOIN team_members m ON m.team_id=t.id JOIN users u ON u.id=m.user_id WHERE rt.repo=? AND u.active=1", (name,)):
+            add(r["username"], r["full_name"], ROLES[r["role"]], f"équipe {team_label(r)} ({ROLE_LABEL[r['role']]})")
+    return sorted(people.values(), key=lambda p: (-p["level"], p["username"].lower()))
 
 
 def reset_admin(username=None):
@@ -615,6 +712,19 @@ def org_teams(org):
             "ORDER BY t.name COLLATE NOCASE", (org,))]
 
 
+def team_base(org):
+    """Adresse de la liste des équipes : celle d'une organisation, ou /-/teams pour les équipes globales (org == "")."""
+    return url(org, "teams") if org else "/-/teams"
+
+
+def team_url(t):
+    return team_base(t["org"]) + "/" + quote(t["name"])
+
+
+def team_label(t):
+    return f"{t['org']}/{t['name']}" if t["org"] else t["name"]
+
+
 def team_get(org, tname):
     with db() as con:
         r = con.execute("SELECT * FROM teams WHERE org=? AND name=?", (org, tname)).fetchone()
@@ -656,11 +766,18 @@ def repo_ns(name):
 
 
 def teams_for_repo(name):
-    """Équipes proposables pour un dépôt : celles de son organisation, ou toutes hors organisation."""
+    """Équipes proposables pour un dépôt : les équipes globales et celles de son organisation, ou toutes hors organisation."""
     ns = repo_ns(name)
     with db() as con:
         if ns and ns_kind(ns) == "org":
-            rows = con.execute("SELECT * FROM teams WHERE org=? ORDER BY name COLLATE NOCASE", (ns,))
+            rows = con.execute("SELECT * FROM teams WHERE org=? OR org='' ORDER BY org COLLATE NOCASE, name COLLATE NOCASE", (ns,))
         else:
             rows = con.execute("SELECT * FROM teams ORDER BY org COLLATE NOCASE, name COLLATE NOCASE")
         return [dict(r) for r in rows]
+
+
+def rule_labels(name):
+    """Choix possibles pour « qui peut fusionner / pousser » sur les branches protégées d'un dépôt."""
+    out = {"": "Tous les membres en écriture", "owners": "Les propriétaires du dépôt seulement"}
+    out.update({f"team:{t['id']}": f"L'équipe {team_label(t)}" for t in teams_for_repo(name)})
+    return out

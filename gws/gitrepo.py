@@ -238,7 +238,7 @@ VALID_BRANCH = re.compile(r"^(?!/)(?!.*//)(?!.*\.\.)(?!.*@\{)[^\x00-\x20~^:?*\[\
 HOOK_MARK = "# gitwebsyno-hook"
 
 PRE_RECEIVE = r"""#!/bin/sh
-# gitwebsyno-hook v1 (pre-receive) : dépôt archivé et branches protégées.
+# gitwebsyno-hook v2 (pre-receive) : dépôt archivé et branches protégées.
 # Réglages dans gitwebsyno → Paramètres. Ne pas modifier : ce fichier est réécrit à la réinstallation.
 input=$(cat)
 if [ "$(git config --bool gitwebsyno.archived 2>/dev/null)" = "true" ]; then
@@ -246,7 +246,8 @@ if [ "$(git config --bool gitwebsyno.archived 2>/dev/null)" = "true" ]; then
   exit 1
 fi
 protected=$(git config gitwebsyno.protected 2>/dev/null | tr ',' ' ')
-if [ -n "$protected" ]; then
+# GWS_PROTECTED_PUSH=1 : gitwebsyno a vérifié que l'auteur du push (HTTPS ou SSH 2222) y est autorisé.
+if [ -n "$protected" ] && [ "${GWS_PROTECTED_PUSH:-}" != "1" ]; then
   printf '%s\n' "$input" | while read -r old new ref; do
     b=${ref#refs/heads/}
     [ "$b" = "$ref" ] && continue
@@ -298,7 +299,7 @@ def hook_status(repo):
         try:
             with open(p, encoding="utf-8", errors="replace") as fh:
                 txt = fh.read(8192)
-            res[kind] = HOOK_MARK in txt and (kind == "pre" or ("hook v2" in txt and hook_secret() in txt))
+            res[kind] = HOOK_MARK in txt and (("hook v2 (pre-receive)" in txt) if kind == "pre" else ("hook v2" in txt and hook_secret() in txt))
         except OSError:
             res[kind] = False
     res["options"] = gconf(repo, "receive.advertisePushOptions").lower() == "true"
@@ -353,6 +354,15 @@ def repo_from_path(host_path):
 
 def merge_rule(repo):
     return gconf(repo, "gitwebsyno.mergers")
+
+
+def push_rule(repo):
+    """Qui peut pousser directement sur une branche protégée : "" (personne), "owners" ou "team:<id>"."""
+    return gconf(repo, "gitwebsyno.pushers")
+
+
+def review_required(repo):
+    return gconf(repo, "gitwebsyno.requirereview").lower() == "true"
 
 
 def is_protected(repo, branch):

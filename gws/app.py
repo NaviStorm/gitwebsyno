@@ -26,9 +26,9 @@ from .pages_code import (
     page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
 from .pages_settings import page_settings, post_settings
 from .pages_orgs import (
-    page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_org)
+    page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_global_teams, post_org)
 from .pages_account import (
-    page_admin_orgs, page_admin_user, page_admin_users, page_login, page_new_repo, page_profile,
+    page_admin_audit, page_admin_orgs, page_admin_user, page_admin_users, page_login, page_new_repo, page_profile,
     page_setup, post_admin, post_login, post_logout, post_new_repo, post_profile, post_setup)
 from .transport import GitHTTP, ssh_serve
 
@@ -95,11 +95,16 @@ def route(raw_path):
             ensure_ascii=False), {}
     if path.startswith("/-/"):
         sub = path[3:].strip("/")
-        pages = {"new": page_new_repo, "profile": page_profile, "admin": page_admin_users, "admin/orgs": page_admin_orgs}
+        pages = {"new": page_new_repo, "profile": page_profile, "admin": page_admin_users, "admin/orgs": page_admin_orgs,
+                 "admin/audit": page_admin_audit}
         if sub in pages:
             return html_ok(pages[sub](q))
         if sub.startswith("admin/users/"):
             return html_ok(page_admin_user(sub[12:], q))
+        if sub == "teams":
+            return html_ok(page_org_teams("", q))
+        if sub.startswith("teams/"):
+            return html_ok(page_team("", sub[6:], q))
         raise NotFound("Page introuvable")
     kind, name, obj, rest = split_repo_path(path)
     if kind == "ns":
@@ -161,6 +166,8 @@ def route_post(raw_path, form):
             return post_profile(f)
         if sub.startswith("admin/"):
             return post_admin(sub[6:], f)
+        if sub == "teams" or sub.startswith("teams/"):
+            return post_global_teams(sub, f)
         raise NotFound("Page introuvable")
     kind, name, obj, rest = split_repo_path(path)
     if kind == "ns":

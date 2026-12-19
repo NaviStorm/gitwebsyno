@@ -96,6 +96,7 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .card .meta{display:flex;gap:16px;color:var(--muted);font-size:12px;margin-top:auto}
 .sha{font-family:ui-monospace,monospace;font-size:12px;background:var(--badge);padding:2px 6px;border-radius:6px;color:var(--fg)}
 .badge{border:1px solid var(--border);border-radius:20px;padding:0 8px;font-size:12px;color:var(--muted)}
+.badge.green{color:var(--accent);border-color:var(--accent)}.badge.red{color:var(--minus);border-color:var(--minus)}
 .day{margin:20px 0 8px;color:var(--muted);display:flex;gap:8px;align-items:center}
 .commit-row td.n{flex-direction:column;align-items:flex-start;gap:2px}
 .commit-row .t{font-weight:600;color:var(--fg)}
@@ -278,6 +279,7 @@ def user_menu():
     items = []
     if acc().create_targets():
         items.append('<a href="/-/new" title="Nouveau dépôt">＋ Nouveau dépôt</a>')
+    items.append(f'<a href="/-/teams">{ICON_TEAM} Équipes</a>')
     if u["is_admin"]:
         items.append(f'<a href="/-/admin">{ICON_GEAR} Administration</a>')
     items.append(f'<a href="/-/profile" title="Mon compte">{avatar(u["username"])} {e(u["username"])}</a>')
@@ -498,3 +500,12 @@ def clone_urls(name):
     if CLONE_PREFIX and acc().admin:
         out.append(("SSH DSM", CLONE_PREFIX.rstrip("/") + "/" + name + ".git"))
     return out
+
+
+def audit_box(rows, title="Historique"):
+    """Journal des changements de droits : qui a fait quoi, et quand."""
+    items = "".join(f'<tr><td class="muted small" style="white-space:nowrap">{when(r["created"])}</td>'
+                    f'<td><b>{e(r["actor"] or "système")}</b> {e(r["text"])}</td></tr>' for r in rows)
+    return (f'<div class="box setting"><div class="boxhead"><b>{e(title)}</b></div>'
+            + (f'<table class="list"><tbody>{items}</tbody></table>' if items else '<div class="empty">Aucun changement enregistré.</div>')
+            + "</div>")

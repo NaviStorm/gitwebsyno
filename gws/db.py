@@ -109,6 +109,25 @@ CREATE TABLE IF NOT EXISTS repo_teams(
   team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
   role TEXT NOT NULL,
   PRIMARY KEY(repo, team_id));
+CREATE TABLE IF NOT EXISTS audit(
+  id INTEGER PRIMARY KEY,
+  created TEXT NOT NULL,
+  actor TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL,
+  repo TEXT NOT NULL DEFAULT '',
+  team_id INTEGER);
+CREATE INDEX IF NOT EXISTS audit_repo ON audit(repo);
+CREATE INDEX IF NOT EXISTS audit_team ON audit(team_id);
+CREATE TABLE IF NOT EXISTS pr_reviews(
+  id INTEGER PRIMARY KEY,
+  pr_id INTEGER NOT NULL REFERENCES prs(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  team_id INTEGER REFERENCES teams(id) ON DELETE CASCADE,
+  requested_by TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'pending',
+  reviewer TEXT NOT NULL DEFAULT '',
+  updated TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS pr_reviews_pr ON pr_reviews(pr_id);
 """
 
 _db_write = threading.Lock()
@@ -139,6 +158,10 @@ def db():
     if not _db_ready:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
+        # Migrations des bases créées par une version précédente.
+        if "maintainer" not in {r[1] for r in con.execute("PRAGMA table_info(team_members)")}:
+            con.execute("ALTER TABLE team_members ADD COLUMN maintainer INTEGER NOT NULL DEFAULT 0")
+            con.commit()
         _db_ready = True
     return con
 

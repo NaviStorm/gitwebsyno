@@ -11,10 +11,10 @@ from .gitrepo import find_repos, is_archived, refs, repo_description
 from .keys import write_authorized_keys
 from .accounts import (
     acc, db_rename_ns, get_user, namespace_taken, namespaces, need_org, org_members, org_teams,
-    ROLE_LABEL, ROLES, team_get, valid_name)
+    audit, audit_rows, ROLE_LABEL, ROLES, team_base, team_maintainer, team_get, team_label, team_url, valid_name)
 from .prs import open_counts
 from .web import (
-    flash_from, ICON_BRANCH, ICON_GEAR, ICON_ORG, ICON_PR, ICON_REPO, ICON_TEAM, ICON_USER, mini_form,
+    audit_box, flash_from, ICON_BRANCH, ICON_GEAR, ICON_ORG, ICON_PR, ICON_REPO, ICON_TEAM, ICON_USER, mini_form,
     page, role_select, user_select, when, who_html)
 
 
@@ -136,48 +136,72 @@ def page_org_members(org, q):
     return page(f"Membres · {org}", body, ns_header(org, "org", "members"))
 
 
+def team_ctx(org):
+    """(gestionnaire ?, en-tête) : équipes d'une organisation, ou équipes globales si org == ""."""
+    if org:
+        need_org(org, 0)
+        return acc().org(org) >= 3, ns_header(org, "org", "teams")
+    if not acc().user:
+        raise PermissionError("Connexion requise.")
+    head = f'<div class="repohead"><h1>{ICON_TEAM} <b><a href="/-/teams">Équipes</a></b></h1></div>'
+    return acc().admin, head
+
+
 def page_org_teams(org, q):
-    need_org(org, 0)
-    owner = acc().org(org) >= 3
+    owner, head = team_ctx(org)
     rows = []
     for t in org_teams(org):
         scope = (f'{ROLE_LABEL[t["role"]]} sur toute l\'organisation' if t["role"] else "Accès par dépôt")
-        rows.append(f'<tr><td class="n">{ICON_TEAM}<div><a class="t" href="{url(org, "teams/" + t["name"])}"><b>{e(t["name"])}</b></a>'
+        rows.append(f'<tr><td class="n">{ICON_TEAM}<div><a class="t" href="{team_url(t)}"><b>{e(t["name"])}</b></a>'
                     f'<div class="muted small">{e(t["description"])}</div></div></td>'
                     f'<td class="right muted small">{t["nmembers"]} membre{"s" if t["nmembers"] > 1 else ""} · '
                     f'{t["nrepos"]} dépôt{"s" if t["nrepos"] > 1 else ""} · {scope}</td></tr>')
-    body = flash_from(q) + '<div class="box"><div class="boxhead"><b>Équipes</b></div>'
+    body = flash_from(q)
+    if not org:
+        body += ('<p class="muted">Groupes d\'utilisateurs indépendants des organisations. Le propriétaire d\'un dépôt '
+                 'peut ajouter une équipe dans Paramètres → Accès, comme un utilisateur : tous ses membres reçoivent '
+                 'alors le rôle choisi.' + ("" if owner else " Seuls les administrateurs créent et modifient les équipes.") + '</p>')
+    body += '<div class="box"><div class="boxhead"><b>Équipes</b></div>'
     body += (f'<table class="list"><tbody>{"".join(rows)}</tbody></table>' if rows else '<div class="empty">Aucune équipe.</div>') + "</div>"
     if owner:
-        body += (f'<form method="post" action="{url(org, "teams")}" class="box"><input type="hidden" name="do" value="create">'
+        role = (f'<label class="lbl">Rôle sur toute l\'organisation</label>{role_select("role", "", "Aucun (accès dépôt par dépôt)")}'
+                if org else "")
+        body += (f'<form method="post" action="{team_base(org)}" class="box"><input type="hidden" name="do" value="create">'
                  '<div class="boxhead"><b>Nouvelle équipe</b></div><div class="pad">'
                  '<label class="lbl">Nom</label><input type="text" name="name" class="wide" required placeholder="dev">'
-                 '<label class="lbl">Description</label><input type="text" name="description" class="wide">'
-                 f'<label class="lbl">Rôle sur toute l\'organisation</label>{role_select("role", "", "Aucun (accès dépôt par dépôt)")}'
+                 f'<label class="lbl">Description</label><input type="text" name="description" class="wide">{role}'
                  '<div class="bar" style="margin:0"><span class="grow"></span><button class="btn green">Créer l\'équipe</button></div></div></form>')
-    return page(f"Équipes · {org}", body, ns_header(org, "org", "teams"))
+    return page(f"Équipes · {org}" if org else "Équipes", body, head)
 
 
 def page_team(org, tname, q):
-    need_org(org, 0)
+    owner, head = team_ctx(org)
     t = team_get(org, tname)
-    owner = acc().org(org) >= 3
-    act = url(org, "teams/" + t["name"])
+    maint = owner or team_maintainer(t["id"])
+    act = team_url(t)
     with db() as con:
         members = [dict(r) for r in con.execute(
-            "SELECT u.username FROM team_members m JOIN users u ON u.id=m.user_id WHERE m.team_id=? "
+            "SELECT u.username, m.maintainer FROM team_members m JOIN users u ON u.id=m.user_id WHERE m.team_id=? "
             "ORDER BY u.username COLLATE NOCASE", (t["id"],))]
         trepos = [dict(r) for r in con.execute("SELECT repo, role FROM repo_teams WHERE team_id=? ORDER BY repo", (t["id"],))]
-    scope = (f'Rôle <b>{ROLE_LABEL[t["role"]]}</b> sur tous les dépôts de {e(org)}.' if t["role"]
-             else "Pas de rôle sur toute l'organisation : seulement les dépôts listés ci-dessous.")
-    body = (flash_from(q) + f'<h2 style="margin-top:0">{ICON_TEAM} {e(org)} / {e(t["name"])}</h2>'
+    if not org:
+        scope = "Équipe globale : elle a accès aux dépôts listés ci-dessous, avec le rôle indiqué pour chacun."
+    elif t["role"]:
+        scope = f'Rôle <b>{ROLE_LABEL[t["role"]]}</b> sur tous les dépôts de {e(org)}.'
+    else:
+        scope = "Pas de rôle sur toute l'organisation : seulement les dépôts listés ci-dessous."
+    body = (flash_from(q) + f'<h2 style="margin-top:0">{ICON_TEAM} {e(team_label(t)).replace("/", " / ")}</h2>'
             + (f'<p class="muted">{e(t["description"])}</p>' if t["description"] else "") + f"<p>{scope}</p>")
-    rows = "".join(f'<tr><td class="n">{who_html(m["username"])}</td><td class="right">'
-                   + (mini_form(act, {"do": "remove_member", "user": m["username"]}, "", "Retirer", "btn red") if owner else "")
+    rows = "".join(f'<tr><td class="n">{who_html(m["username"])}'
+                   + (' <span class="badge">mainteneur</span>' if m["maintainer"] else "") + '</td><td class="right">'
+                   + (mini_form(act, {"do": "maintainer", "user": m["username"], "on": "0" if m["maintainer"] else "1"}, "",
+                                "Retirer mainteneur" if m["maintainer"] else "Nommer mainteneur", "btn")
+                      + mini_form(act, {"do": "remove_member", "user": m["username"]}, "", "Retirer", "btn red") if maint else "")
                    + "</td></tr>" for m in members)
-    body += ('<div class="box"><div class="boxhead"><b>Membres</b></div>'
+    body += ('<div class="box"><div class="boxhead"><b>Membres</b> <span class="muted small">(un mainteneur gère les membres '
+             'et la description de l\'équipe)</span></div>'
              + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else '<div class="empty">Aucun membre.</div>'))
-    if owner:
+    if maint:
         sel = user_select("user", [m["username"] for m in members])
         if sel:
             body += f'<div class="pad">{mini_form(act, {"do": "add_member"}, sel, "Ajouter", "btn green")}</div>'
@@ -193,24 +217,27 @@ def page_team(org, tname, q):
     if owner:
         have = {r["repo"] for r in trepos}
         opts = "".join(f'<option value="{e(n)}">{e(n)}</option>' for n in sorted(find_repos())
-                       if n.startswith(org + "/") and n not in have)
+                       if (not org or n.startswith(org + "/")) and n not in have)
         if opts:
             body += (f'<div class="pad">' + mini_form(act, {"do": "add_repo"},
                      f'<select name="repo" required><option value="">— dépôt —</option>{opts}</select>' + role_select("role", "write"),
                      "Ajouter", "btn green") + "</div>")
     body += "</div>"
-    if owner:
+    if maint:
+        role = (f'<label class="lbl">Rôle sur toute l\'organisation</label>{role_select("role", t["role"], "Aucun (accès dépôt par dépôt)")}'
+                if org and owner else "")
         body += (f'<form method="post" action="{act}" class="box setting"><input type="hidden" name="do" value="edit">'
                  '<div class="boxhead"><b>Modifier l\'équipe</b></div><div class="pad">'
                  f'<label class="lbl">Nom</label><input type="text" name="name" class="wide" required value="{e(t["name"])}">'
-                 f'<label class="lbl">Description</label><input type="text" name="description" class="wide" value="{e(t["description"])}">'
-                 f'<label class="lbl">Rôle sur toute l\'organisation</label>{role_select("role", t["role"], "Aucun (accès dépôt par dépôt)")}'
+                 f'<label class="lbl">Description</label><input type="text" name="description" class="wide" value="{e(t["description"])}">{role}'
                  '<div class="bar" style="margin:0"><span class="grow"></span><button class="btn green">Enregistrer</button></div></div></form>')
+        body += audit_box(audit_rows(team_id=t["id"]), "Historique de l'équipe")
+    if owner:
         body += ('<div class="box setting danger"><div class="boxhead"><b>Zone danger</b></div><div class="pad bar" style="margin:0">'
                  '<span class="grow">Supprimer l\'équipe retire ses droits à ses membres.</span>'
                  + mini_form(act, {"do": "delete"}, "", "Supprimer l'équipe", "btn red", f"Supprimer l'équipe {t['name']} ?")
                  + "</div></div>")
-    return page(f"{t['name']} · {org}", body, ns_header(org, "org", "teams"))
+    return page(f"{t['name']} · {org}" if org else f"{t['name']} · Équipes", body, head)
 
 
 def page_org_settings(org, q):
@@ -242,8 +269,113 @@ def page_org_settings(org, q):
     return page(f"Paramètres · {org}", body, ns_header(org, "org", "settings"))
 
 
+def post_team(org, rest, f, done, full):
+    """Création et gestion d'une équipe (org == "" : équipe globale). rest = "teams" ou "teams/<nom>".
+    full : droits complets (administrateur, ou propriétaire de l'organisation) ; sinon, seuls les mainteneurs gèrent les membres."""
+    do = f.get("do", "")
+    base = team_base(org)
+    if rest == "teams":
+        if do != "create":
+            return done(err="Action inconnue.", to=base)
+        if not full:
+            raise PermissionError("Vos droits ne permettent pas de créer une équipe.")
+        tname = f.get("name", "").strip()
+        role = f.get("role", "") if org else ""
+        if not valid_name(tname):
+            return done(err="Nom d'équipe invalide : lettres, chiffres, . _ -", to=base)
+        if role and role not in ROLES:
+            return done(err="Rôle invalide.", to=base)
+        with _db_write, db() as con:
+            if con.execute("SELECT 1 FROM teams WHERE org=? AND name=? COLLATE NOCASE", (org, tname)).fetchone():
+                return done(err="Une équipe porte déjà ce nom.", to=base)
+            cur = con.execute("INSERT INTO teams(org,name,description,role) VALUES(?,?,?,?)",
+                              (org, tname, f.get("description", "").strip()[:300], role))
+            label = team_label({"org": org, "name": tname})
+            audit(con, f"a créé l'équipe {label}" + (f" ({ROLE_LABEL[role]} sur toute l'organisation)" if role else ""),
+                  team_id=cur.lastrowid)
+        return done(f"Équipe {tname} créée.", to=base + "/" + quote(tname))
+    t = team_get(org, rest[6:])
+    label = team_label(t)
+    here = team_url(t)
+    if not (full or team_maintainer(t["id"])):
+        raise PermissionError("Seuls les mainteneurs de l'équipe et les administrateurs peuvent la modifier.")
+    with _db_write, db() as con:
+        if do in ("add_member", "remove_member", "maintainer"):
+            u = get_user(f.get("user", ""))
+            if not u:
+                return done(err="Utilisateur introuvable.", to=here)
+            if do == "add_member":
+                con.execute("INSERT OR IGNORE INTO team_members(team_id,user_id) VALUES(?,?)", (t["id"], u["id"]))
+                audit(con, f"a ajouté {u['username']} à l'équipe {label}", team_id=t["id"])
+            elif do == "remove_member":
+                con.execute("DELETE FROM team_members WHERE team_id=? AND user_id=?", (t["id"], u["id"]))
+                audit(con, f"a retiré {u['username']} de l'équipe {label}", team_id=t["id"])
+            else:
+                on = 1 if f.get("on") == "1" else 0
+                con.execute("UPDATE team_members SET maintainer=? WHERE team_id=? AND user_id=?", (on, t["id"], u["id"]))
+                audit(con, f"a {'nommé' if on else 'retiré'} {u['username']} {'mainteneur' if on else 'des mainteneurs'} "
+                           f"de l'équipe {label}", team_id=t["id"])
+            return done("Membres de l'équipe mis à jour.", to=here)
+        if do in ("add_repo", "set_repo", "remove_repo"):
+            if not full:
+                raise PermissionError("Les droits sur les dépôts se donnent dans Paramètres → Accès de chaque dépôt.")
+            rname = f.get("repo", "")
+            if (org and not rname.startswith(org + "/")) or rname not in find_repos():
+                return done(err="Dépôt invalide.", to=here)
+            if do == "remove_repo":
+                con.execute("DELETE FROM repo_teams WHERE repo=? AND team_id=?", (rname, t["id"]))
+                audit(con, f"a retiré l'accès de l'équipe {label} à {rname}", repo=rname, team_id=t["id"])
+            else:
+                role = f.get("role", "read")
+                if role not in ROLES:
+                    return done(err="Rôle invalide.", to=here)
+                con.execute("INSERT OR REPLACE INTO repo_teams(repo,team_id,role) VALUES(?,?,?)", (rname, t["id"], role))
+                audit(con, f"a donné à l'équipe {label} le rôle {ROLE_LABEL[role]} sur {rname}", repo=rname, team_id=t["id"])
+            return done("Dépôts de l'équipe mis à jour.", to=here)
+        if do == "edit":
+            tname = f.get("name", "").strip()
+            role = f.get("role", "") if (org and full) else t["role"]
+            if not valid_name(tname) or (role and role not in ROLES):
+                return done(err="Nom ou rôle invalide.", to=here)
+            if tname.lower() != t["name"].lower() and con.execute(
+                    "SELECT 1 FROM teams WHERE org=? AND name=? COLLATE NOCASE", (org, tname)).fetchone():
+                return done(err="Une équipe porte déjà ce nom.", to=here)
+            con.execute("UPDATE teams SET name=?, description=?, role=? WHERE id=?",
+                        (tname, f.get("description", "").strip()[:300], role, t["id"]))
+            changes = []
+            if tname != t["name"]:
+                changes.append(f"renommée en {tname}")
+            if role != t["role"]:
+                changes.append(f"rôle sur l'organisation : {ROLE_LABEL[role] if role else 'aucun'}")
+            if changes:
+                audit(con, f"a modifié l'équipe {label} : " + ", ".join(changes), team_id=t["id"])
+            return done("Équipe enregistrée.", to=base + "/" + quote(tname))
+        if do == "delete":
+            if not full:
+                raise PermissionError("Seuls les administrateurs (ou propriétaires de l'organisation) suppriment une équipe.")
+            con.execute("DELETE FROM teams WHERE id=?", (t["id"],))
+            audit(con, f"a supprimé l'équipe {label}", team_id=t["id"])
+            return done(f"Équipe {t['name']} supprimée.", to=base)
+    return done(err="Action inconnue.", to=here)
+
+
+def post_global_teams(rest, f):
+    """POST /-/teams et /-/teams/<nom> : équipes globales, gérées par les administrateurs."""
+    if not acc().user:
+        raise PermissionError("Connexion requise.")
+
+    def done(msg=None, err=None, to=None):
+        return redirect((to or "/-/teams") + "?" + urlencode({"err": err} if err else {"msg": msg}))
+
+    try:
+        return post_team("", rest, f, done, acc().admin)
+    except (FormError, sqlite3.Error) as ex:
+        return done(err=str(ex))
+
+
 def post_org(org, rest, f):
-    need_org(org, 3 if rest != "leave" else 0)
+    teams = rest == "teams" or rest.startswith("teams/")
+    need_org(org, 3 if rest != "leave" and not teams else 0)
     back = url(org, rest.split("/")[0] if rest else None)
 
     def done(msg=None, err=None, to=None):
@@ -262,65 +394,16 @@ def post_org(org, rest, f):
                         return done(err="Rôle invalide.")
                     con.execute("INSERT OR REPLACE INTO org_members(org,user_id,role) VALUES(?,?,?)", (org, u["id"], role))
                     msg = f"{u['username']} : {ROLE_LABEL[role]}."
+                    audit(con, f"a donné à {u['username']} le rôle {ROLE_LABEL[role]} sur l'organisation {org}")
                 elif do == "remove":
                     con.execute("DELETE FROM org_members WHERE org=? AND user_id=?", (org, u["id"]))
                     msg = f"{u['username']} retiré de l'organisation."
+                    audit(con, f"a retiré {u['username']} de l'organisation {org}")
                 else:
                     return done(err="Action inconnue.")
             return done(msg)
-        if rest == "teams" and do == "create":
-            tname = f.get("name", "").strip()
-            role = f.get("role", "")
-            if not valid_name(tname):
-                return done(err="Nom d'équipe invalide : lettres, chiffres, . _ -")
-            if role and role not in ROLES:
-                return done(err="Rôle invalide.")
-            with _db_write, db() as con:
-                if con.execute("SELECT 1 FROM teams WHERE org=? AND name=? COLLATE NOCASE", (org, tname)).fetchone():
-                    return done(err="Une équipe porte déjà ce nom.")
-                con.execute("INSERT INTO teams(org,name,description,role) VALUES(?,?,?,?)",
-                            (org, tname, f.get("description", "").strip()[:300], role))
-            return done(f"Équipe {tname} créée.", to=url(org, "teams/" + tname))
-        if rest.startswith("teams/"):
-            t = team_get(org, rest[6:])
-            here = url(org, "teams/" + t["name"])
-            with _db_write, db() as con:
-                if do in ("add_member", "remove_member"):
-                    u = get_user(f.get("user", ""))
-                    if not u:
-                        return done(err="Utilisateur introuvable.", to=here)
-                    if do == "add_member":
-                        con.execute("INSERT OR IGNORE INTO team_members(team_id,user_id) VALUES(?,?)", (t["id"], u["id"]))
-                    else:
-                        con.execute("DELETE FROM team_members WHERE team_id=? AND user_id=?", (t["id"], u["id"]))
-                    return done("Membres de l'équipe mis à jour.", to=here)
-                if do in ("add_repo", "set_repo", "remove_repo"):
-                    rname = f.get("repo", "")
-                    if not rname.startswith(org + "/") or rname not in find_repos():
-                        return done(err="Dépôt invalide.", to=here)
-                    if do == "remove_repo":
-                        con.execute("DELETE FROM repo_teams WHERE repo=? AND team_id=?", (rname, t["id"]))
-                    else:
-                        role = f.get("role", "read")
-                        if role not in ROLES:
-                            return done(err="Rôle invalide.", to=here)
-                        con.execute("INSERT OR REPLACE INTO repo_teams(repo,team_id,role) VALUES(?,?,?)", (rname, t["id"], role))
-                    return done("Dépôts de l'équipe mis à jour.", to=here)
-                if do == "edit":
-                    tname = f.get("name", "").strip()
-                    role = f.get("role", "")
-                    if not valid_name(tname) or (role and role not in ROLES):
-                        return done(err="Nom ou rôle invalide.", to=here)
-                    if tname.lower() != t["name"].lower() and con.execute(
-                            "SELECT 1 FROM teams WHERE org=? AND name=? COLLATE NOCASE", (org, tname)).fetchone():
-                        return done(err="Une équipe porte déjà ce nom.", to=here)
-                    con.execute("UPDATE teams SET name=?, description=?, role=? WHERE id=?",
-                                (tname, f.get("description", "").strip()[:300], role, t["id"]))
-                    return done("Équipe enregistrée.", to=url(org, "teams/" + tname))
-                if do == "delete":
-                    con.execute("DELETE FROM teams WHERE id=?", (t["id"],))
-                    return done(f"Équipe {t['name']} supprimée.", to=url(org, "teams"))
-            return done(err="Action inconnue.", to=here)
+        if rest == "teams" or rest.startswith("teams/"):
+            return post_team(org, rest, f, done, acc().org(org) >= 3)
         if rest == "settings":
             sec = f.get("section")
             if sec == "general":

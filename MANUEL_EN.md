@@ -197,16 +197,34 @@ The home page lists your organizations, then the repositories outside organizati
 
 ### Where to grant a role
 - **On the whole organization**: the organization's **Membres** tab (one user), or a **team** role "sur toute l'organisation" (on the whole organization).
-- **On a single repository**: repository → **Paramètres → Accès** (Settings → Access). Add **a user** or **a team** there, each with its own role. For an organization repository, you pick among that organization's teams; for a repository outside organizations, among all teams.
-- **In a team**: organization → Équipes → the team → **Dépôts** (repositories: add a repository with a role).
+- **On a single repository**: repository → **Paramètres → Accès** (Settings → Access). Add **a user** or **a team** there, each with its own role. You pick among the **global teams** and, for an organization repository, that organization's teams. The role (read, write, owner) is chosen team by team.
+- **In a team**: team page → **Dépôts** (repositories: add a repository with a role; administrators and organization owners).
 
 When several permissions apply (organization member, teams, direct grant), **the highest one wins**. An administrator has every permission everywhere.
 
 ### Teams
-Organization → **Équipes → Nouvelle équipe** (new team): name (`dev`, `reviewers`…), description and role on the whole organization (or "Aucun" (none) to grant only the listed repositories). On the team page: members, repositories and per-repository role, editing and deletion.
+A team is a group of users you grant permissions to all at once. There are two kinds:
+- **Global teams**, independent of organizations: the **Équipes** (Teams) menu at the top of the page (`/-/teams`). Administrators create them (**Nouvelle équipe**, new team: name, description) and delete them. They can be added to any repository.
+- **Organization teams**: organization → **Équipes → Nouvelle équipe**, which can also have a role on the whole organization (or "Aucun" (none) to grant only the listed repositories). Organization owners manage them.
 
-### Who may merge into a protected branch
-Repository → Paramètres → Branches → "Qui peut fusionner une PR dans une branche protégée" (who may merge a PR into a protected branch): all members with write access (default), repository owners only, or **one specific team**.
+On a team page: members (add, remove), repositories and per-repository role, editing, history and deletion.
+
+**Maintainers.** On the team page, **Nommer mainteneur** (make maintainer) next to a member. A maintainer manages the team without being an administrator: adds and removes members, appoints other maintainers, changes the name and description. A maintainer can neither delete the team nor grant it access to repositories (that is up to repository owners, in Settings → Access).
+
+### Who has access to a repository
+Repository → Paramètres → **Qui a accès** (who has access): each person, their effective role and where it comes from (administrator, personal repository, organization member, direct access, team X…).
+
+### History
+Every permission change is recorded with its author and date: accounts created, deleted or deactivated, administrator rights, team members and maintainers, organization roles, repository access, deploy keys, protected-branch settings.
+- Repository → Paramètres → **Historique des accès** (access history);
+- team page → **Historique de l'équipe** (team history, for maintainers and managers);
+- **Administration → Journal** (log): everything, the last 500 changes.
+
+### Protected branches and teams
+Repository → Paramètres → Branches:
+- **Who may merge a PR into a protected branch**: all members with write access (default), repository owners only, or **one specific team**.
+- **Who may push directly to a protected branch**: nobody (default, a pull request is required), owners, or **a team**. Applies to gitwebsyno's HTTPS and SSH (port 2222) pushes. Pushes through DSM's SSH are still refused.
+- **Require an approved review**: merging into a protected branch needs at least one approval and no pending change request.
 
 ---
 
@@ -307,8 +325,11 @@ git pr "My title"
 - PR page: **Conversation**, **Commits**, **Fichiers modifiés** (files changed, unified or side by side).
 - Any member with read access can comment. The PR author and members with write access can **edit**, **close**, **reopen** it or turn it back into a draft.
 
+### Requesting a review (from a person or a team)
+The PR's **Revues** (reviews) box: a member with write access picks a reviewer (a person with access to the repository, or **a team**) then **Demander une revue** (request a review). Anyone with access to the repository, except the author, can then **Approuver** (approve) or **Demander des modifications** (request changes), with an optional comment. When a member of the requested team answers, their review counts for the team. Each request's status (pending, approved, changes requested) shows in the box and in the conversation. If the repository requires an approved review, the merge button only appears once the PR is approved.
+
 ### Merging
-Write role required (and, for a protected branch, the repository's "who may merge" rule).
+Write role required (and, for a protected branch, the repository's "who may merge" rule, plus an approved review if the repository requires one).
 | Method | Result on the target |
 |---|---|
 | Commit de fusion (merge commit) | A "Fusion de la PR #n" commit with two parents, keeping the full history |
@@ -346,11 +367,13 @@ Repository → **Paramètres** tab (repository owners only).
 |---|---|
 | Description | Text shown on the repository cards |
 | Renommer (rename) | Changes the name within the same organization. PRs, permissions and keys follow |
-| Branches | Default branch, protected branches (`main, release/*`: direct push refused to everyone, go through a PR), who may merge into a protected branch, no force-push |
+| Branches | Default branch, protected branches (`main, release/*`: go through a PR), who may merge into them, who may push directly to them, approved review required, no force-push |
 | Accès (access) | Users and teams added directly to the repository, with their role |
+| Qui a accès (who has access) | Each person's effective role and where it comes from |
+| Historique des accès (access history) | Who granted or removed which permissions on this repository, and when |
 | Clés de déploiement (deploy keys) | SSH keys limited to this repository (read-only or push) |
 | Hooks Git | Hook status, button to (re)install |
-| Transférer (transfer) | Moves the repository to another organization, your personal space or the top level (admin). Teams from the old organization lose their access |
+| Transférer (transfer) | Moves the repository to another organization, your personal space or the top level (admin). Teams from the old organization lose their access (global teams keep it) |
 | Archiver (archive) | Refuses every push and disables merging |
 | Supprimer (delete) | Type the full repository name to confirm. The repository goes to `/volume1/git/#recycle/gitwebsyno/` |
 
