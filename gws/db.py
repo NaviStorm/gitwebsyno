@@ -150,7 +150,8 @@ CREATE TABLE IF NOT EXISTS issue_events(
   kind TEXT NOT NULL,
   author TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
-  created TEXT NOT NULL);
+  created TEXT NOT NULL,
+  parent_id INTEGER);
 CREATE INDEX IF NOT EXISTS issue_events_issue ON issue_events(issue_id);
 """
 
@@ -185,6 +186,9 @@ def db():
         # Migrations des bases créées par une version précédente.
         if "maintainer" not in {r[1] for r in con.execute("PRAGMA table_info(team_members)")}:
             con.execute("ALTER TABLE team_members ADD COLUMN maintainer INTEGER NOT NULL DEFAULT 0")
+            con.commit()
+        if "parent_id" not in {r[1] for r in con.execute("PRAGMA table_info(issue_events)")}:
+            con.execute("ALTER TABLE issue_events ADD COLUMN parent_id INTEGER")
             con.commit()
         _db_ready = True
     return con

@@ -161,6 +161,17 @@ tr.add .x,td.add .x{background:var(--add-ln);border-radius:2px}tr.rem .x,td.rem 
 .state .ico{fill:#fff}.state-open{background:#1f883d}.state-merged{background:#8250df}.state-closed{background:#cf222e}.state-draft{background:#6e7781}
 .pr-row{gap:12px!important}.pr-row .t{font-weight:600;color:var(--fg);font-size:15px}
 .boxhead.subtabs{gap:16px}.subtabs a{color:var(--muted)}.subtabs a.on{color:var(--fg);font-weight:600}
+.mdbar{display:flex;gap:2px;align-items:center;flex-wrap:wrap;border:1px solid var(--border);border-bottom:0;border-radius:6px 6px 0 0;padding:4px 6px;background:var(--bg2)}
+.mdbar .sep{width:1px;height:18px;background:var(--border);margin:0 4px}.mdbar .grow{flex:1}
+.mdb{background:none;border:1px solid transparent;border-radius:4px;color:var(--fg);min-width:28px;height:26px;padding:0 6px;font:inherit;font-size:13px;cursor:pointer}
+.mdb:hover:not(:disabled){background:var(--hover);border-color:var(--border)}.mdb:disabled{opacity:.35;cursor:default}
+.mdbar+textarea,.mdbar+textarea+.mdprev{border-top-left-radius:0;border-top-right-radius:0}
+.mdprev{border:1px solid var(--border);border-radius:0 0 6px 6px;padding:8px 12px;margin-bottom:10px;background:var(--bg)}
+.mention-menu{position:absolute;z-index:50;min-width:160px;background:var(--bg);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:4px 0}
+.mention-menu .mi{padding:4px 12px;cursor:pointer;font-size:13px}.mention-menu .mi.on,.mention-menu .mi:hover{background:var(--accent);color:#fff}
+a.mention{font-weight:600}
+.replies{margin:0 0 0 32px;border-left:2px solid var(--border);padding-left:12px}
+.replies .comment{margin-bottom:8px}.replyform{padding:8px 16px;border-top:1px solid var(--border)}.replyform summary{cursor:pointer;color:var(--muted)}
 textarea{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font:inherit;resize:vertical;margin-bottom:10px}
 .prform input.title,.wide{width:100%;font-size:15px;margin-bottom:10px;background:var(--bg)}
 input.who{width:160px}label{display:inline-flex;gap:6px;align-items:center}
@@ -192,7 +203,7 @@ ul.plain{list-style:none;padding:0;margin:0}ul.plain li{padding:3px 0;display:fl
 @media (max-width:700px){.wrap{padding:12px}.clone input{width:200px}.cards{grid-template-columns:1fr}}
 """
 
-JS = """
+JS = r"""
 (function(){
   var rtf = window.Intl && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat('fr',{numeric:'auto'}) : null;
   var steps=[[60,'second'],[60,'minute'],[24,'hour'],[30,'day'],[12,'month'],[Infinity,'year']];
@@ -234,13 +245,114 @@ JS = """
   var f=document.getElementById('filter');
   if(f){f.addEventListener('input',function(){var q=f.value.toLowerCase();
     document.querySelectorAll('[data-name]').forEach(function(c){c.style.display=c.getAttribute('data-name').indexOf(q)>=0?'':'none'})})}
+  // Éditeur Markdown : barre d'icônes, aperçu, raccourcis, suggestions @pseudo.
+  var USERS=[];try{USERS=JSON.parse((document.getElementById('gws-users')||{}).textContent||'[]')}catch(x){}
+  var USERSET={};USERS.forEach(function(u){USERSET[u.toLowerCase()]=u});
+  function mentions(root){
+    if(!USERS.length) return;
+    var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),nodes=[],n;
+    while((n=w.nextNode())){ if(!n.parentNode.closest('code,pre,a')&&n.nodeValue.indexOf('@')>=0) nodes.push(n) }
+    nodes.forEach(function(t){
+      var re=/(^|[^A-Za-z0-9_@\/.])@([A-Za-z0-9][A-Za-z0-9._-]{0,38})/g,s=t.nodeValue,last=0,m,frag=document.createDocumentFragment(),hit=false;
+      while((m=re.exec(s))){
+        var name=m[2].replace(/[.]+$/,''),u=USERSET[name.toLowerCase()]; if(!u) continue;
+        var at=m.index+m[1].length; frag.appendChild(document.createTextNode(s.slice(last,at)));
+        var a=document.createElement('a'); a.className='mention'; a.href='/'+encodeURIComponent(u); a.textContent='@'+name;
+        frag.appendChild(a); last=at+1+name.length; hit=true;
+      }
+      if(hit){frag.appendChild(document.createTextNode(s.slice(last))); t.parentNode.replaceChild(frag,t)}
+    });
+  }
+  window.gwsMentions=mentions;
+  function renderMd(text,target){
+    if(!window.marked){target.textContent=text;return}
+    var h=marked.parse(text); if(window.DOMPurify) h=DOMPurify.sanitize(h);
+    target.innerHTML=h; target.classList.add('markdown'); mentions(target);
+    if(window.hljs) target.querySelectorAll('pre code').forEach(function(c){hljs.highlightElement(c)});
+  }
+  window.gwsRenderMd=renderMd;
+  function fire(ta){ta.dispatchEvent(new Event('input',{bubbles:true}));ta.focus()}
+  function wrap(ta,b,a,ph){
+    var s=ta.selectionStart,e=ta.selectionEnd,v=ta.value,sel=v.slice(s,e)||ph;
+    ta.value=v.slice(0,s)+b+sel+a+v.slice(e); ta.selectionStart=s+b.length; ta.selectionEnd=s+b.length+sel.length; fire(ta);
+  }
+  function lines(ta,pre){
+    var v=ta.value,s=v.lastIndexOf('\n',ta.selectionStart-1)+1,e=v.indexOf('\n',ta.selectionEnd); if(e<0) e=v.length;
+    var i=0,out=v.slice(s,e).split('\n').map(function(l){i++;return (pre==='1. '?i+'. ':pre)+l}).join('\n');
+    ta.value=v.slice(0,s)+out+v.slice(e); ta.selectionStart=s; ta.selectionEnd=s+out.length; fire(ta);
+  }
+  var TOOLS=[['H','Titre',function(t){lines(t,'### ')}],['<b>B</b>','Gras (Ctrl+B)',function(t){wrap(t,'**','**','texte en gras')}],
+    ['<i>I</i>','Italique (Ctrl+I)',function(t){wrap(t,'_','_','texte en italique')}],['<s>S</s>','Barré',function(t){wrap(t,'~~','~~','texte barré')}],
+    ['|'],['❝','Citation',function(t){lines(t,'> ')}],['&lt;/&gt;','Code',function(t){wrap(t,'`','`','code')}],
+    ['{ }','Bloc de code',function(t){wrap(t,'\n```\n','\n```\n','code')}],['🔗','Lien (Ctrl+K)',function(t){wrap(t,'[','](https://)','texte du lien')}],
+    ['|'],['•','Liste à puces',function(t){lines(t,'- ')}],['1.','Liste numérotée',function(t){lines(t,'1. ')}],
+    ['☑','Liste de tâches',function(t){lines(t,'- [ ] ')}],['—','Ligne de séparation',function(t){wrap(t,'\n\n---\n\n','','')}],
+    ['|'],['@','Mentionner quelqu\'un',function(t){wrap(t,(t.selectionStart&&!/\s/.test(t.value[t.selectionStart-1])?' ':'')+'@','','');showMenu(t)}]];
+  var menu=null,menuTa=null,menuIdx=0,menuItems=[];
+  function closeMenu(){if(menu){menu.remove();menu=null;menuTa=null}}
+  function caretXY(ta){
+    var d=document.createElement('div'),cs=getComputedStyle(ta);
+    ['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingLeft','paddingRight','borderTopWidth','borderLeftWidth','boxSizing','whiteSpace','wordWrap'].forEach(function(p){d.style[p]=cs[p]});
+    d.style.cssText+=';position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;width:'+ta.clientWidth+'px';
+    d.textContent=ta.value.slice(0,ta.selectionStart); var sp=document.createElement('span'); sp.textContent='\u200b'; d.appendChild(sp);
+    document.body.appendChild(d); var r={x:sp.offsetLeft,y:sp.offsetTop+sp.offsetHeight}; d.remove(); return r;
+  }
+  function token(ta){var m=/(^|[\s(\[])@([A-Za-z0-9._-]{0,39})$/.exec(ta.value.slice(0,ta.selectionStart));return m?m[2]:null}
+  function showMenu(ta){
+    var list=[];try{list=JSON.parse(ta.getAttribute('data-mentions')||'[]')}catch(x){}
+    var q=token(ta); if(q===null||!list.length){closeMenu();return}
+    var ql=q.toLowerCase(),a=list.filter(function(u){return u.toLowerCase().indexOf(ql)===0}),
+        b=list.filter(function(u){return u.toLowerCase().indexOf(ql)>0});
+    menuItems=a.concat(b).slice(0,8); if(!menuItems.length){closeMenu();return}
+    if(!menu){menu=document.createElement('div');menu.className='mention-menu';document.body.appendChild(menu)}
+    menuTa=ta; menuIdx=Math.min(menuIdx,menuItems.length-1);
+    menu.innerHTML=''; menuItems.forEach(function(u,i){var it=document.createElement('div');it.className='mi'+(i===menuIdx?' on':'');
+      it.textContent='@'+u; it.addEventListener('mousedown',function(ev){ev.preventDefault();pick(u)}); menu.appendChild(it)});
+    var r=ta.getBoundingClientRect(),c=caretXY(ta);
+    menu.style.left=(window.scrollX+r.left+Math.min(c.x,ta.clientWidth-160))+'px';
+    menu.style.top=(window.scrollY+r.top+c.y-ta.scrollTop+4)+'px';
+  }
+  function pick(u){
+    var ta=menuTa,v=ta.value,p=ta.selectionStart,q=token(ta)||'',s=p-q.length;
+    ta.value=v.slice(0,s)+u+' '+v.slice(p); ta.selectionStart=ta.selectionEnd=s+u.length+1; closeMenu(); ta.focus();
+  }
+  document.addEventListener('click',function(ev){if(menu&&!menu.contains(ev.target)) closeMenu()});
+  document.querySelectorAll('textarea.md').forEach(function(ta){
+    var bar=document.createElement('div'); bar.className='mdbar';
+    TOOLS.forEach(function(tl){
+      if(tl[0]==='|'){var s=document.createElement('span');s.className='sep';bar.appendChild(s);return}
+      var b=document.createElement('button'); b.type='button'; b.className='mdb'; b.innerHTML=tl[0]; b.title=tl[1];
+      b.addEventListener('click',function(){tl[2](ta)}); bar.appendChild(b);
+    });
+    var g=document.createElement('span'); g.className='grow'; bar.appendChild(g);
+    var pv=document.createElement('button'); pv.type='button'; pv.className='mdb'; pv.textContent='Aperçu'; bar.appendChild(pv);
+    var prev=document.createElement('div'); prev.className='mdprev'; prev.style.display='none';
+    pv.addEventListener('click',function(){
+      var on=prev.style.display==='none';
+      if(on){renderMd(ta.value||'*Rien à prévisualiser.*',prev); prev.style.minHeight=ta.offsetHeight+'px'}
+      prev.style.display=on?'':'none'; ta.style.display=on?'none':''; pv.textContent=on?'Écrire':'Aperçu';
+      bar.querySelectorAll('.mdb').forEach(function(x){if(x!==pv) x.disabled=on});
+    });
+    ta.parentNode.insertBefore(bar,ta); ta.parentNode.insertBefore(prev,ta.nextSibling);
+    ta.addEventListener('input',function(){showMenu(ta)});
+    ta.addEventListener('keydown',function(ev){
+      if(menu&&menuTa===ta){
+        if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();menuIdx=(menuIdx+(ev.key==='ArrowDown'?1:menuItems.length-1))%menuItems.length;showMenu(ta);return}
+        if(ev.key==='Enter'||ev.key==='Tab'){ev.preventDefault();pick(menuItems[menuIdx]);return}
+        if(ev.key==='Escape'){ev.preventDefault();closeMenu();return}
+      }
+      if(ev.ctrlKey||ev.metaKey){var k=ev.key.toLowerCase();
+        if(k==='b'){ev.preventDefault();wrap(ta,'**','**','texte en gras')}
+        else if(k==='i'){ev.preventDefault();wrap(ta,'_','_','texte en italique')}
+        else if(k==='k'){ev.preventDefault();wrap(ta,'[','](https://)','texte du lien')}
+        else if(k==='enter'&&ta.form&&!ta.form.querySelector('button.red')){var sb=ta.form.querySelector('button.green');if(sb){ev.preventDefault();sb.click()}}}
+    });
+    ta.addEventListener('blur',function(){setTimeout(function(){if(menuTa===ta) closeMenu()},150)});
+  });
   document.querySelectorAll('script[type="application/json"][data-md]').forEach(function(s){
     var target=document.getElementById(s.getAttribute('data-md'));
     if(!window.marked||!target) return;
-    var h=marked.parse(JSON.parse(s.textContent));
-    if(window.DOMPurify) h=DOMPurify.sanitize(h);
-    target.innerHTML=h; target.className='markdown';
-    if(window.hljs) target.querySelectorAll('pre code').forEach(function(c){hljs.highlightElement(c)});
+    target.className=''; renderMd(JSON.parse(s.textContent),target);
   });
   if(window.hljs){document.querySelectorAll('code[data-lang]').forEach(function(c){
     var l=c.getAttribute('data-lang');
@@ -259,13 +371,27 @@ CDN = """
 """
 
 
+def users_json():
+    """Liste des comptes pour transformer les @pseudo en liens dans le Markdown affiché."""
+    if not getattr(REQ, "user", None):
+        return ""
+    names = json.dumps([u["username"] for u in list_users(True)]).replace("<", "\\u003c")
+    return f'<script type="application/json" id="gws-users">{names}</script>'
+
+
+def md_textarea(field="body", rows=5, placeholder="", value="", users=(), required=False):
+    """Zone de saisie Markdown : barre d'icônes, aperçu et suggestions @pseudo (users = pseudos proposés)."""
+    return (f'<textarea name="{field}" rows="{rows}" class="md" placeholder="{e(placeholder)}"'
+            f' data-mentions="{e(json.dumps(list(users)))}"{" required" if required else ""}>{e(value)}</textarea>')
+
+
 def page(title, body, repo_header=""):
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)}</title>
 <style>{CSS}</style>{CDN}
-<script>document.addEventListener('DOMContentLoaded',function(){{ {JS} }});</script>
+{users_json()}<script>document.addEventListener('DOMContentLoaded',function(){{ {JS} }});</script>
 </head><body>
 <header class="top"><a class="site" href="/">{ICON_REPO} {e(SITE_TITLE)}</a>{user_menu()}</header>
 {repo_header}

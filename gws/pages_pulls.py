@@ -17,7 +17,7 @@ from .prs import (
 from .diff import parse_diff, render_diff
 from .web import (
     branch_select, commit_rows, empty_repo, flash_from, ICON_BRANCH, ICON_COMMIT, ICON_PR, ICON_TEAM, md_block,
-    mini_form, name_input, page, repo_header, state_badge, when, who_html)
+    md_textarea, mini_form, name_input, page, repo_header, state_badge, when, who_html)
 
 
 def pr_suggestions(name, repo, heads, default):
@@ -126,7 +126,7 @@ def page_pull_new(name, repo, q):
              f'<input type="hidden" name="source" value="{e(source)}"><input type="hidden" name="target" value="{e(target)}">'
              f'<div class="pad">{hint}'
              f'<input type="text" name="title" class="title" required maxlength="300" placeholder="Titre" value="{e(title)}">'
-             f'<textarea name="body" rows="9" placeholder="Description (Markdown)">{e(desc)}</textarea>'
+             + md_textarea("body", 9, "Description (Markdown)", desc, mention_users(name)) +
              f'<div class="bar" style="margin:0">{name_input()}<label><input type="checkbox" name="draft" value="1"> Brouillon</label>'
              f'<span class="grow"></span><button class="btn green" type="submit">Créer la pull request</button></div></div></form>')
     diff, trunc = git(repo, "diff", "-M", "--no-color", "--no-ext-diff", f"{tsha}...{ssha}", limit=MAX_DIFF)
@@ -221,6 +221,10 @@ def merge_box(name, repo, pr):
             + f'<button class="btn green" type="submit">Fusionner</button></div></div></form>')
 
 
+def mention_users(name):
+    return [p["username"] for p in repo_access_list(name)]
+
+
 REVIEW_STATE = {"pending": ("en attente", ""), "approved": ("approuvée", "green"), "changes": ("modifications demandées", "red")}
 
 
@@ -261,7 +265,7 @@ def review_box(name, repo, pr):
                                  "Demander une revue", "btn") + "</div>")
     if is_open and a.user and a.repo(name) >= 1 and who != pr["author"]:
         body += (f'<form method="post" action="{pu}/review" class="pad" style="border-top:1px solid var(--border)">'
-                 '<textarea name="body" rows="2" placeholder="Votre avis (facultatif, Markdown)"></textarea>'
+                 + md_textarea("body", 2, "Votre avis (facultatif, Markdown)", users=mention_users(name)) +
                  f'<div class="bar" style="margin:0">{name_input()}<span class="grow"></span>'
                  '<button class="btn red" name="do" value="changes">Demander des modifications</button>'
                  '<button class="btn green" name="do" value="approve">Approuver</button></div></form>')
@@ -354,7 +358,7 @@ def page_pull(name, repo, number, q):
         heads = refs(repo)
         body += (f'<form method="post" action="{pu}/edit" class="box prform"><div class="pad">'
                  f'<input type="text" name="title" class="title" required maxlength="300" value="{e(pr["title"])}">'
-                 f'<textarea name="body" rows="10">{e(pr["body"])}</textarea>'
+                 + md_textarea("body", 10, value=pr["body"], users=mention_users(name)) +
                  f'<div class="bar" style="margin:0"><span class="muted">Cible :</span>'
                  f'{branch_select("target", heads, pr["target"], submit=False)}'
                  f'{name_input()}<span class="grow"></span><a class="btn" href="{pu}">Annuler</a>'
@@ -385,7 +389,7 @@ def page_pull(name, repo, number, q):
         elif pr["state"] == "closed" and branch_sha(repo, pr["source"]) and branch_sha(repo, pr["target"]):
             actions = '<button class="btn" name="do" value="reopen" formnovalidate>Rouvrir</button>'
         body += (f'<form method="post" action="{pu}/comment" class="box prform"><div class="pad">'
-                 f'<textarea name="body" rows="5" placeholder="Laisser un commentaire (Markdown)"></textarea>'
+                 + md_textarea("body", 5, "Laisser un commentaire (Markdown, @pseudo pour mentionner)", users=mention_users(name)) +
                  f'<div class="bar" style="margin:0">{name_input()}<span class="grow"></span>{actions}'
                  f'<button class="btn green" name="do" value="comment">Commenter</button></div></div></form>')
     return page(f"{pr['title']} · PR #{number} · {name}", body, repo_header(name, "pulls"))

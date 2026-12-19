@@ -10,7 +10,7 @@ from .config import e, NotFound, redirect, url
 from .db import _db_write, db, now_iso
 from .gitrepo import is_archived
 from .accounts import acc, audit, ISSUES, me, need_repo, repo_access_list
-from .web import flash_from, ICON_ISSUE, md_block, mini_form, page, repo_header, when, who_html
+from .web import flash_from, ICON_ISSUE, md_block, md_textarea, mini_form, page, repo_header, when, who_html
 
 ICON_DONE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M11.28 6.78a.75.75 0 0 0-1.06-1.06L7.25 8.69 5.78 7.22a.75.75 0 0 0'
              '-1.06 1.06l2 2a.75.75 0 0 0 1.06 0l3.5-3.5Z"/><path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0Zm-1.5 0a6.5 6.5 0 1 0'
@@ -45,11 +45,11 @@ def issue_get(name, number):
     return dict(r)
 
 
-def issue_event(issue_id, kind, author="", body=""):
+def issue_event(issue_id, kind, author="", body="", parent=None):
     t = now_iso()
     with _db_write, db() as con:
-        con.execute("INSERT INTO issue_events(issue_id,kind,author,body,created) VALUES(?,?,?,?,?)",
-                    (issue_id, kind, author, body, t))
+        con.execute("INSERT INTO issue_events(issue_id,kind,author,body,created,parent_id) VALUES(?,?,?,?,?,?)",
+                    (issue_id, kind, author, body, t, parent))
         con.execute("UPDATE issues SET updated=? WHERE id=?", (t, issue_id))
 
 
@@ -89,6 +89,11 @@ def issue_url(name, number):
 def can_manage(name, repo):
     """Créer, modifier, fermer, rouvrir : rôle Demandes ou plus, dépôt non archivé."""
     return acc().repo(name) >= ISSUES and not is_archived(repo)
+
+
+def mentionable(name):
+    """Pseudos proposés après « @ » : les personnes qui ont accès au dépôt."""
+    return [p["username"] for p in repo_access_list(name)]
 
 
 def assignable(name):
@@ -153,7 +158,7 @@ def page_issue_new(name, repo, q):
     body = (flash_from(q) + f'<form method="post" action="{url(name, "issues/new")}" class="box prform"><div class="pad">'
             '<h2 style="margin-top:0">Nouvelle demande</h2>'
             f'<input type="text" name="title" class="title" required maxlength="300" placeholder="Titre" value="{e(q.get("title", ""))}">'
-            '<textarea name="body" rows="12" placeholder="Description (Markdown)"></textarea>'
+            + md_textarea("body", 12, "Description (Markdown)", users=mentionable(name)) +
             '<label class="lbl">Étiquettes <span class="muted">(séparées par des virgules : bug, idée, urgent…)</span></label>'
             '<input type="text" name="labels" class="wide">'
             f'<label class="lbl">Assignée à</label>{assignee_select(name)}'
@@ -165,13 +170,23 @@ def page_issue_new(name, repo, q):
 EVENT_LABEL = {"closed": "a fermé la demande", "reopened": "a rouvert la demande", "edited": "a modifié la demande"}
 
 
-def issue_timeline_item(name, ev):
+def comment_html(ev, verb="a commenté", inner=""):
+    return (f'<div class="comment" id="c{ev["id"]}"><div class="chead">{who_html(ev["author"])} '
+            f'<span class="muted">{verb} {when(ev["created"])}</span>'
+            f'<span class="grow"></span><a class="muted small" href="#c{ev["id"]}">#</a></div>'
+            f'{md_block(ev["body"], "md" + str(ev["id"]))}{inner}</div>')
+
+
+def issue_timeline_item(name, ev, replies=(), reply_form=""):
     who = f'<b>{e(ev["author"] or "?")}</b>'
     t = when(ev["created"])
     k = ev["kind"]
     if k == "comment":
-        return (f'<div class="comment" id="c{ev["id"]}"><div class="chead">{who_html(ev["author"])} '
-                f'<span class="muted">a commenté {t}</span></div>{md_block(ev["body"], "md" + str(ev["id"]))}</div>')
+        inner = ""
+        if replies or reply_form:
+            inner = ('<div class="replies">' + "".join(comment_html(r, "a répondu") for r in replies) + "</div>"
+                     if replies else "") + reply_form
+        return comment_html(ev, "a commenté", inner)
     if k == "assigned":
         txt = f'a assigné la demande à <b>{e(ev["body"])}</b>' if ev["body"] else "a retiré l'assignation"
     elif k == "labels":
@@ -201,7 +216,7 @@ def page_issue(name, repo, number, q):
     if q.get("edit") and manage:
         body += (f'<form method="post" action="{iu}/edit" class="box prform"><div class="pad">'
                  f'<input type="text" name="title" class="title" required maxlength="300" value="{e(i["title"])}">'
-                 f'<textarea name="body" rows="12">{e(i["body"])}</textarea>'
+                 + md_textarea("body", 12, value=i["body"], users=mentionable(name)) +
                  f'<div class="bar" style="margin:0"><span class="grow"></span><a class="btn" href="{iu}">Annuler</a>'
                  '<button class="btn green">Enregistrer</button></div></div></form>')
         return page(f"{i['title']} · Demande #{number} · {name}", body, repo_header(name, "issues"))
@@ -221,7 +236,25 @@ def page_issue(name, repo, number, q):
     body += side + (f'<div class="comment"><div class="chead">{who_html(i["author"])} '
                     f'<span class="muted">a ouvert la demande {when(i["created"])}</span></div>'
                     + (md_block(desc, "issuebody") if desc else '<div class="pad muted"><i>Pas de description.</i></div>') + "</div>")
-    body += '<div class="timeline">' + "".join(issue_timeline_item(name, ev) for ev in events) + "</div>"
+    users = mentionable(name)
+    can_reply = not is_archived(repo)
+    replies = {}
+    for ev in events:
+        if ev["kind"] == "comment" and ev.get("parent_id"):
+            replies.setdefault(ev["parent_id"], []).append(ev)
+
+    def reply_form(ev):
+        if not can_reply:
+            return ""
+        return (f'<details class="replyform"><summary>Répondre</summary>'
+                f'<form method="post" action="{iu}/comment"><input type="hidden" name="parent" value="{ev["id"]}">'
+                + md_textarea("body", 3, f"Répondre à {ev['author'] or '?'} (Markdown, @pseudo)", users=users, required=True)
+                + '<div class="bar" style="margin:0"><span class="grow"></span>'
+                  '<button class="btn green" name="do" value="comment">Répondre</button></div></form></details>')
+
+    body += '<div class="timeline">' + "".join(
+        issue_timeline_item(name, ev, replies.get(ev["id"], ()), reply_form(ev) if ev["kind"] == "comment" else "")
+        for ev in events if not ev.get("parent_id")) + "</div>"
     actions = ""
     if manage:
         actions = ('<button class="btn" name="do" value="close" formnovalidate>Fermer la demande</button>' if i["state"] == "open"
@@ -230,7 +263,7 @@ def page_issue(name, repo, number, q):
         body += '<div class="box pad muted">Dépôt archivé : les demandes sont en lecture seule.</div>'
     else:
         body += (f'<form method="post" action="{iu}/comment" class="box prform"><div class="pad">'
-                 '<textarea name="body" rows="5" placeholder="Laisser un commentaire (Markdown)"></textarea>'
+                 + md_textarea("body", 5, "Laisser un commentaire (Markdown, @pseudo pour mentionner)", users=users) +
                  f'<div class="bar" style="margin:0"><span class="grow"></span>{actions}'
                  '<button class="btn green" name="do" value="comment">Commenter</button></div></div></form>')
     if a.repo(name) >= 3:
@@ -279,8 +312,18 @@ def post_issue_action(name, repo, number, action, f):
         if do in ("close", "reopen") and not manage:
             raise PermissionError("Il faut le rôle Demandes (ou plus) pour fermer ou rouvrir une demande.")
         text = f.get("body", "").strip()
+        parent = None
+        if f.get("parent", "").isdigit():
+            with db() as con:
+                p = con.execute("SELECT id, parent_id FROM issue_events WHERE id=? AND issue_id=? AND kind='comment'",
+                                (int(f["parent"]), i["id"])).fetchone()
+            if not p:
+                return redirect(back + "?" + urlencode({"err": "Commentaire introuvable."}))
+            parent = p["parent_id"] or p["id"]  # une réponse à une réponse rejoint le même fil
         if text:
-            issue_event(i["id"], "comment", who, text[:65000])
+            issue_event(i["id"], "comment", who, text[:65000], parent)
+            if parent:
+                return redirect(f"{back}#c{parent}")
         elif do == "comment":
             return redirect(back + "?" + urlencode({"err": "Le commentaire est vide."}))
         if do == "close" and i["state"] == "open":

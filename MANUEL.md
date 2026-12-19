@@ -288,6 +288,12 @@ Onglet **Demandes** d'un dépôt : bugs, idées, tâches. Chaque demande a un nu
 - **Liste** : ouvertes ou fermées, filtre par texte, clic sur une étiquette pour ne voir que les demandes qui la portent.
 - **Supprimer** (zone danger en bas de la demande) : réservé aux propriétaires du dépôt. La suppression efface aussi les commentaires et reste inscrite dans l'historique des accès du dépôt.
 - Dépôt archivé : les demandes restent visibles, en lecture seule.
+- **Répondre à un commentaire** : lien **Répondre** sous chaque commentaire. Les réponses s'affichent en retrait sous le commentaire, comme un fil (une réponse à une réponse rejoint le même fil).
+
+### Écrire : barre Markdown et @mentions
+Toutes les zones de saisie (demandes, commentaires, réponses, pull requests) ont une barre d'icônes : titre, gras, italique, barré, citation, code, bloc de code, lien, liste à puces, liste numérotée, liste de tâches, séparateur, mention. Le bouton **Aperçu** affiche le rendu avant d'envoyer (**Écrire** pour revenir). Raccourcis : Cmd/Ctrl+B (gras), Cmd/Ctrl+I (italique), Cmd/Ctrl+K (lien), Cmd/Ctrl+Entrée (envoyer).
+
+Tape **@** : la liste des personnes qui ont accès au dépôt s'affiche et se filtre au fil de la frappe. Flèches pour choisir, Entrée ou Tab pour insérer, Échap pour fermer. Dans le texte affiché, chaque `@pseudo` d'un compte existant devient un lien vers son espace.
 
 | Action | Lecture | Demandes | Écriture | Propriétaire |
 |---|---|---|---|---|
