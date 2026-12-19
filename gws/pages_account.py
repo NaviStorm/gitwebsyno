@@ -15,7 +15,7 @@ from .accounts import (
     ROLE_LABEL, ROLE_NAMES, session_cookie, session_create, session_delete, set_password, throttled,
     token_create, user_count)
 from .web import (
-    audit_box, auth_page, avatar, flash_from, ICON_GEAR, ICON_KEY, ICON_ORG, ICON_REPO, mini_form, page,
+    admin_tabs, audit_box, auth_page, avatar, flash_from, ICON_KEY, ICON_ORG, ICON_REPO, mini_form, page,
     page_error, safe_next, user_select, when)
 
 
@@ -87,13 +87,6 @@ def post_setup(f):
 
 
 # --------------------------------------------------------------------------- pages : administration et profil
-
-def admin_tabs(tab):
-    t = [("users", "Utilisateurs", "/-/admin"), ("orgs", "Organisations", "/-/admin/orgs"),
-         ("teams", "Équipes", "/-/teams"), ("audit", "Journal", "/-/admin/audit")]
-    links = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{lbl}</a>' for k, lbl, h in t)
-    return f'<div class="repohead"><h1>{ICON_GEAR} <b>Administration</b></h1><nav class="tabs">{links}</nav></div>'
-
 
 def page_admin_users(q):
     need_admin()

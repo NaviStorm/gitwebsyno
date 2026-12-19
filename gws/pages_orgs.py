@@ -14,7 +14,7 @@ from .accounts import (
     audit, audit_rows, ROLE_LABEL, ROLES, team_base, team_maintainer, team_get, team_label, team_url, valid_name)
 from .prs import open_counts
 from .web import (
-    audit_box, flash_from, ICON_BRANCH, ICON_GEAR, ICON_ORG, ICON_PR, ICON_REPO, ICON_TEAM, ICON_USER, mini_form,
+    admin_tabs, audit_box, flash_from, ICON_BRANCH, ICON_GEAR, ICON_ORG, ICON_PR, ICON_REPO, ICON_TEAM, ICON_USER, mini_form,
     page, role_select, user_select, when, who_html)
 
 
@@ -143,8 +143,11 @@ def team_ctx(org):
         return acc().org(org) >= 3, ns_header(org, "org", "teams")
     if not acc().user:
         raise PermissionError("Connexion requise.")
+    if acc().admin:
+        # Mêmes onglets que les autres pages d'administration.
+        return True, admin_tabs("teams")
     head = f'<div class="repohead"><h1>{ICON_TEAM} <b><a href="/-/teams">Équipes</a></b></h1></div>'
-    return acc().admin, head
+    return False, head
 
 
 def page_org_teams(org, q):
