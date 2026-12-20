@@ -101,7 +101,9 @@ header.top a.site{color:var(--fg);font-weight:600;font-size:16px;display:flex;ga
 .klabels:empty{display:none}.kempty{padding:8px 6px}
 @media (max-width:700px){.board{grid-template-columns:1fr}}
 .topsearch{flex:1;max-width:320px;margin-left:8px}.topsearch input{width:100%}
-.repotitle{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}.repotitle h1{flex:1}
+.repotitle{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.repotitle>.grow{flex:1;min-width:0}.forkof{margin:-8px 0 10px 28px}.forkbtn{display:inline-flex;margin-top:2px}.forkbtn .btn:first-child{border-radius:6px 0 0 6px}
+.forkbtn .btn.count{border-radius:0 6px 6px 0;border-left:0;font-weight:600}.forksync form{margin-left:8px}
 .reposearch input{width:240px}mark{background:#fff8c5;color:inherit;border-radius:3px;padding:0 1px}
 @media (prefers-color-scheme:dark){mark{background:#bb800966}}
 @media (max-width:700px){.topsearch{display:none}.reposearch input{width:100%}}
@@ -673,8 +675,10 @@ def repo_header(name, tab, ref=None):
     title = (title + " / " if title else "") + f'<b><a href="{url(name)}">{e(parts[-1])}</a></b>'
     search = (f'<form method="get" action="{url(name, "search")}" class="reposearch"><input type="search" name="q" '
               f'placeholder="{T("Rechercher dans ce dépôt")}" value="{e(REQ.search_q) if getattr(REQ, "search_q", "") else ""}"></form>')
-    return (f'<div class="repohead"><div class="repotitle"><h1>{ICON_REPO} {title}{archived}</h1>{search}</div>'
-            f'<nav class="tabs">{t}</nav></div>')
+    from .forks import header_html
+    forkbtn, forkof = header_html(name)
+    return (f'<div class="repohead"><div class="repotitle"><div class="grow"><h1>{ICON_REPO} {title}{archived}</h1>{forkof}</div>'
+            f'{forkbtn}{search}</div><nav class="tabs">{t}</nav></div>')
 
 
 def ref_selector(repo, name, action, ref, extra=None):
