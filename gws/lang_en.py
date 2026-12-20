@@ -1009,4 +1009,13 @@ EN = {
     "Choisissez un dossier, pas la racine /.": "Choose a folder, not the root /.",
     "Dossier de destination": "Destination folder",
     "Chemin vu par gitwebsyno ({default} par défaut). Avec Docker, ce dossier doit être monté depuis le NAS dans docker-compose.yml (voir le manuel) ; laisser vide revient à {default}.": "Path as seen by gitwebsyno ({default} by default). With Docker, this folder must be mounted from the NAS in docker-compose.yml (see the manual); leaving it empty means {default}.",
+    "Donner accès": "Grant access",
+    "Rôle donné directement sur un dépôt (comme dans Paramètres → Accès du dépôt). L'accès par une équipe ou une organisation se gère dans l'équipe ou l'organisation ; le plus élevé compte.": "Role given directly on a repository (as in the repository's Settings → Access). Access through a team or an organization is managed in that team or organization; the highest one counts.",
+    "(introuvable)": "(not found)",
+    "Retirer {user} du dépôt {repo} ?": "Remove {user} from repository {repo}?",
+    "pas d'accès direct": "no direct access",
+    "par l'équipe {team} ({role})": "through team {team} ({role})",
+    "Aucun accès direct à un dépôt.": "No direct access to any repository.",
+    "Dépôt introuvable.": "Repository not found.",
+    "Administrateur : accès à tout.": "Administrator: access to everything.",
 }

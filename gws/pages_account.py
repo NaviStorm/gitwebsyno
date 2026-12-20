@@ -12,7 +12,7 @@ from .gitrepo import find_repos
 from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
     _auth_cache, acc, Access, audit, audit_rows, check_pw, create_org, create_repo, create_user, get_user, is_local_ip,
-    list_users, me, namespaces, need_admin, note_fail, org_members, org_teams, password_login,
+    list_users, me, namespaces, role_tr, ROLES, team_label, team_url, need_admin, note_fail, org_members, org_teams, password_login,
     ROLE_LABEL, ROLE_NAMES, session_cookie, session_create, session_delete, set_password, throttled,
     token_create, TOKEN_DAYS, user_count)
 from .backup import (
@@ -20,7 +20,8 @@ from .backup import (
     settings as bk_settings, status as bk_status)
 from .mail import explain, last_status, mail_ready, save_smtp_settings, SECURITY, send_now, smtp_settings, status_text
 from .web import (
-    admin_tabs, audit_box, auth_page, avatar, flash_from, human_size, ICON_KEY, ICON_ORG, ICON_REPO, mini_form, page,
+    admin_tabs, audit_box, auth_page, avatar, flash_from, human_size, ICON_KEY, ICON_ORG, ICON_REPO, ICON_TEAM, mini_form, page,
+    role_select,
     page_error, safe_next, user_select, when)
 
 
@@ -134,7 +135,32 @@ def page_admin_user(username, q):
         ntok = con.execute("SELECT COUNT(*) FROM tokens WHERE user_id=?", (u["id"],)).fetchone()[0]
     roles = sorted(a.org_roles.items())
     acc_html = "".join(f'<li>{ICON_ORG} <a href="/{quote(o)}">{e(o)}</a> : {ROLE_LABEL[ROLE_NAMES[l]]}</li>' for o, l in roles)
-    acc_html += "".join(f'<li>{ICON_REPO} <a href="{url(r)}">{e(r)}</a> : {ROLE_LABEL[ROLE_NAMES[l]]}</li>' for r, l in sorted(a.repo_roles.items()))
+    # Dépôts : l'accès direct se modifie ici ; l'accès par une équipe se gère dans l'équipe.
+    with db() as con:
+        direct = {r["repo"]: r["role"] for r in con.execute("SELECT repo, role FROM repo_users WHERE user_id=?", (u["id"],))}
+        via = {}
+        for r in con.execute("SELECT rt.repo, rt.role, t.id, t.org, t.name FROM repo_teams rt JOIN teams t ON t.id=rt.team_id "
+                             "JOIN team_members m ON m.team_id=t.id WHERE m.user_id=? ORDER BY t.org, t.name", (u["id"],)):
+            via.setdefault(r["repo"], []).append(r)
+    known = find_repos()
+    rrows = ""
+    for r in sorted(set(direct) | set(via), key=str.lower):
+        link = f'<a href="{url(r)}"><b>{e(r)}</b></a>' if r in known else f'<b>{e(r)}</b> <span class="muted">{T("(introuvable)")}</span>'
+        teams = "".join('<div class="muted small">' + ICON_TEAM + " "
+                        + T("par l'équipe {team} ({role})", team=f'<a href="{team_url(t)}">{e(team_label(t))}</a>', role=ROLE_LABEL[t["role"]])
+                        + "</div>" for t in via.get(r, []))
+        if r in direct:
+            ctl = (mini_form(act, {"do": "repo_set", "repo": r}, role_select("role", direct[r], submit=True), T("Changer"), "btn hidden-js")
+                   + mini_form(act, {"do": "repo_del", "repo": r}, "", T("Retirer"), "btn red",
+                               T("Retirer {user} du dépôt {repo} ?", user=u["username"], repo=r)))
+        else:
+            ctl = f'<span class="muted small">{T("pas d'accès direct")}</span>'
+        rrows += f'<tr><td class="n">{ICON_REPO} {link}{teams}</td><td class="right">{ctl}</td></tr>'
+    addable = [r for r in sorted(known, key=str.lower) if r not in direct]
+    add_form = (mini_form(act, {"do": "repo_set"},
+                          '<select name="repo" required><option value="">' + T("— dépôt —") + "</option>"
+                          + "".join(f'<option value="{e(r)}">{e(r)}</option>' for r in addable) + "</select>" + role_select("role", "write"),
+                          T("Donner accès"), "btn green") if addable else "")
     chk = lambda k: " checked" if u[k] else ""  # noqa: E731
     body = flash_from(q) + f'<h2 style="margin-top:0">{avatar(u["username"])} {e(u["username"])}</h2>'
     body += (f'<form method="post" action="{act}" class="box setting"><input type="hidden" name="do" value="update">'
@@ -154,10 +180,15 @@ def page_admin_user(username, q):
              f'<input type="text" name="password" class="wide" required autocomplete="off" placeholder="{T("8 caractères au moins")}">'
              f'<p class="muted small">{T("Les sessions ouvertes de cet utilisateur sont fermées.")}</p>'
              f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn">{T("Changer le mot de passe")}</button></div></div></form>')
-    body += (f'<div class="box"><div class="boxhead"><b>{T("Accès")}</b></div><div class="pad">'
-             f'<p class="muted small">{T("{nkeys} clé(s) SSH · {ntok} jeton(s) d'accès.", nkeys=nkeys, ntok=ntok)}</p>'
-             + (f"<ul class=plain>{acc_html}</ul>" if acc_html else '<p class="muted">' + T("Aucun accès particulier")
-                + (T(" (administrateur : accès à tout).") if u["is_admin"] else ".") + "</p>") + "</div></div>")
+    body += (f'<div class="box setting"><div class="boxhead"><b>{T("Accès")}</b></div><div class="pad">'
+             f'<p class="muted small" style="margin-top:0">{T("{nkeys} clé(s) SSH · {ntok} jeton(s) d'accès.", nkeys=nkeys, ntok=ntok)}'
+             + (" " + T("Administrateur : accès à tout.") if u["is_admin"] else "") + "</p>"
+             + (f"<ul class=plain>{acc_html}</ul>" if acc_html else "") + "</div>"
+             + (f'<table class="list"><tbody>{rrows}</tbody></table>' if rrows else
+                f'<div class="empty">{T("Aucun accès direct à un dépôt.")}</div>')
+             + f'<div class="pad" style="border-top:1px solid var(--border)"><p class="muted small" style="margin-top:0">'
+             + T("Rôle donné directement sur un dépôt (comme dans Paramètres → Accès du dépôt). L'accès par une équipe ou une organisation se gère dans l'équipe ou l'organisation ; le plus élevé compte.")
+             + f'</p><div class="bar" style="margin:0">{add_form}</div></div></div>')
     if u["id"] != REQ.user["id"]:
         body += (f'<div class="box setting danger"><div class="boxhead"><b>{T("Zone danger")}</b></div><div class="pad bar" style="margin:0">'
                  f'<span class="grow">{T("Supprime le compte, ses clés, jetons et appartenances. Ses dépôts personnels restent sur le NAS.")}</span>'
@@ -214,6 +245,23 @@ def post_admin(rest, f):
             except FormError as ex:
                 return redirect(back + "?" + urlencode({"err": str(ex)}))
             return redirect(back + "?" + urlencode({"msg": T("Mot de passe changé.")}))
+        if do in ("repo_set", "repo_del"):
+            repo, role = f.get("repo", ""), f.get("role", "")
+            with _db_write, db() as con:
+                if do == "repo_del":
+                    con.execute("DELETE FROM repo_users WHERE repo=? AND user_id=?", (repo, u["id"]))
+                    audit(con, "a retiré l'accès direct de {user} à {repo}", repo=repo, user=u["username"])
+                    msg = T("{user} retiré du dépôt.", user=u["username"])
+                else:
+                    if role not in ROLES:
+                        return redirect(back + "?" + urlencode({"err": T("Rôle invalide.")}))
+                    if repo not in find_repos():
+                        return redirect(back + "?" + urlencode({"err": T("Dépôt introuvable.")}))
+                    con.execute("INSERT OR REPLACE INTO repo_users(repo,user_id,role) VALUES(?,?,?)", (repo, u["id"], role))
+                    audit(con, "a donné à {user} le rôle {role} sur {repo}", repo=repo, user=u["username"], role=role_tr(role))
+                    msg = f"{repo} : {ROLE_LABEL[role]}."
+            _auth_cache.clear()
+            return redirect(back + "?" + urlencode({"msg": msg}))
         if do == "delete" and not self_:
             with _db_write, db() as con:
                 con.execute("DELETE FROM users WHERE id=?", (u["id"],))

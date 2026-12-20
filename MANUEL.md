@@ -227,6 +227,7 @@ L'accueil liste tes organisations, puis les dépôts hors organisation que tu pe
 ### Où donner un rôle
 - **Sur toute l'organisation** : onglet **Membres** de l'organisation (un utilisateur), ou rôle d'une **équipe** « sur toute l'organisation ».
 - **Sur un seul dépôt** : dépôt → **Paramètres → Accès**. On y ajoute **un utilisateur** ou **une équipe**, chacun avec son rôle. On y choisit parmi les **équipes globales** et, pour un dépôt d'organisation, les équipes de cette organisation. Le rôle (lecture, écriture, propriétaire) se choisit équipe par équipe.
+- **Depuis la fiche d'un utilisateur** : **Administration → Utilisateurs → (nom)**, section **Accès**. Chaque dépôt où il a un accès direct a un menu de rôle (le changement s'applique tout de suite) et un bouton **Retirer** ; **Donner accès** l'ajoute à un autre dépôt. Les accès venant d'une équipe y sont indiqués (« par l'équipe … ») mais se gèrent dans l'équipe. Chaque changement est noté dans le **Journal**.
 - **Dans une équipe** : page de l'équipe → **Dépôts** (ajouter un dépôt avec un rôle ; administrateurs et propriétaires de l'organisation).
 
 Quand plusieurs droits s'appliquent (membre de l'organisation, équipes, ajout direct), **c'est le plus élevé qui compte**. Un administrateur a tous les droits partout.
