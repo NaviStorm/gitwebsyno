@@ -23,6 +23,7 @@ from .i18n import browser_lang, T, user_lang
 from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
+from .forks import page_fork, page_forks, post_fork, post_fork_sync
 from .pages_edit import page_edit, post_edit
 from .notifications import open_notification, page_notifications, post_notifications
 from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_action, post_issue_new
@@ -162,6 +163,10 @@ def route(raw_path):
         return page_raw(name, repo, q)
     if action == "wiki":
         return html_ok(page_wiki(name, repo, arg, q))
+    if action == "fork" and not arg:
+        return html_ok(page_fork(name, repo, q))
+    if action == "forks" and not arg:
+        return html_ok(page_forks(name, repo, q))
     if action in ("edit", "new-file") and not arg:
         return html_ok(page_edit(name, repo, q, action == "new-file"))
     if action == "commit" and arg:
@@ -246,6 +251,10 @@ def route_post(raw_path, form):
         return post_edit(name, repo, f)
     if action == "wiki" and not arg:
         return post_wiki(name, repo, f)
+    if action == "fork" and not arg:
+        return post_fork(name, repo, f)
+    if action == "fork-sync" and not arg:
+        return post_fork_sync(name, repo, f)
     if action == "ci" and "/" in arg and arg.split("/")[0].isdigit():
         num, _, sub = arg.partition("/")
         return post_ci(name, repo, int(num), sub)

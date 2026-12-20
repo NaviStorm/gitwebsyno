@@ -469,13 +469,15 @@ def ensure_ns_dir(ns):
 
 
 # Tables dont la colonne repo suit un renommage ou un transfert de dépôt.
-REPO_TABLES = ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit", "releases", "webhooks", "issue_templates", "ci_runs")
+REPO_TABLES = ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit", "releases", "webhooks", "issue_templates", "ci_runs",
+               "forks", "fork_prs")
 
 
 def db_rename_repo(old, new):
     with _db_write, db() as con:
         for t in REPO_TABLES:
             con.execute(f"UPDATE {t} SET repo=? WHERE repo=?", (new, old))
+        con.execute("UPDATE forks SET parent=? WHERE parent=?", (new, old))
 
 
 def db_rename_ns(old, new):
@@ -484,12 +486,14 @@ def db_rename_ns(old, new):
         for t in REPO_TABLES:
             con.execute(f"UPDATE {t} SET repo=?||substr(repo,?) WHERE substr(repo,1,?)=?",
                         (new + "/", n + 1, n, old + "/"))
+        con.execute("UPDATE forks SET parent=?||substr(parent,?) WHERE substr(parent,1,?)=?", (new + "/", n + 1, n, old + "/"))
 
 
 def db_forget_repo(name):
     with _db_write, db() as con:
-        for t in ("repo_users", "repo_teams", "ssh_keys", "webhooks"):
+        for t in ("repo_users", "repo_teams", "ssh_keys", "webhooks", "forks"):
             con.execute(f"DELETE FROM {t} WHERE repo=?", (name,))
+        con.execute("DELETE FROM forks WHERE parent=?", (name,))  # ses forks deviennent des dépôts indépendants
     write_authorized_keys()
 
 

@@ -313,6 +313,11 @@ def api_push(form):
             continue
         old, new, branch = parts[0], parts[1], parts[2][len("refs/heads/"):]
         if set(new) == {"0"}:
+            try:
+                from .forks import sync_pushed
+                out += sync_pushed(name, repo, branch, new, pusher)
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
             for pr in pr_list(name, "open"):
                 if pr["source"] == branch:
                     mark_closed(repo, pr, pusher, "branch_deleted", head=old)
@@ -344,6 +349,13 @@ def api_push(form):
                 out.append(line)
         except Exception:  # noqa: BLE001
             traceback.print_exc()
+        synced = []
+        try:
+            from .forks import sync_pushed
+            synced = sync_pushed(name, repo, branch, new, pusher)
+            out += synced
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
         existing = pr_open_for(name, branch)
         if existing:
             if set(old) != {"0"}:
@@ -366,7 +378,7 @@ def api_push(form):
                              n=pr["number"], branch=branch, target=pr["target"], url=pr_url(name, pr["number"], True)))
             except PRError as ex:
                 out.append(T("PR non créée : {err}", err=ex))
-        elif default and branch_sha(repo, default) and not is_ancestor(repo, new, branch_sha(repo, default)):
+        elif not synced and default and branch_sha(repo, default) and not is_ancestor(repo, new, branch_sha(repo, default)):
             out.append(T("Créer une pull request pour {branch} :", branch=branch))
             out.append("  " + public_url() + url(name, "pulls/new", source=branch))
     try:

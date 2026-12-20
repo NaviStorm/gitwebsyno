@@ -7,7 +7,7 @@ from .gitrepo import branch_sha, clean_path, default_branch, git, log, LOG_FMT, 
 from .diff import parse_diff, render_diff
 from .web import (
     avatar, clone_box, commit_rows, crumbs, empty_repo, human_size, ICON_BRANCH, ICON_COMMIT, ICON_DIR,
-    ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, lang_of, md_block, mini_form, page, ref_selector, repo_header, when)
+    flash_from, ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, lang_of, md_block, mini_form, page, ref_selector, repo_header, when)
 from .pages_pulls import pr_suggestions
 from .pages_edit import can_edit
 from .pages_releases import release_count
@@ -70,7 +70,10 @@ def page_tree(name, repo, q):
                        f'{body}</div>')
     crumb = crumbs(name, ref, path) if path else ""
     sugg = "" if path or q.get("ref") else pr_suggestions(name, repo, heads, ref)
-    return page(f"{name} · {ref}", sugg + bar + crumb + files + readme_html, repo_header(name, "code", ref))
+    if not path and branch_sha(repo, ref):
+        from .forks import sync_box
+        sugg = sync_box(name, repo, ref) + sugg
+    return page(f"{name} · {ref}", flash_from(q) + sugg + bar + crumb + files + readme_html, repo_header(name, "code", ref))
 
 
 def page_blob(name, repo, q):
