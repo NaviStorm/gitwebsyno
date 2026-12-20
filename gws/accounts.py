@@ -29,11 +29,22 @@ def current_user():
 
 # --------------------------------------------------------------------------- comptes et sessions
 
-# « issues » (Demandes) : lecture du code, plus créer, modifier, fermer et rouvrir les demandes (pas les supprimer).
-ISSUES = 1.5
-ROLES = {"read": 1, "issues": ISSUES, "write": 2, "owner": 3}
+# Rôles sur un dépôt, comme GitLab (niveau numérique : le plus élevé l'emporte).
+#   guest       Invité        : voir les demandes et le tableau, en créer, commenter (pas le code)
+#   planner     Planificateur : en plus, gérer les demandes (modifier, fermer, étiquettes, assignation, jalons, tableau)
+#   reporter    Rapporteur    : en plus, lire et cloner le code, voir les PR, releases et CI
+#   developer   Développeur   : en plus, pousser (hors branches protégées), ouvrir et fusionner des PR, releases
+#   maintainer  Mainteneur    : en plus, paramètres du dépôt (branches protégées, accès, webhooks, CI…),
+#                               et fusion / push sur les branches protégées réservées aux mainteneurs
+#   owner       Propriétaire  : tout, y compris renommer, transférer, archiver, supprimer, supprimer des demandes
+GUEST, PLANNER, READ, WRITE, MAINTAIN, OWNER = 0.5, 0.75, 1, 2, 2.5, 3
+ISSUES = PLANNER  # gérer les demandes
+ROLES = {"guest": GUEST, "planner": PLANNER, "reporter": READ, "developer": WRITE, "maintainer": MAINTAIN, "owner": OWNER}
 ROLE_NAMES = {v: k for k, v in ROLES.items()}
-ROLE_LABEL = TDict({"read": "Lecture", "issues": "Demandes", "write": "Écriture", "owner": "Propriétaire"})
+ROLE_LABEL = TDict({"guest": "Invité", "planner": "Planificateur", "reporter": "Rapporteur", "developer": "Développeur",
+                    "maintainer": "Mainteneur", "owner": "Propriétaire"})
+# Anciens rôles (avant 2026.12.20.25), convertis par la migration de la base.
+LEGACY_ROLES = {"read": "reporter", "issues": "reporter", "write": "developer"}
 VALID_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$")
 RESERVED_NAMES = {"api", "-", "favicon.ico", "robots.txt"}
 PW_ITER = 150_000
@@ -229,9 +240,8 @@ def basic_auth(header, ip=""):
                             "WHERE t.token=? AND u.active=1 AND (t.expires IS NULL OR t.expires > ?)",
                             (sha256(pw), now_iso())).fetchone()
         if r:
-            user, cap = get_user(uid=r["user_id"]), (2 if r["write"] else 1)
-            if user and user["is_admin"] and r["write"]:
-                cap = 3
+            # Jeton en écriture : les droits de son propriétaire ; en lecture : rapporteur au plus.
+            user, cap = get_user(uid=r["user_id"]), (OWNER if r["write"] else READ)
             with _db_write, db() as con:
                 con.execute("UPDATE tokens SET last_used=? WHERE id=?", (now_iso(), r["id"]))
     if not user and login:
@@ -322,7 +332,7 @@ class Access:
         uid = user["id"]
 
         def bump(d, k, role):
-            d[k] = max(d.get(k, 0), ROLES.get(role, 0))
+            d[k] = max(d.get(k, 0), ROLES.get(LEGACY_ROLES.get(role, role), 0))
 
         with db() as con:
             for r in con.execute("SELECT org, role FROM org_members WHERE user_id=?", (uid,)):
@@ -556,8 +566,10 @@ def rule_denied(a, name, rule, what):
     """Message de refus si la règle ("owners", "team:<id>") n'autorise pas a ; None sinon."""
     if a.admin:
         return None
-    if rule == "owners" and a.repo(name) < 3:
+    if rule == "owners" and a.repo(name) < OWNER:
         return T("Seuls les propriétaires du dépôt peuvent {what}.", what=what)
+    if rule == "maintainers" and a.repo(name) < MAINTAIN:
+        return T("Seuls les mainteneurs et propriétaires du dépôt peuvent {what}.", what=what)
     if rule.startswith("team:"):
         try:
             tid = int(rule[5:])
@@ -911,12 +923,14 @@ def rule_ref(rule):
         with db() as con:
             r = con.execute("SELECT org, name FROM teams WHERE id=?", (int(rule[5:]),)).fetchone()
         return tr("L'équipe {team}", team=team_label(r)) if r else rule
-    return tr({"": "Tous les membres en écriture", "owners": "Les propriétaires du dépôt seulement"}.get(rule, rule))
+    return tr({"": "Développeurs, mainteneurs et propriétaires", "maintainers": "Mainteneurs et propriétaires",
+               "owners": "Les propriétaires du dépôt seulement"}.get(rule, rule))
 
 
 def rule_labels(name):
     """Choix possibles pour « qui peut fusionner / pousser » sur les branches protégées d'un dépôt."""
-    out = {"": T("Tous les membres en écriture"), "owners": T("Les propriétaires du dépôt seulement")}
+    out = {"": T("Développeurs, mainteneurs et propriétaires"), "maintainers": T("Mainteneurs et propriétaires"),
+           "owners": T("Les propriétaires du dépôt seulement")}
     out.update({f"team:{tm['id']}": T("L'équipe {team}", team=team_label(tm)) for tm in teams_for_repo(name)})
     return out
 

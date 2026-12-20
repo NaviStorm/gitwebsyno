@@ -12,12 +12,12 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
-from .config import VERSION, AuthRequired, DATA_DIR, GitError, HTML, NotFound, PORT, redirect, REPOS_DIR, REQ, trim_memory
+from .config import VERSION, AuthRequired, DATA_DIR, GitError, HTML, NotFound, PORT, redirect, REPOS_DIR, REQ, trim_memory, url
 from .db import db, hook_secret, remember_host, write_hook_secret_file
 from .gitrepo import find_repos, set_auto_hooks
 from .keys import ssh_start
 from .accounts import (
-    acc, basic_auth, bootstrap_admin, namespaces, need_repo, ns_kind, remember_browser_lang, reset_admin, session_user,
+    acc, basic_auth, bootstrap_admin, GUEST, READ, namespaces, need_repo, ns_kind, remember_browser_lang, reset_admin, session_user,
     user_count)
 from .i18n import browser_lang, T, user_lang
 from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
@@ -52,7 +52,7 @@ def split_repo_path(path):
     if name not in repos:
         repos = find_repos(True)
     if name in repos:
-        need_repo(name, 1)
+        need_repo(name, GUEST)  # chaque page vérifie ensuite son niveau (code : Rapporteur, voir guest_gate)
         return "repo", name, repos[name], rest or "tree"
     if "/" not in name:
         kind = ns_kind(name)
@@ -133,6 +133,9 @@ def route(raw_path):
         raise NotFound(T("Page introuvable"))
     repo = obj
     action, _, arg = rest.partition("/")
+    gate = guest_gate(name, action)
+    if gate:
+        return gate
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
                 "pulls": page_pulls, "settings": page_settings, "issues": page_issues, "board": page_board,
@@ -163,6 +166,20 @@ def route(raw_path):
     if action in handlers and not arg:
         return 200, HTML, handlers[action](name, repo, q), {}
     raise NotFound(T("Page introuvable"))
+
+
+# Pages ouvertes aux rôles Invité et Planificateur (sans accès au code).
+GUEST_GET = {"issues", "issue", "board", "search"}
+GUEST_POST = {"issues", "issue"}
+
+
+def guest_gate(name, action):
+    """Invité / Planificateur : seulement les demandes et le tableau ; la page Code renvoie vers les demandes."""
+    if acc().repo(name) >= READ or action in GUEST_GET:
+        return None
+    if action == "tree":
+        return redirect(url(name, "issues"))
+    raise PermissionError(T("Vos droits sur ce dépôt ne permettent pas cette action."))
 
 
 def route_post(raw_path, form):
@@ -203,6 +220,8 @@ def route_post(raw_path, form):
         raise NotFound(T("Page introuvable"))
     repo = obj
     action, _, arg = rest.partition("/")
+    if action not in GUEST_POST and acc().repo(name) < READ:
+        raise PermissionError(T("Vos droits sur ce dépôt ne permettent pas cette action."))
     if action == "pulls" and arg == "new":
         return post_pull_new(name, repo, f)
     if action == "pull" and "/" in arg:
