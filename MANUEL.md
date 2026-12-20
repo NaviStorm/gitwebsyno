@@ -181,7 +181,7 @@ Le NAS ne sait pas envoyer d'e-mails : gitwebsyno se branche sur un serveur SMTP
 | Adresse d'expédition | Souvent obligatoirement celle du compte SMTP |
 | Nom de l'expéditeur | Affiché dans la boîte de réception (par défaut `SITE_TITLE`) |
 
-Coche **Envoyer les notifications par e-mail**, enregistre, puis **Envoyer un e-mail de test** : en cas d'échec, la raison s'affiche (serveur injoignable, mauvais port, mot de passe refusé, certificat…). Le mot de passe est gardé dans `data/gitwebsyno.db` ; laisse le champ vide pour le conserver.
+Coche **Envoyer les notifications par e-mail**, puis **Enregistrer et envoyer un e-mail de test** (le test enregistre d'abord le formulaire) : en cas d'échec, la raison s'affiche (serveur injoignable, mauvais port, mot de passe refusé, certificat…). Le mot de passe est gardé dans `data/gitwebsyno.db` ; laisse le champ vide pour le conserver.
 
 Qui reçoit quoi (jamais la personne qui fait l'action, seulement les comptes actifs qui ont un e-mail, la case « Me prévenir par e-mail » cochée et accès au dépôt) :
 - **@mention** dans une demande, une PR, un commentaire ou un avis de revue : la personne mentionnée ;
@@ -487,7 +487,7 @@ La version installée est affichée en bas à droite de chaque page (`gitwebsyno
 | Aucune ligne `remote: gitwebsyno` au push | Push sans nouveau commit, `curl` absent du NAS (push DSM), ou gitwebsyno arrêté |
 | « Échec : Permission denied » dans Paramètres ou à la fusion | ACL Synology : le conteneur doit tourner en `user: "0:0"` |
 | Push DSM refusé après un push HTTPS/SSH gitwebsyno (`insufficient permission … objects`) | Des fichiers appartiennent à root : `sudo chown -R UTILISATEUR:users /volume1/git/depot.git` (normalement gitwebsyno s'en charge après chaque push) |
-| Aucun e-mail reçu | Administration → E-mails → Envoyer un e-mail de test. Vérifie les indésirables, la case « Me prévenir par e-mail » et l'adresse dans Mon compte, et que la personne a accès au dépôt |
+| Aucun e-mail reçu | Administration → E-mails → Enregistrer et envoyer un e-mail de test. Vérifie les indésirables, la case « Me prévenir par e-mail » et l'adresse dans Mon compte, et que la personne a accès au dépôt |
 | E-mail de test : « Serveur injoignable » | Mauvais serveur ou port, ou le NAS ne peut pas sortir sur ce port (certaines box bloquent le 25 : utilise 587 ou 465) |
 | E-mail de test : « Identifiant ou mot de passe refusé » | Gmail, Outlook, iCloud : il faut un mot de passe d'application |
 | Push refusé : « branche protégée » ou « dépôt archivé » alors que gitwebsyno est arrêté | `git config --unset gitwebsyno.protected` / `gitwebsyno.archived` dans le dépôt |
