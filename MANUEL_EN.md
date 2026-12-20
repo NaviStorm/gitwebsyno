@@ -171,7 +171,7 @@ Click your name at the top right ("Mon compte"):
 - **Me prévenir par e-mail** (email me): untick it to stop receiving notifications;
 - password;
 - **SSH keys** ("Clés SSH");
-- **access tokens** ("Jetons d'accès", read-only or read-write), used as the password for git over HTTPS and for the API. A token is only shown once, when it is created.
+- **access tokens** ("Jetons d'accès", read-only or read-write), used as the password for git over HTTPS and for the API. A token is only shown once, when it is created. It **expires** after 30, 90 (default) or 365 days, or never: the list shows when (“expires in 2 months”, “expired”). An expired token is refused; create a new one and revoke the old one.
 
 ### Emails and notifications (external SMTP server)
 The NAS cannot send email, so gitwebsyno connects to an external SMTP server. Administration → **E-mails**:

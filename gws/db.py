@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS tokens(
   token TEXT NOT NULL UNIQUE,
   write INTEGER NOT NULL DEFAULT 1,
   created TEXT NOT NULL,
-  last_used TEXT);
+  last_used TEXT,
+  expires TEXT);
 CREATE TABLE IF NOT EXISTS ssh_keys(
   id INTEGER PRIMARY KEY,
   user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
@@ -268,6 +269,9 @@ def db():
         if "status" not in icols:
             # Colonne du tableau : "" = À faire, "doing" = En cours (une demande fermée est dans « Fait »).
             con.execute("ALTER TABLE issues ADD COLUMN status TEXT NOT NULL DEFAULT ''")
+        if "expires" not in {r[1] for r in con.execute("PRAGMA table_info(tokens)")}:
+            # Date d'expiration d'un jeton d'accès (NULL : jamais).
+            con.execute("ALTER TABLE tokens ADD COLUMN expires TEXT")
         if "notify" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:
             con.execute("ALTER TABLE users ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
         if "lang" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:

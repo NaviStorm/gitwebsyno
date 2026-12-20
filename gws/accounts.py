@@ -11,7 +11,7 @@ import sqlite3
 import subprocess
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from .i18n import lang, T, TDict
@@ -154,11 +154,15 @@ def session_cookie(tok, max_age=SESSION_DAYS * 86400):
             + ("; Secure" if SECURE_COOKIES else ""))
 
 
-def token_create(uid, name, write):
+TOKEN_DAYS = (30, 90, 365, 0)  # 0 : n'expire jamais
+
+
+def token_create(uid, name, write, days=0):
     tok = "gws_" + secrets.token_urlsafe(30)
+    expires = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat(timespec="seconds") if days else None
     with _db_write, db() as con:
-        con.execute("INSERT INTO tokens(user_id,name,token,write,created) VALUES(?,?,?,?,?)",
-                    (uid, (name or T("jeton")).strip()[:80], sha256(tok), 1 if write else 0, now_iso()))
+        con.execute("INSERT INTO tokens(user_id,name,token,write,created,expires) VALUES(?,?,?,?,?,?)",
+                    (uid, (name or T("jeton")).strip()[:80], sha256(tok), 1 if write else 0, now_iso(), expires))
     return tok
 
 
@@ -218,11 +222,12 @@ def basic_auth(header, ip=""):
         return None, 0
     if throttled(ip):
         return None, 0
-    user, cap = None, 0
+    user, cap, r = None, 0, None
     if pw.startswith("gws_"):
         with db() as con:
-            r = con.execute("SELECT t.id, t.write, t.user_id FROM tokens t JOIN users u ON u.id=t.user_id "
-                            "WHERE t.token=? AND u.active=1", (sha256(pw),)).fetchone()
+            r = con.execute("SELECT t.id, t.write, t.user_id, t.expires FROM tokens t JOIN users u ON u.id=t.user_id "
+                            "WHERE t.token=? AND u.active=1 AND (t.expires IS NULL OR t.expires > ?)",
+                            (sha256(pw), now_iso())).fetchone()
         if r:
             user, cap = get_user(uid=r["user_id"]), (2 if r["write"] else 1)
             if user and user["is_admin"] and r["write"]:
@@ -237,7 +242,13 @@ def basic_auth(header, ip=""):
         return None, 0
     if len(_auth_cache) > 500:
         _auth_cache.clear()
-    _auth_cache[key] = (time.time() + 300, user["id"], cap)
+    ttl = time.time() + 300
+    if pw.startswith("gws_") and r and r["expires"]:
+        try:
+            ttl = min(ttl, datetime.fromisoformat(r["expires"]).timestamp())
+        except ValueError:
+            pass
+    _auth_cache[key] = (ttl, user["id"], cap)
     return user, cap
 
 

@@ -169,7 +169,7 @@ Clique sur ton nom en haut à droite :
 - **Me prévenir par e-mail** : à décocher pour ne plus recevoir de notifications ;
 - mot de passe ;
 - **clés SSH** ;
-- **jetons d'accès** (lecture seule ou lecture et écriture), à utiliser comme mot de passe pour git en HTTPS et pour l'API. Un jeton n'est affiché qu'une fois, à sa création.
+- **jetons d'accès** (lecture seule ou lecture et écriture), à utiliser comme mot de passe pour git en HTTPS et pour l'API. Un jeton n'est affiché qu'une fois, à sa création. Il **expire** au bout de 30, 90 (par défaut) ou 365 jours, ou jamais : la liste montre son échéance (« expire dans 2 mois », « expiré »). Un jeton expiré est refusé ; crée-en un nouveau et révoque l'ancien.
 
 ### E-mails et notifications (serveur SMTP externe)
 Le NAS ne sait pas envoyer d'e-mails : gitwebsyno se branche sur un serveur SMTP externe. Administration → **E-mails** :
