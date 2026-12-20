@@ -2,6 +2,7 @@
 import difflib
 import re
 
+from .i18n import T
 from .config import e, REQ
 
 
@@ -140,18 +141,18 @@ def diff_view():
 
 def render_diff(files, truncated):
     if not files:
-        return '<div class="box empty">Aucune différence.</div>'
+        return f'<div class="box empty">{T("Aucune différence.")}</div>'
     split = diff_view() == "split"
     adds = sum(f["add"] for f in files)
     rems = sum(f["rem"] for f in files)
     toggle = ('<span class="seg">'
-              f'<button type="button" class="btn{"" if split else " on"}" data-diffview="unified">Unifié</button>'
-              f'<button type="button" class="btn{" on" if split else ""}" data-diffview="split">Côte à côte</button></span>')
-    out = [f'<div class="diffstat"><span><b>{len(files)}</b> fichier{"s" if len(files) > 1 else ""} '
-           f'modifié{"s" if len(files) > 1 else ""} · <span class="plus">+{adds}</span> '
+              f'<button type="button" class="btn{"" if split else " on"}" data-diffview="unified">{T("Unifié")}</button>'
+              f'<button type="button" class="btn{" on" if split else ""}" data-diffview="split">{T("Côte à côte")}</button></span>')
+    out = [f'<div class="diffstat"><span>{T("{n} fichiers modifiés" if len(files) > 1 else "{n} fichier modifié", n=f"<b>{len(files)}</b>")}'
+           f' · <span class="plus">+{adds}</span> '
            f'<span class="minus">−{rems}</span></span>{toggle}</div>']
     if truncated:
-        out.append('<div class="flash">Le diff est trop volumineux : il a été tronqué.</div>')
+        out.append(f'<div class="flash">{T("Le diff est trop volumineux : il a été tronqué.")}</div>')
     budget = 4000
     for i, f in enumerate(files):
         is_open = budget > 0
@@ -162,12 +163,12 @@ def render_diff(files, truncated):
         out.append(f'<details class="file" id="f{i}"{" open" if is_open else ""}><summary>'
                    f'<span class="chev">▸</span><span class="plus">+{f["add"]}</span> '
                    f'<span class="minus">−{f["rem"]}</span> '
-                   f'<span class="tag tag-{f["status"]}">{f["status"]}</span> '
+                   f'<span class="tag tag-{f["status"]}">{T(f["status"])}</span> '
                    f'<span class="mono">{label}</span></summary>')
         if f["binary"]:
-            out.append('<div class="empty">Fichier binaire.</div>')
+            out.append(f'<div class="empty">{T("Fichier binaire.")}</div>')
         elif not f["lines"]:
-            out.append('<div class="empty">Pas de changement de contenu.</div>')
+            out.append(f'<div class="empty">{T("Pas de changement de contenu.")}</div>')
         else:
             if split:
                 longest = max((len(t) - 1 for k, t, _o, _n in f["lines"] if k in ("add", "rem", "ctx")), default=0)

@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import ipaddress
+import json
 import os
 import re
 import secrets
@@ -13,6 +14,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import quote
 
+from .i18n import T, TDict
 from .config import (
     ADMIN_PASSWORD, ADMIN_USER, FormError, GIT_ENV, MERGE_EMAIL, NotFound, REPOS_DIR, REQ,
     SECURE_COOKIES, url)
@@ -31,7 +33,7 @@ def current_user():
 ISSUES = 1.5
 ROLES = {"read": 1, "issues": ISSUES, "write": 2, "owner": 3}
 ROLE_NAMES = {v: k for k, v in ROLES.items()}
-ROLE_LABEL = {"read": "Lecture", "issues": "Demandes", "write": "Écriture", "owner": "Propriétaire"}
+ROLE_LABEL = TDict({"read": "Lecture", "issues": "Demandes", "write": "Écriture", "owner": "Propriétaire"})
 VALID_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$")
 RESERVED_NAMES = {"api", "-", "favicon.ico", "robots.txt"}
 PW_ITER = 150_000
@@ -60,7 +62,7 @@ def valid_name(n):
 
 def check_password_rules(pw):
     if len(pw or "") < 8:
-        raise FormError("Le mot de passe doit faire au moins 8 caractères.")
+        raise FormError(T("Le mot de passe doit faire au moins 8 caractères."))
 
 
 def user_count():
@@ -90,24 +92,24 @@ def namespace_taken(name, ignore=None):
         return None
     with db() as con:
         if con.execute("SELECT 1 FROM users WHERE username=? COLLATE NOCASE", (name,)).fetchone():
-            return "un utilisateur"
+            return T("un utilisateur")
         if con.execute("SELECT 1 FROM orgs WHERE name=? COLLATE NOCASE", (name,)).fetchone():
-            return "une organisation"
+            return T("une organisation")
     if any(r.lower() == low for r in find_repos(True) if "/" not in r):
-        return "un dépôt"
+        return T("un dépôt")
     return None
 
 
 def create_user(username, password, full_name="", email="", is_admin=False, personal=True):
     username = (username or "").strip()
     if not valid_name(username):
-        raise FormError("Identifiant invalide : lettres, chiffres, . _ - (39 caractères au plus).")
+        raise FormError(T("Identifiant invalide : lettres, chiffres, . _ - (39 caractères au plus)."))
     check_password_rules(password)
     if get_user(username):
-        raise FormError("Cet identifiant est déjà pris.")
+        raise FormError(T("Cet identifiant est déjà pris."))
     taken = namespace_taken(username)
     if taken:
-        raise FormError(f"Ce nom est déjà utilisé par {taken}.")
+        raise FormError(T("Ce nom est déjà utilisé par {taken}.", taken=taken))
     with _db_write, db() as con:
         con.execute("INSERT INTO users(username,full_name,email,pw_hash,is_admin,personal,created) VALUES(?,?,?,?,?,?,?)",
                     (username, full_name.strip()[:100], email.strip()[:200], hash_pw(password),
@@ -156,7 +158,7 @@ def token_create(uid, name, write):
     tok = "gws_" + secrets.token_urlsafe(30)
     with _db_write, db() as con:
         con.execute("INSERT INTO tokens(user_id,name,token,write,created) VALUES(?,?,?,?,?)",
-                    (uid, (name or "jeton").strip()[:80], sha256(tok), 1 if write else 0, now_iso()))
+                    (uid, (name or T("jeton")).strip()[:80], sha256(tok), 1 if write else 0, now_iso()))
     return tok
 
 
@@ -353,27 +355,27 @@ class Access:
         """Peut créer un dépôt dans ns ("" = racine) ? Renvoie un message d'erreur ou None."""
         u = self.user
         if not u:
-            return "Connexion requise."
+            return T("Connexion requise.")
         if self.admin:
             return None
         if not ns:
-            return "Seul un administrateur peut créer un dépôt à la racine."
+            return T("Seul un administrateur peut créer un dépôt à la racine.")
         kind = ns_kind(ns)
         if kind == "org":
             lvl = self.org(ns)
             org = namespaces()[0].get(ns) or {}
             if lvl >= 3 or (lvl >= 2 and org.get("members_create")):
                 return None
-            return "Vous ne pouvez pas créer de dépôt dans cette organisation."
+            return T("Vous ne pouvez pas créer de dépôt dans cette organisation.")
         if ns == u["username"]:
             if not u["personal"]:
-                return "Les dépôts personnels sont désactivés pour votre compte."
+                return T("Les dépôts personnels sont désactivés pour votre compte.")
             if u["quota"]:
                 n = sum(1 for r in find_repos(True) if r.startswith(ns + "/"))
                 if n >= u["quota"]:
-                    return f"Quota atteint : {u['quota']} dépôt(s) personnel(s) au plus."
+                    return T("Quota atteint : {n} dépôt(s) personnel(s) au plus.", n=u["quota"])
             return None
-        return "Espace inconnu."
+        return T("Espace inconnu.")
 
     def create_targets(self):
         """Espaces où l'utilisateur peut créer un dépôt."""
@@ -400,18 +402,18 @@ def acc():
 def need_repo(name, level):
     lvl = acc().repo(name)
     if lvl == 0:
-        raise NotFound(f"Dépôt introuvable : {name}")
+        raise NotFound(T("Dépôt introuvable : {name}", name=name))
     if lvl < level:
-        raise PermissionError("Vos droits sur ce dépôt ne permettent pas cette action.")
+        raise PermissionError(T("Vos droits sur ce dépôt ne permettent pas cette action."))
     return lvl
 
 
 def need_org(org, level):
     a = acc()
     if not a.sees_org(org):
-        raise NotFound(f"Organisation introuvable : {org}")
+        raise NotFound(T("Organisation introuvable : {org}", org=org))
     if a.org(org) < level:
-        raise PermissionError("Réservé aux propriétaires de l'organisation.")
+        raise PermissionError(T("Réservé aux propriétaires de l'organisation."))
 
 
 def owner_ids():
@@ -470,20 +472,20 @@ def create_repo(ns, short, description="", branch="main", readme=False, creator=
     if short.endswith(".git"):
         short = short[:-4]
     if not valid_name(short):
-        raise FormError("Nom de dépôt invalide : lettres, chiffres, . _ - (39 caractères au plus).")
+        raise FormError(T("Nom de dépôt invalide : lettres, chiffres, . _ - (39 caractères au plus)."))
     branch = (branch or "main").strip()
     if not VALID_BRANCH.fullmatch(branch):
-        raise FormError("Nom de branche invalide.")
+        raise FormError(T("Nom de branche invalide."))
     name = f"{ns}/{short}" if ns else short
     repos = find_repos(True)
     if any(r.lower() == name.lower() for r in repos):
-        raise FormError("Un dépôt porte déjà ce nom.")
+        raise FormError(T("Un dépôt porte déjà ce nom."))
     if not ns and namespace_taken(short):
-        raise FormError(f"Ce nom est déjà utilisé par {namespace_taken(short)}.")
+        raise FormError(T("Ce nom est déjà utilisé par {taken}.", taken=namespace_taken(short)))
     parent = ensure_ns_dir(ns) if ns else REPOS_DIR
     path = os.path.join(parent, short + ".git")
     if os.path.exists(path) or os.path.exists(os.path.join(parent, short)):
-        raise FormError("Ce dossier existe déjà sur le NAS.")
+        raise FormError(T("Ce dossier existe déjà sur le NAS."))
     subprocess.run(["git", "init", "--bare", "-q", f"--initial-branch={branch}", path],
                    check=True, capture_output=True, env=GIT_ENV, timeout=60)
     try:
@@ -497,7 +499,7 @@ def create_repo(ns, short, description="", branch="main", readme=False, creator=
             text = f"# {short}\n\n{description}\n" if description else f"# {short}\n"
             blob = git(path, "hash-object", "-w", "--stdin", input=text.encode("utf-8")).strip()
             tree = git(path, "mktree", input=f"100644 blob {blob}\tREADME.md\n".encode()).strip()
-            c = git(path, "commit-tree", tree, "-m", "Commit initial", env=ident).strip()
+            c = git(path, "commit-tree", tree, "-m", T("Commit initial"), env=ident).strip()
             git(path, "update-ref", f"refs/heads/{branch}", c)
         install_hooks(path)
     finally:
@@ -510,18 +512,18 @@ def move_repo(name, repo, dest_ns, new_short=None):
     """Renomme ou déplace un dépôt (dest_ns = "" pour la racine). Les PR, droits et clés suivent."""
     short = new_short or name.split("/")[-1]
     if not valid_name(short):
-        raise FormError("Nom invalide : lettres, chiffres, . _ - (39 caractères au plus).")
+        raise FormError(T("Nom invalide : lettres, chiffres, . _ - (39 caractères au plus)."))
     new = f"{dest_ns}/{short}" if dest_ns else short
     if new == name:
         return name
     if any(r.lower() == new.lower() and r != name for r in find_repos(True)):
-        raise FormError("Un dépôt porte déjà ce nom.")
+        raise FormError(T("Un dépôt porte déjà ce nom."))
     if not dest_ns and namespace_taken(short):
-        raise FormError(f"Ce nom est déjà utilisé par {namespace_taken(short)}.")
+        raise FormError(T("Ce nom est déjà utilisé par {taken}.", taken=namespace_taken(short)))
     parent = ensure_ns_dir(dest_ns) if dest_ns else REPOS_DIR
     dest = os.path.join(parent, short + (".git" if repo.endswith(".git") else ""))
     if os.path.exists(dest):
-        raise FormError("Ce dossier existe déjà sur le NAS.")
+        raise FormError(T("Ce dossier existe déjà sur le NAS."))
     os.rename(repo, dest)
     db_rename_repo(name, new)
     old_ns = name.split("/", 1)[0] if "/" in name else ""
@@ -540,7 +542,7 @@ def rule_denied(a, name, rule, what):
     if a.admin:
         return None
     if rule == "owners" and a.repo(name) < 3:
-        return f"Seuls les propriétaires du dépôt peuvent {what}."
+        return T("Seuls les propriétaires du dépôt peuvent {what}.", what=what)
     if rule.startswith("team:"):
         try:
             tid = int(rule[5:])
@@ -550,7 +552,7 @@ def rule_denied(a, name, rule, what):
             with db() as con:
                 r = con.execute("SELECT org, name FROM teams WHERE id=?", (tid,)).fetchone()
             if r:
-                return f"Seule l'équipe {team_label(r)} peut {what}."
+                return T("Seule l'équipe {team} peut {what}.", team=team_label(r), what=what)
     return None
 
 
@@ -573,15 +575,15 @@ def merge_denied(name, repo, target, pr=None):
     """Raison du refus de fusion sur une branche protégée réservée, ou None."""
     if not is_protected(repo, target):
         return None
-    msg = rule_denied(acc(), name, merge_rule(repo), f"fusionner dans {target}")
+    msg = rule_denied(acc(), name, merge_rule(repo), T("fusionner dans {target}", target=target))
     if msg:
         return msg
     if pr is not None and review_required(repo):
         revs = review_status(pr["id"])
         if any(r["state"] == "changes" for r in revs):
-            return f"Des modifications ont été demandées en revue : fusion dans {target} bloquée."
+            return T("Des modifications ont été demandées en revue : fusion dans {target} bloquée.", target=target)
         if not any(r["state"] == "approved" for r in revs):
-            return f"Une revue approuvée est nécessaire pour fusionner dans {target}."
+            return T("Une revue approuvée est nécessaire pour fusionner dans {target}.", target=target)
     return None
 
 
@@ -591,10 +593,44 @@ def protected_push_ok(a, name, repo):
     return bool(rule) and a.user is not None and rule_denied(a, name, rule, "") is None
 
 
-def audit(con, text, repo="", team_id=None, actor=None):
-    """Journal des changements de droits (dans la transaction en cours)."""
+AUDIT_MARK = "\x01"
+
+
+def tr(text, **kw):
+    """Texte à traduire à l'affichage (paramètre du journal) : {"t": texte français, "k": paramètres}."""
+    return {"t": text, "k": kw} if kw else {"t": text}
+
+
+def role_tr(role):
+    return tr(dict.__getitem__(ROLE_LABEL, role))
+
+
+def audit(con, text, repo="", team_id=None, actor=None, **kw):
+    """Journal des changements de droits (dans la transaction en cours). text est un modèle français
+    (« a créé le compte {name} ») rempli par kw ; il est traduit à l'affichage (voir audit_text)."""
+    if "{repo}" in text:
+        kw.setdefault("repo", repo)
+    stored = AUDIT_MARK + json.dumps({"t": text, "k": kw}, ensure_ascii=False)
     con.execute("INSERT INTO audit(created,actor,text,repo,team_id) VALUES(?,?,?,?,?)",
-                (now_iso(), me() if actor is None else actor, text, repo, team_id))
+                (now_iso(), me() if actor is None else actor, stored, repo, team_id))
+
+
+def _audit_value(v):
+    if isinstance(v, dict) and "t" in v:
+        return T(v["t"], **{k: _audit_value(x) for k, x in (v.get("k") or {}).items()})
+    if isinstance(v, list):
+        return ", ".join(_audit_value(x) for x in v)
+    return v
+
+
+def audit_text(stored):
+    """Texte d'une ligne du journal dans la langue de la page (les anciennes lignes restent telles quelles)."""
+    if not stored.startswith(AUDIT_MARK):
+        return stored
+    try:
+        return _audit_value(json.loads(stored[1:]))
+    except (ValueError, KeyError, IndexError):
+        return stored[1:]
 
 
 def audit_rows(repo=None, team_id=None, limit=200):
@@ -630,25 +666,25 @@ def repo_access_list(name):
 
     with db() as con:
         for u in con.execute("SELECT username, full_name FROM users WHERE is_admin=1 AND active=1"):
-            add(u["username"], u["full_name"], 3, "administrateur")
+            add(u["username"], u["full_name"], 3, T("administrateur"))
         if kind == "user":
             u = con.execute("SELECT username, full_name FROM users WHERE username=? AND active=1", (ns,)).fetchone()
             if u:
-                add(u["username"], u["full_name"], 3, "dépôt personnel")
+                add(u["username"], u["full_name"], 3, T("dépôt personnel"))
         if kind == "org":
             for r in con.execute("SELECT u.username, u.full_name, m.role FROM org_members m JOIN users u ON u.id=m.user_id "
                                  "WHERE m.org=? AND u.active=1", (ns,)):
-                add(r["username"], r["full_name"], ROLES[r["role"]], f"membre de l'organisation {ns} ({ROLE_LABEL[r['role']]})")
+                add(r["username"], r["full_name"], ROLES[r["role"]], T("membre de l'organisation {ns} ({role})", ns=ns, role=ROLE_LABEL[r["role"]]))
             for r in con.execute("SELECT u.username, u.full_name, t.name, t.role FROM teams t JOIN team_members m ON m.team_id=t.id "
                                  "JOIN users u ON u.id=m.user_id WHERE t.org=? AND t.role!='' AND u.active=1", (ns,)):
                 add(r["username"], r["full_name"], ROLES[r["role"]],
-                    f"équipe {ns}/{r['name']} sur toute l'organisation ({ROLE_LABEL[r['role']]})")
+                    T("équipe {team} sur toute l'organisation ({role})", team=f"{ns}/{r['name']}", role=ROLE_LABEL[r["role"]]))
         for r in con.execute("SELECT u.username, u.full_name, r.role FROM repo_users r JOIN users u ON u.id=r.user_id "
                              "WHERE r.repo=? AND u.active=1", (name,)):
-            add(r["username"], r["full_name"], ROLES[r["role"]], f"accès direct ({ROLE_LABEL[r['role']]})")
+            add(r["username"], r["full_name"], ROLES[r["role"]], T("accès direct ({role})", role=ROLE_LABEL[r["role"]]))
         for r in con.execute("SELECT u.username, u.full_name, t.org, t.name, rt.role FROM repo_teams rt JOIN teams t ON t.id=rt.team_id "
                              "JOIN team_members m ON m.team_id=t.id JOIN users u ON u.id=m.user_id WHERE rt.repo=? AND u.active=1", (name,)):
-            add(r["username"], r["full_name"], ROLES[r["role"]], f"équipe {team_label(r)} ({ROLE_LABEL[r['role']]})")
+            add(r["username"], r["full_name"], ROLES[r["role"]], T("équipe {team} ({role})", team=team_label(r), role=ROLE_LABEL[r["role"]]))
     return sorted(people.values(), key=lambda p: (-p["level"], p["username"].lower()))
 
 
@@ -731,22 +767,22 @@ def team_get(org, tname):
     with db() as con:
         r = con.execute("SELECT * FROM teams WHERE org=? AND name=?", (org, tname)).fetchone()
     if not r:
-        raise NotFound(f"Équipe introuvable : {tname}")
+        raise NotFound(T("Équipe introuvable : {name}", name=tname))
     return dict(r)
 
 
 def create_org(name, description="", owner=None, move_same=False):
     name = (name or "").strip()
     if not valid_name(name):
-        raise FormError("Nom invalide : lettres, chiffres, . _ - (39 caractères au plus).")
+        raise FormError(T("Nom invalide : lettres, chiffres, . _ - (39 caractères au plus)."))
     repos = find_repos(True)
     same = next((r for r in repos if "/" not in r and r.lower() == name.lower()), None)
     taken = namespace_taken(name)
-    if taken and not (same and move_same and taken == "un dépôt"):
-        raise FormError(f"Ce nom est déjà utilisé par {taken}."
-                        + (" Cochez « Déplacer ce dépôt dans l'organisation » pour le ranger dedans." if same else ""))
+    if taken and not (same and move_same and taken == T("un dépôt")):
+        raise FormError(T("Ce nom est déjà utilisé par {taken}.", taken=taken)
+                        + (T(" Cochez « Déplacer ce dépôt dans l'organisation » pour le ranger dedans.") if same else ""))
     if same and os.path.realpath(repos[same]) == os.path.realpath(os.path.join(REPOS_DIR, name)):
-        raise FormError(f"Le dépôt {same} occupe le dossier {name}/ : renommez-le d'abord.")
+        raise FormError(T("Le dépôt {repo} occupe le dossier {name}/ : renommez-le d'abord.", repo=same, name=name))
     with _db_write, db() as con:
         con.execute("INSERT INTO orgs(name,description,created) VALUES(?,?,?)", (name, description.strip()[:300], now_iso()))
         if owner:
@@ -760,7 +796,7 @@ def create_org(name, description="", owner=None, move_same=False):
 
 def need_admin():
     if not acc().admin:
-        raise PermissionError("Réservé aux administrateurs.")
+        raise PermissionError(T("Réservé aux administrateurs."))
 
 
 def repo_ns(name):
@@ -778,10 +814,19 @@ def teams_for_repo(name):
         return [dict(r) for r in rows]
 
 
+def rule_ref(rule):
+    """Libellé d'une règle « qui peut fusionner / pousser », à traduire à l'affichage du journal."""
+    if rule.startswith("team:") and rule[5:].isdigit():
+        with db() as con:
+            r = con.execute("SELECT org, name FROM teams WHERE id=?", (int(rule[5:]),)).fetchone()
+        return tr("L'équipe {team}", team=team_label(r)) if r else rule
+    return tr({"": "Tous les membres en écriture", "owners": "Les propriétaires du dépôt seulement"}.get(rule, rule))
+
+
 def rule_labels(name):
     """Choix possibles pour « qui peut fusionner / pousser » sur les branches protégées d'un dépôt."""
-    out = {"": "Tous les membres en écriture", "owners": "Les propriétaires du dépôt seulement"}
-    out.update({f"team:{t['id']}": f"L'équipe {team_label(t)}" for t in teams_for_repo(name)})
+    out = {"": T("Tous les membres en écriture"), "owners": T("Les propriétaires du dépôt seulement")}
+    out.update({f"team:{tm['id']}": T("L'équipe {team}", team=team_label(tm)) for tm in teams_for_repo(name)})
     return out
 
 
@@ -816,3 +861,11 @@ def visible_teams():
     with db() as con:
         rows = [dict(r) for r in con.execute("SELECT org, name FROM teams")]
     return {team_label(t): team_url(t) for t in rows if not t["org"] or a.sees_org(t["org"])}
+
+
+def remember_browser_lang(uid, code):
+    """Mémorise la langue du navigateur d'un compte (langue de ses e-mails s'il n'en a pas choisi)."""
+    with _db_write, db() as con:
+        con.execute("UPDATE users SET browser_lang=? WHERE id=?", (code, uid))
+    if REQ.user and REQ.user["id"] == uid:
+        REQ.user["browser_lang"] = code

@@ -7,6 +7,7 @@ import tempfile
 import traceback
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .i18n import browser_lang, T, user_lang
 from .config import GIT_ENV, MAX_PUSH, PORT, REPOS_DIR, REQ, trim_memory
 from .db import _db_write, db, now_iso
 from .gitrepo import find_repos, set_auto_hooks, fix_ownership, repo_writable
@@ -27,18 +28,20 @@ def ssh_serve(key_id):
     with db() as con:
         k = con.execute("SELECT * FROM ssh_keys WHERE id=?", (key_id,)).fetchone()
     if not k:
-        die("clé inconnue.")
+        die(T("clé inconnue."))
     user = get_user(uid=k["user_id"]) if k["user_id"] else None
     if k["user_id"] and not (user and user["active"]):
-        die("compte désactivé.")
-    who = user["username"] if user else f"clé de déploiement « {k['title']} »"
+        die(T("compte désactivé."))
+    if user:
+        REQ.lang = user_lang(user)
+    who = user["username"] if user else T("clé de déploiement « {title} »", title=k["title"])
     cmd = os.environ.get("SSH_ORIGINAL_COMMAND", "").strip()
     if not cmd:
-        sys.stderr.write(f"Bonjour {who} ! L'accès SSH à gitwebsyno fonctionne, mais sans shell.\n")
+        sys.stderr.write(T("Bonjour {who} ! L'accès SSH à gitwebsyno fonctionne, mais sans shell.", who=who) + "\n")
         sys.exit(0)
     m = SSH_CMD_RE.fullmatch(cmd)
     if not m:
-        die("commande non autorisée (seuls git clone, fetch, pull et push sont acceptés).")
+        die(T("commande non autorisée (seuls git clone, fetch, pull et push sont acceptés)."))
     service = m.group(1).replace(" ", "-")
     rpath = m.group(2).strip("/")
     if rpath.endswith(".git"):
@@ -50,12 +53,12 @@ def ssh_serve(key_id):
     else:
         lvl = (2 if k["write"] else 1) if (repo and k["repo"] == rpath) else 0
     if not repo or lvl == 0:
-        die(f"dépôt introuvable ou accès refusé : {rpath}")
+        die(T("dépôt introuvable ou accès refusé : {name}", name=rpath))
     write = service == "git-receive-pack"
     if write and lvl < 2:
-        die("accès en lecture seule à ce dépôt : push refusé.")
+        die(T("accès en lecture seule à ce dépôt : push refusé."))
     if write and not repo_writable(repo):
-        die("les dépôts sont montés en lecture seule.")
+        die(T("les dépôts sont montés en lecture seule."))
     with _db_write, db() as con:
         con.execute("UPDATE ssh_keys SET last_used=? WHERE id=?", (now_iso(), key_id))
     env = dict(GIT_ENV, GWS_PUSHER=user["username"] if user else f"deploy:{k['title']}",
@@ -93,7 +96,7 @@ class GitHTTP:
         except Exception:  # noqa: BLE001
             traceback.print_exc()
             try:
-                self.git_reply(500, "gitwebsyno : erreur interne (voir les logs du conteneur).")
+                self.git_reply(500, "gitwebsyno : " + T("erreur interne (voir les logs du conteneur)."))
             except OSError:
                 pass
         self.close_connection = True
@@ -146,29 +149,31 @@ class GitHTTP:
 
     def serve_git(self, name, sub, query):
         REQ.ip = self.client_address[0]
+        REQ.lang = browser_lang(self.headers.get("Accept-Language", ""))
         service = parse_qs(query).get("service", [""])[0] if sub == "info/refs" else sub
         if service not in ("git-upload-pack", "git-receive-pack"):
-            return self.git_reply(403, "gitwebsyno : seul le protocole git « smart HTTP » est pris en charge.")
+            return self.git_reply(403, "gitwebsyno : " + T("seul le protocole git « smart HTTP » est pris en charge."))
         if (self.command == "GET") != (sub == "info/refs"):
-            return self.git_reply(405, "gitwebsyno : méthode non autorisée.")
+            return self.git_reply(405, "gitwebsyno : " + T("méthode non autorisée."))
         if throttled(REQ.ip):
-            return self.git_reply(429, "gitwebsyno : trop d'échecs d'authentification, réessayez dans quelques minutes.")
+            return self.git_reply(429, "gitwebsyno : " + T("trop d'échecs d'authentification, réessayez dans quelques minutes."))
         user, cap = basic_auth(self.headers.get("Authorization"), REQ.ip)
         if not user:
-            return self.git_reply(401, "gitwebsyno : identifiant et mot de passe (ou jeton) requis.",
+            return self.git_reply(401, "gitwebsyno : " + T("identifiant et mot de passe (ou jeton) requis."),
                                   {"WWW-Authenticate": 'Basic realm="gitwebsyno"'})
+        REQ.lang = user_lang(user, self.headers.get("Accept-Language", ""))
         repos = find_repos()
         if name not in repos:
             repos = find_repos(True)
         repo = repos.get(name)
         lvl = min(Access(user).repo(name), cap) if repo else 0
         if lvl == 0:
-            return self.git_reply(404, f"gitwebsyno : dépôt introuvable ou accès refusé : {name}")
+            return self.git_reply(404, "gitwebsyno : " + T("dépôt introuvable ou accès refusé : {name}", name=name))
         write = service == "git-receive-pack"
         if write and lvl < 2:
-            return self.git_reply(403, "gitwebsyno : accès en lecture seule à ce dépôt, push refusé.")
+            return self.git_reply(403, "gitwebsyno : " + T("accès en lecture seule à ce dépôt : push refusé."))
         if write and not repo_writable(repo):
-            return self.git_reply(403, "gitwebsyno : les dépôts sont montés en lecture seule.")
+            return self.git_reply(403, "gitwebsyno : " + T("les dépôts sont montés en lecture seule."))
         rel = os.path.relpath(repo, REPOS_DIR).replace(os.sep, "/")
         env = dict(GIT_ENV, GIT_PROJECT_ROOT=REPOS_DIR, GIT_HTTP_EXPORT_ALL="1", PATH_INFO=f"/{rel}/{sub}",
                    REQUEST_METHOD=self.command, QUERY_STRING=query, REMOTE_USER=user["username"], REMOTE_ADDR=REQ.ip,

@@ -15,10 +15,11 @@ import traceback
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
 
+from .i18n import LANGS, lang_as, T, TDict, user_lang
 from .config import SITE_TITLE, url
 from .db import db, kv_get, kv_set, now_iso, public_url
 
-SECURITY = {"starttls": "STARTTLS (port 587)", "ssl": "SSL/TLS (port 465)", "none": "Aucun chiffrement (port 25)"}
+SECURITY = TDict({"starttls": "STARTTLS (port 587)", "ssl": "SSL/TLS (port 465)", "none": "Aucun chiffrement (port 25)"})
 DEFAULT_PORT = {"starttls": 587, "ssl": 465, "none": 25}
 MENTION_RE = re.compile(r"(?:^|[^A-Za-z0-9_@/.])@([A-Za-z0-9][A-Za-z0-9._-]{0,38}(?:/[A-Za-z0-9][A-Za-z0-9._-]{0,38})?)")
 
@@ -49,9 +50,9 @@ def save_smtp_settings(f):
     try:
         port = int(f.get("port") or DEFAULT_PORT[sec])
     except ValueError:
-        return "Port invalide."
+        return T("Port invalide.")
     if not 0 < port < 65536:
-        return "Port invalide."
+        return T("Port invalide.")
     s = dict(enabled=bool(f.get("enabled")), host=f.get("host", "").strip()[:200], port=port, security=sec,
              user=f.get("user", "").strip()[:200], sender=f.get("sender", "").strip()[:200],
              sender_name=" ".join(f.get("sender_name", "").split())[:100], verify=bool(f.get("verify")),
@@ -61,7 +62,7 @@ def save_smtp_settings(f):
     elif f.get("password"):
         s["password"] = f["password"][:500]
     if s["enabled"] and not (s["host"] and "@" in s["sender"]):
-        return "Pour activer l'envoi, indiquez au moins le serveur et l'adresse d'expédition."
+        return T("Pour activer l'envoi, indiquez au moins le serveur et l'adresse d'expédition.")
     kv_set("smtp", json.dumps(s))
     return ""
 
@@ -78,8 +79,20 @@ def last_status():
         return {}
 
 
-def _note_status(ok, text):
-    kv_set("smtp_status", json.dumps({"ok": ok, "text": text[:1000], "at": now_iso()}))
+def _note_status(ok, make):
+    """make : texte, ou fonction qui le renvoie dans la langue courante ; on garde une version par langue
+    pour l'afficher dans la langue de l'administrateur (voir status_text)."""
+    texts = {}
+    for code in LANGS:
+        with lang_as(code):
+            texts[code] = (make() if callable(make) else make)[:1000]
+    kv_set("smtp_status", json.dumps({"ok": ok, "text": texts["fr"], "texts": texts, "at": now_iso()}))
+
+
+def status_text(st):
+    """Texte du dernier envoi dans la langue de la page."""
+    from .i18n import lang
+    return (st.get("texts") or {}).get(lang()) or st.get("text", "")
 
 
 # --------------------------------------------------------------------------- envoi
@@ -121,7 +134,7 @@ def send_now(to_list, subject, text, thread=None):
     """Envoi immédiat (bouton de test). Lève une exception en cas d'échec."""
     s = smtp_settings()
     if not (s["host"] and s["sender"]):
-        raise ValueError("Serveur SMTP ou adresse d'expédition manquant.")
+        raise ValueError(T("Serveur SMTP ou adresse d'expédition manquant."))
     with _connect(s) as c:
         for to in to_list:
             c.send_message(_build(s, to, subject, text, thread))
@@ -130,23 +143,23 @@ def send_now(to_list, subject, text, thread=None):
 def explain(ex):
     """Message d'erreur lisible pour l'administrateur."""
     if isinstance(ex, smtplib.SMTPNotSupportedError) and "STARTTLS" in str(ex).upper():
-        return "Ce serveur ne propose pas STARTTLS sur ce port : choisissez SSL/TLS (port 465), " \
-               "ou « Aucun chiffrement » pour un relais du réseau local."
+        return T("Ce serveur ne propose pas STARTTLS sur ce port : choisissez SSL/TLS (port 465), "
+                 "ou « Aucun chiffrement » pour un relais du réseau local.")
     if isinstance(ex, smtplib.SMTPAuthenticationError):
-        return "Identifiant ou mot de passe refusé par le serveur SMTP " \
-               "(Gmail, Outlook… : utilisez un mot de passe d'application)."
+        return T("Identifiant ou mot de passe refusé par le serveur SMTP "
+                 "(Gmail, Outlook… : utilisez un mot de passe d'application).")
     if isinstance(ex, ssl.SSLCertVerificationError):
-        return f"Certificat du serveur refusé : {ex.verify_message or ex}. Décochez « Vérifier le certificat » " \
-               "seulement si vous faites confiance à ce serveur."
+        return T("Certificat du serveur refusé : {err}. Décochez « Vérifier le certificat » "
+                 "seulement si vous faites confiance à ce serveur.", err=ex.verify_message or ex)
     if isinstance(ex, ssl.SSLError):
-        return f"Erreur TLS : {ex}. Vérifiez que le port correspond au chiffrement choisi (587 STARTTLS, 465 SSL/TLS)."
+        return T("Erreur TLS : {err}. Vérifiez que le port correspond au chiffrement choisi (587 STARTTLS, 465 SSL/TLS).", err=ex)
     if isinstance(ex, (TimeoutError, OSError)) and not isinstance(ex, smtplib.SMTPException):
-        return f"Serveur injoignable : {ex}. Vérifiez l'adresse, le port, et que le NAS peut sortir sur ce port."
+        return T("Serveur injoignable : {err}. Vérifiez l'adresse, le port, et que le NAS peut sortir sur ce port.", err=ex)
     if isinstance(ex, smtplib.SMTPRecipientsRefused):
-        return "Destinataire refusé : " + "; ".join(f"{k} ({v[1].decode(errors='replace') if isinstance(v[1], bytes) else v[1]})"
+        return T("Destinataire refusé : ") + "; ".join(f"{k} ({v[1].decode(errors='replace') if isinstance(v[1], bytes) else v[1]})"
                                                     for k, v in ex.recipients.items())
     if isinstance(ex, smtplib.SMTPSenderRefused):
-        return "Adresse d'expédition refusée par le serveur : elle doit souvent être celle du compte SMTP."
+        return T("Adresse d'expédition refusée par le serveur : elle doit souvent être celle du compte SMTP.")
     return f"{type(ex).__name__} : {ex}"
 
 
@@ -172,8 +185,9 @@ def _submit(job):
     _queue.put(job)
 
 
-def _deliver(messages, summary=""):
-    """messages : [(adresse, sujet, texte, fil)]. Une seule connexion pour le lot."""
+def _deliver(messages, summary=None):
+    """messages : [(adresse, sujet, texte, fil)]. Une seule connexion pour le lot.
+    summary : fonction qui décrit l'envoi (dans la langue courante) pour le dernier état affiché."""
     if not messages or not mail_ready():
         return
     s = smtp_settings()
@@ -181,11 +195,10 @@ def _deliver(messages, summary=""):
         with _connect(s) as c:
             for to, subject, text, thread in messages:
                 c.send_message(_build(s, to, subject, text, thread))
-        _note_status(True, summary or f"{len(messages)} e-mail(s) envoyé(s)")
+        _note_status(True, summary or (lambda: T("{n} e-mail(s) envoyé(s)", n=len(messages))))
     except Exception as ex:  # noqa: BLE001
-        msg = explain(ex)
-        print(f"E-mail non envoyé : {msg}", flush=True)
-        _note_status(False, (summary + " : " if summary else "") + msg)
+        print(f"E-mail non envoyé : {explain(ex)}", flush=True)
+        _note_status(False, lambda: (summary() + " : " if summary else "") + explain(ex))
 
 
 # --------------------------------------------------------------------------- notifications
@@ -196,35 +209,40 @@ def mentions(text):
 
 def _recipients(repo, usernames, actor):
     """Comptes à prévenir parmi usernames (insensible à la casse) :
-    ({username: (e-mail, nom)}, [raisons des personnes écartées], pour le diagnostic)."""
+    ({username: (e-mail, nom, langue)}, [raisons des personnes écartées (_why)], pour le diagnostic)."""
     from .accounts import repo_access_list
     wanted = {u.lower() for u in usernames if u}
     skipped = []
     if actor and actor.lower() in wanted:
         wanted.discard(actor.lower())
-        skipped.append(f"{actor} : auteur de l'action")
+        skipped.append(_why("{user} : auteur de l'action", user=actor))
     if not wanted:
         return {}, skipped
     allowed = {p["username"].lower() for p in repo_access_list(repo) if p["level"] >= 1}
     out, seen = {}, set()
     with db() as con:
-        for r in con.execute("SELECT username, full_name, email, active, notify FROM users"):
+        for r in con.execute("SELECT * FROM users"):
             n = r["username"]
             if n.lower() not in wanted:
                 continue
             seen.add(n.lower())
             if not r["active"]:
-                skipped.append(f"{n} : compte désactivé")
+                skipped.append(_why("{user} : compte désactivé", user=n))
             elif n.lower() not in allowed:
-                skipped.append(f"{n} : pas d'accès au dépôt")
+                skipped.append(_why("{user} : pas d'accès au dépôt", user=n))
             elif not r["email"]:
-                skipped.append(f"{n} : pas d'e-mail dans son compte")
+                skipped.append(_why("{user} : pas d'e-mail dans son compte", user=n))
             elif not r["notify"]:
-                skipped.append(f"{n} : notifications coupées dans Mon compte")
+                skipped.append(_why("{user} : notifications coupées dans Mon compte", user=n))
             else:
-                out[n] = (r["email"], r["full_name"] or n)
-    skipped += [f"@{u} : compte inconnu" for u in sorted(wanted - seen)]
+                out[n] = (r["email"], r["full_name"] or n, user_lang(dict(r)))
+    skipped += [_why("@{user} : compte inconnu", user=u) for u in sorted(wanted - seen)]
     return out, skipped
+
+
+# Raisons d'un envoi : (texte français, paramètres), traduites pour chaque destinataire.
+def _why(text, **kw):
+    return (text, kw)
 
 
 def _expand_teams(repo, people, reasons):
@@ -245,15 +263,15 @@ def _expand_teams(repo, people, reasons):
         if not t:
             out.add(p)
             continue
-        label, why = team_label(t), reasons.get(pl, "")
+        label, why = team_label(t), reasons.get(pl, ("", {}))[0]
         if "était assign" in why:
-            why = f"cette demande était assignée à votre équipe {label}"
+            why = _why("cette demande était assignée à votre équipe {label}", label=label)
         elif "assign" in why:
-            why = f"cette demande est assignée à votre équipe {label}"
+            why = _why("cette demande est assignée à votre équipe {label}", label=label)
         elif "mentionn" in why:
-            why = f"votre équipe {label} est mentionnée"
+            why = _why("votre équipe {label} est mentionnée", label=label)
         else:
-            why = f"vous faites partie de l'équipe {label}"
+            why = _why("vous faites partie de l'équipe {label}", label=label)
         for m in team_member_names(t["id"]):
             out.add(m)
             reasons.setdefault(m.lower(), why)
@@ -265,42 +283,51 @@ def _excerpt(text, n=1500):
     return text if len(text) <= n else text[:n].rstrip() + "…"
 
 
-def _notify(repo, kind_label, number, title, link, thread, lines, people, actor, reasons=None, exclude=()):
+def _notify(repo, default_why, number, title, link, thread, lines, people, actor, reasons=None, exclude=()):
+    """lines : fonction qui renvoie les lignes du message, appelée dans la langue de chaque destinataire."""
+    kind_label = "demande" if "demande" in default_why else "pull request"
     reasons = {k.lower(): v for k, v in (reasons or {}).items()}
     people = _expand_teams(repo, people, reasons)
     rcpt, skipped = _recipients(repo, people, actor)
     for u in [u for u in rcpt if u.lower() in exclude]:
         del rcpt[u]
-        skipped.append(f"{u} : désabonné(e) de cette {kind_label}")
+        skipped.append(_why("{user} : désabonné(e) de cette {kind}", user=u, kind=kind_label))
     what = f"{repo} #{number}"
+
+    def why_not():
+        return T(" ; ").join(T(t, **{k: T(v) if k == "kind" else v for k, v in kw.items()}) for t, kw in skipped)
+
     if not rcpt:
-        msg = f"{what} : aucun destinataire" + (" (" + " ; ".join(skipped) + ")" if skipped else
-                                                 " (personne d'autre ne suit cette " + kind_label + ")")
-        print("Notification : " + msg, flush=True)
+        def msg():
+            return (T("{what} : aucun destinataire", what=what) + " ("
+                    + (why_not() if skipped else T("personne d'autre ne suit cette {kind}", kind=T(kind_label))) + ")")
+        print("Notification : " + msg(), flush=True)
         _note_status(None, msg)
         return
     msgs = []
-    for user, (addr, name) in rcpt.items():
-        why = reasons.get(user.lower(), f"vous participez à cette {kind_label}")
-        text = ("\n".join(lines) + f"\n\n{link}\n\n-- \n"
-                f"Vous recevez cet e-mail car {why}.\n"
-                f"Pour ne plus en recevoir : {public_url()}/-/profile")
+    for user, (addr, name, code) in rcpt.items():
+        why, kw = reasons.get(user.lower(), (default_why, {}))
+        with lang_as(code):
+            text = ("\n".join(lines()) + f"\n\n{link}\n\n-- \n"
+                    + T("Vous recevez cet e-mail car {why}.", why=T(why, **kw)) + "\n"
+                    + T("Pour ne plus en recevoir : {url}", url=public_url() + "/-/profile"))
         msgs.append((formataddr((name, addr)), f"[{repo}] {title} (#{number})", text, thread))
-    _deliver(msgs, f"{what} → {', '.join(sorted(rcpt))}" + (" (écartés : " + " ; ".join(skipped) + ")" if skipped else ""))
+    _deliver(msgs, lambda: f"{what} → {', '.join(sorted(rcpt))}" + (" (" + T("écartés : {list}", list=why_not()) + ")"
+                                                                       if skipped else ""))
 
 
 def _later(fn, *args):
     if mail_ready():
         _submit(lambda: fn(*args))
     elif smtp_settings()["host"]:
-        _note_status(None, "notification non envoyée : la case « Envoyer les notifications par e-mail » n'est pas cochée")
+        _note_status(None, lambda: T("notification non envoyée : la case « Envoyer les notifications par e-mail » n'est pas cochée"))
 
 
 # Demandes (issues)
 
-ISSUE_VERB = {"comment": "a commenté", "closed": "a fermé la demande", "reopened": "a rouvert la demande",
-              "assigned": "vous a assigné la demande", "unassigned": "vous a retiré l'assignation de la demande",
-              "opened": "a ouvert la demande"}
+ISSUE_VERB = TDict({"comment": "a commenté", "closed": "a fermé la demande", "reopened": "a rouvert la demande",
+                    "assigned": "vous a assigné la demande", "unassigned": "vous a retiré l'assignation de la demande",
+                    "opened": "a ouvert la demande"})
 
 
 def notify_issue(issue_id, kind, actor, body=""):
@@ -317,20 +344,20 @@ def _notify_issue(issue_id, kind, actor, body):
         commenters = {r["author"] for r in con.execute(
             "SELECT DISTINCT author FROM issue_events WHERE issue_id=? AND kind='comment'", (issue_id,))}
     ment = mentions(body)
-    reasons = {m: "vous êtes mentionné(e)" for m in ment}
+    reasons = {m: _why("vous êtes mentionné(e)") for m in ment}
     if kind == "assigned":
         if not body:
             return
-        people, reasons = {body}, {body: "cette demande vous est assignée"}
+        people, reasons = {body}, {body: _why("cette demande vous est assignée")}
     elif kind == "unassigned":
-        people, reasons = {body}, {body: "cette demande vous était assignée"}
+        people, reasons = {body}, {body: _why("cette demande vous était assignée")}
     elif kind == "opened":
         people = ment | {i["assignee"]}
-        reasons.setdefault(i["assignee"].lower(), "cette demande vous est assignée")
+        reasons.setdefault(i["assignee"].lower(), _why("cette demande vous est assignée"))
     else:
         people = ment | {i["author"], i["assignee"]} | commenters
-        reasons.setdefault(i["author"].lower(), "vous avez ouvert cette demande")
-        reasons.setdefault(i["assignee"].lower(), "cette demande vous est assignée")
+        reasons.setdefault(i["author"].lower(), _why("vous avez ouvert cette demande"))
+        reasons.setdefault(i["assignee"].lower(), _why("cette demande vous est assignée"))
     # Abonnements : « S'abonner » ajoute, « Se désabonner » retire (sauf mention directe ou assignation).
     with db() as con:
         subs = {r["username"]: r["sub"] for r in con.execute(
@@ -341,22 +368,27 @@ def _notify_issue(issue_id, kind, actor, body):
         for u, on in subs.items():
             if on:
                 people.add(u)
-                reasons.setdefault(u.lower(), "vous êtes abonné(e) à cette demande")
+                reasons.setdefault(u.lower(), _why("vous êtes abonné(e) à cette demande"))
         exclude = {u.lower() for u, on in subs.items() if not on} - ment
     link = public_url() + url(i["repo"], f"issue/{i['number']}")
-    lines = [f"{actor or 'Quelqu’un'} {ISSUE_VERB[kind]} « {i['title']} » (#{i['number']}) dans {i['repo']}."]
-    if body and kind in ("comment", "opened"):
-        lines += ["", _excerpt(body)]
-    _notify(i["repo"], "demande", i["number"], i["title"], link, f"<issue-{i['id']}@gitwebsyno>",
+
+    def lines():
+        out = [T("{actor} {verb} « {title} » (#{n}) dans {repo}.", actor=actor or T("Quelqu’un"), verb=ISSUE_VERB[kind],
+                 title=i["title"], n=i["number"], repo=i["repo"])]
+        if body and kind in ("comment", "opened"):
+            out += ["", _excerpt(body)]
+        return out
+
+    _notify(i["repo"], "vous participez à cette demande", i["number"], i["title"], link, f"<issue-{i['id']}@gitwebsyno>",
             lines, people, actor, reasons, exclude)
 
 
 # Pull requests
 
-PR_VERB = {"comment": "a commenté", "merged": "a fusionné la pull request", "closed": "a fermé la pull request",
-           "reopened": "a rouvert la pull request", "ready": "a marqué la pull request prête pour la revue",
-           "review_approved": "a approuvé la pull request", "review_changes": "a demandé des modifications",
-           "review_requested": "vous demande de relire la pull request", "opened": "a ouvert la pull request"}
+PR_VERB = TDict({"comment": "a commenté", "merged": "a fusionné la pull request", "closed": "a fermé la pull request",
+                 "reopened": "a rouvert la pull request", "ready": "a marqué la pull request prête pour la revue",
+                 "review_approved": "a approuvé la pull request", "review_changes": "a demandé des modifications",
+                 "review_requested": "vous demande de relire la pull request", "opened": "a ouvert la pull request"})
 
 
 def notify_pr(pr_id, kind, actor, body="", to=()):
@@ -376,25 +408,29 @@ def _notify_pr(pr_id, kind, actor, body, to):
         reviewers = {r["username"] for r in con.execute(
             "SELECT u.username FROM pr_reviews r JOIN users u ON u.id=r.user_id WHERE r.pr_id=?", (pr_id,))}
     ment = mentions(body)
-    reasons = {m: "vous êtes mentionné(e)" for m in ment}
+    reasons = {m: _why("vous êtes mentionné(e)") for m in ment}
     if kind == "review_requested":
-        people, reasons = set(to), {u.lower(): "une revue vous est demandée" for u in to}
+        people, reasons = set(to), {u.lower(): _why("une revue vous est demandée") for u in to}
     elif kind == "opened":
         people = ment
     elif kind in ("review_approved", "review_changes"):
         people = ment | {p["author"]}
-        reasons.setdefault(p["author"].lower(), "vous avez ouvert cette pull request")
+        reasons.setdefault(p["author"].lower(), _why("vous avez ouvert cette pull request"))
     else:
         people = ment | {p["author"]} | participants | reviewers
-        reasons.setdefault(p["author"].lower(), "vous avez ouvert cette pull request")
+        reasons.setdefault(p["author"].lower(), _why("vous avez ouvert cette pull request"))
         for r in reviewers:
-            reasons.setdefault(r.lower(), "une revue vous est demandée")
+            reasons.setdefault(r.lower(), _why("une revue vous est demandée"))
     if kind == "merged" and not actor:
         actor = p["merged_by"] or ""
     link = public_url() + url(p["repo"], f"pull/{p['number']}")
-    lines = [f"{actor or 'Quelqu’un'} {PR_VERB[kind]} « {p['title']} » (#{p['number']}, "
-             f"{p['source']} → {p['target']}) dans {p['repo']}."]
-    if body and kind in ("comment", "opened", "review_approved", "review_changes"):
-        lines += ["", _excerpt(body)]
-    _notify(p["repo"], "pull request", p["number"], p["title"], link, f"<pr-{p['id']}@gitwebsyno>",
+
+    def lines():
+        out = [T("{actor} {verb} « {title} » (#{n}, {source} → {target}) dans {repo}.", actor=actor or T("Quelqu’un"),
+                 verb=PR_VERB[kind], title=p["title"], n=p["number"], source=p["source"], target=p["target"], repo=p["repo"])]
+        if body and kind in ("comment", "opened", "review_approved", "review_changes"):
+            out += ["", _excerpt(body)]
+        return out
+
+    _notify(p["repo"], "vous participez à cette pull request", p["number"], p["title"], link, f"<pr-{p['id']}@gitwebsyno>",
             lines, people, actor, reasons)

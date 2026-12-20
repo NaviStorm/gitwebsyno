@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 
+from .i18n import T
 from .config import AUTO_HOOKS, GIT_ENV, GitError, HOOK_URL, NotFound, PER_PAGE, REPOS_DIR
 from .db import hook_secret
 
@@ -97,17 +98,17 @@ def default_branch(repo, branches=None):
 
 def resolve(repo, ref):
     if not ref or ref.startswith("-") or "\0" in ref or ".." in ref:
-        raise NotFound("Référence invalide")
+        raise NotFound(T("Référence invalide"))
     sha = git(repo, "rev-parse", "--verify", "-q", ref + "^{commit}", check=False).strip()
     if not re.fullmatch(r"[0-9a-f]{40,64}", sha):
-        raise NotFound(f"Branche ou commit introuvable : {ref}")
+        raise NotFound(T("Branche ou commit introuvable : {ref}", ref=ref))
     return sha
 
 
 def clean_path(path):
     parts = [p for p in (path or "").split("/") if p not in ("", ".")]
     if ".." in parts:
-        raise NotFound("Chemin invalide")
+        raise NotFound(T("Chemin invalide"))
     return "/".join(parts)
 
 
@@ -196,8 +197,9 @@ def fix_ownership(repo):
 
 
 def read_only_notice():
-    return ('<div class="flash warn">Les dépôts sont montés en lecture seule : retirez <span class="mono">:ro</span> '
-            'du volume <span class="mono">/repos</span> dans docker-compose.yml pour activer cette fonction.</div>')
+    return ('<div class="flash warn">' + T("Les dépôts sont montés en lecture seule : retirez {ro} du volume {vol} dans "
+                                           "docker-compose.yml pour activer cette fonction.",
+                                           ro='<span class="mono">:ro</span>', vol='<span class="mono">/repos</span>') + '</div>')
 
 
 def gconf(repo, key, default=""):
@@ -308,7 +310,7 @@ def hook_status(repo):
 
 def install_hooks(repo):
     if not repo_writable(repo):
-        raise GitError("dépôt en lecture seule")
+        raise GitError(T("dépôt en lecture seule"))
     hooks = os.path.join(repo, "hooks")
     os.makedirs(hooks, exist_ok=True)
     for kind, content in (("pre-receive", PRE_RECEIVE), ("post-receive", POST_RECEIVE.replace("__HOOK_URL__", HOOK_URL).replace("__HOOK_KEY__", hook_secret()))):
@@ -319,7 +321,7 @@ def install_hooks(repo):
             if not ours:
                 local = p + ".local"
                 if os.path.exists(local):
-                    raise GitError(f"{kind} existe déjà ainsi que {kind}.local")
+                    raise GitError(T("{kind} existe déjà ainsi que {kind}.local", kind=kind))
                 os.rename(p, local)
         tmp = p + ".gws-tmp"
         with open(tmp, "w", encoding="utf-8", newline="\n") as fh:

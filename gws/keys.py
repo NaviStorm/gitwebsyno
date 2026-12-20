@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 
+from .i18n import T
 from .config import APP_PATH, DATA_DIR, FormError, SSH_PORT, SSH_RUN, SSH_USER
 from .db import _db_write, db, now_iso
 
@@ -19,14 +20,14 @@ def parse_pubkey(text):
     """Renvoie (clé normalisée, empreinte SHA256, commentaire) ou lève FormError."""
     parts = (text or "").strip().split()
     if len(parts) < 2 or parts[0] not in KEY_TYPES:
-        raise FormError("Clé invalide : collez le contenu de votre fichier .pub (ssh-ed25519 AAAA… ou ssh-rsa AAAA…).")
+        raise FormError(T("Clé invalide : collez le contenu de votre fichier .pub (ssh-ed25519 AAAA… ou ssh-rsa AAAA…)."))
     try:
         blob = base64.b64decode(parts[1], validate=True)
         n = struct.unpack(">I", blob[:4])[0]
         if blob[4:4 + n].decode("ascii") != parts[0]:
             raise ValueError
     except (ValueError, struct.error, UnicodeDecodeError):
-        raise FormError("Clé invalide : contenu illisible.") from None
+        raise FormError(T("Clé invalide : contenu illisible.")) from None
     fp = "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
     return f"{parts[0]} {parts[1]}", fp, " ".join(parts[2:])[:100]
 
@@ -35,10 +36,10 @@ def add_ssh_key(text, title="", user_id=None, repo=None, write=True):
     key, fp, comment = parse_pubkey(text)
     with db() as con:
         if con.execute("SELECT 1 FROM ssh_keys WHERE fingerprint=?", (fp,)).fetchone():
-            raise FormError("Cette clé est déjà enregistrée (sur ce compte ou un autre).")
+            raise FormError(T("Cette clé est déjà enregistrée (sur ce compte ou un autre)."))
     with _db_write, db() as con:
         con.execute("INSERT INTO ssh_keys(user_id,repo,title,key,fingerprint,write,created) VALUES(?,?,?,?,?,?,?)",
-                    (user_id, repo, (title or comment or "clé").strip()[:80], key, fp, 1 if write else 0, now_iso()))
+                    (user_id, repo, (title or comment or T("clé")).strip()[:80], key, fp, 1 if write else 0, now_iso()))
     write_authorized_keys()
     return fp
 

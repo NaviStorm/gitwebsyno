@@ -6,6 +6,7 @@ Propriétaire = aussi supprimer.
 import re
 from urllib.parse import quote, urlencode
 
+from .i18n import T, TDict
 from .config import e, NotFound, redirect, REQ, url
 from .db import _db_write, db, now_iso
 from .gitrepo import is_archived
@@ -57,7 +58,7 @@ def issue_get(name, number):
     with db() as con:
         r = con.execute("SELECT * FROM issues WHERE repo=? AND number=?", (name, number)).fetchone()
     if not r or not can_see(dict(r)):
-        raise NotFound(f"Demande #{number} introuvable")  # une note privée d'un autre : comme si elle n'existait pas
+        raise NotFound(T("Demande #{n} introuvable", n=number))  # une note privée d'un autre : comme si elle n'existait pas
     return dict(r)
 
 
@@ -122,18 +123,18 @@ def mentionable(name):
 def assignable(name):
     """[(valeur, libellé)] : personnes avec au moins le rôle Demandes, puis équipes qui ont accès au dépôt."""
     return ([(p["username"], p["username"]) for p in repo_access_list(name) if p["level"] >= ISSUES]
-            + [(f"team:{t['id']}", f"Équipe {team_label(t)}") for t in teams_with_access(name)])
+            + [(f"team:{tm['id']}", T("Équipe {team}", team=team_label(tm))) for tm in teams_with_access(name)])
 
 
 def assignee_html(value):
     """Personne ou équipe assignée, avec un lien."""
     if not value:
-        return "personne"
+        return T("personne")
     if value.startswith("team:") and value[5:].isdigit():
         with db() as con:
             t = con.execute("SELECT org, name FROM teams WHERE id=?", (int(value[5:]),)).fetchone()
         if not t:
-            return "équipe supprimée"
+            return T("équipe supprimée")
         return f'{ICON_TEAM} <a href="{team_url(t)}"><b>{e(team_label(t))}</b></a>'
     return f'<a href="/{quote(value)}"><b>{e(value)}</b></a>'
 
@@ -146,14 +147,14 @@ ICON_LOCK = ('<svg class="ico" viewBox="0 0 16 16"><path d="M4 4a4 4 0 0 1 8 0v2
 
 
 def private_badge(i):
-    return (f'<span class="badge private" title="Visible seulement par son auteur et les administrateurs">{ICON_LOCK} Privée</span>'
+    return (f'<span class="badge private" title="{T('Visible seulement par son auteur et les administrateurs')}">{ICON_LOCK} {T('Privée')}</span>'
             if i.get("private") else "")
 
 
 def issue_badge(i):
     if i["state"] == "open":
-        return f'<span class="state state-open">{ICON_ISSUE} Ouverte</span>'
-    return f'<span class="state state-merged">{ICON_DONE} Fermée</span>'
+        return f'<span class="state state-open">{ICON_ISSUE} {T("Ouverte")}</span>'
+    return f'<span class="state state-merged">{ICON_DONE} {T("Fermée")}</span>'
 
 
 def label_chips(name, labels):
@@ -161,7 +162,7 @@ def label_chips(name, labels):
 
 
 def assignee_select(name, cur=""):
-    opts = '<option value="">— personne —</option>' + "".join(
+    opts = f'<option value="">{T("— personne —")}</option>' + "".join(
         f'<option value="{e(v)}"{" selected" if v == cur else ""}>{e(lbl)}</option>' for v, lbl in assignable(name))
     return f'<select name="assignee">{opts}</select>'
 
@@ -177,10 +178,10 @@ def page_issues(name, repo, q):
     cc = comment_counts([i["id"] for i in issues])
     rows = []
     for i in issues:
-        info = (f'#{i["number"]} ouverte {when(i["created"])} par <b>{e(i["author"] or "?")}</b>' if i["state"] == "open"
-                else f'#{i["number"]} fermée {when(i["closed_at"] or i["updated"])}')
+        info = (T("#{n} ouverte {when} par {who}", n=i["number"], when=when(i["created"]), who=f'<b>{e(i["author"] or "?")}</b>')
+                if i["state"] == "open" else T("#{n} fermée {when}", n=i["number"], when=when(i["closed_at"] or i["updated"])))
         if i["assignee"]:
-            info += f' · assignée à {assignee_html(i["assignee"])}'
+            info += " · " + T("assignée à {who}", who=assignee_html(i["assignee"]))
         if i.get("milestone"):
             info += f' · {ICON_FLAG} <a href="{url(name, "issues", milestone=i["milestone"], state="all")}">{e(i["milestone"])}</a>'
         com = f'<span class="muted">💬 {cc[i["id"]]}</span>' if cc.get(i["id"]) else ""
@@ -188,49 +189,48 @@ def page_issues(name, repo, q):
                     f'<div><a class="t" href="{issue_url(name, i["number"])}">{e(i["title"])}</a> {private_badge(i)}{label_chips(name, labels_of(i))}'
                     f'<div class="muted small">{info}</div></div></td><td class="right">{com}</td></tr>')
     lq = {k: v for k, v in (("label", label), ("milestone", milestone)) if v}
-    tabs = (f'<a class="{"on" if state == "open" else ""}" href="{url(name, "issues", **lq)}">{ICON_ISSUE} {n_open} ouverte{"s" if n_open > 1 else ""}</a>'
-            f'<a class="{"on" if state == "closed" else ""}" href="{url(name, "issues", state="closed", **lq)}">✓ {n_closed} fermée{"s" if n_closed > 1 else ""}</a>')
-    new_btn = f'<a class="btn green" href="{url(name, "issues/new")}">Nouvelle demande</a>' if can_manage(name, repo) else ""
+    tabs = (f'<a class="{"on" if state == "open" else ""}" href="{url(name, "issues", **lq)}">{ICON_ISSUE} {T("{n} ouvertes" if n_open > 1 else "{n} ouverte", n=n_open)}</a>'
+            f'<a class="{"on" if state == "closed" else ""}" href="{url(name, "issues", state="closed", **lq)}">✓ {T("{n} fermées" if n_closed > 1 else "{n} fermée", n=n_closed)}</a>')
+    new_btn = f'<a class="btn green" href="{url(name, "issues/new")}">{T("Nouvelle demande")}</a>' if can_manage(name, repo) else ""
     filt = ""
     if label or milestone:
-        what = (f'Étiquette : <span class="badge label">{e(label)}</span> ' if label else "") + (
-            f'Jalon : <b>{e(milestone)}</b> ' if milestone else "")
-        filt = f'<span class="muted">{what}<a href="{url(name, "issues", state=state)}">retirer le filtre</a></span>'
+        what = (f'{T("Étiquette :")} <span class="badge label">{e(label)}</span> ' if label else "") + (
+            f'{T("Jalon :")} <b>{e(milestone)}</b> ' if milestone else "")
+        filt = f'<span class="muted">{what}<a href="{url(name, "issues", state=state)}">{T("retirer le filtre")}</a></span>'
     body = (flash_from(q)
-            + f'<div class="bar"><input type="search" id="filter" placeholder="Filtrer les demandes…">{filt}'
+            + f'<div class="bar"><input type="search" id="filter" placeholder="{T("Filtrer les demandes…")}">{filt}'
               f'<span class="grow"></span>{new_btn}</div>'
             + f'<div class="box"><div class="boxhead subtabs">{tabs}</div>'
-            + (f'<table class="list"><tbody>{"".join(rows)}</tbody></table>' if rows else '<div class="empty">Aucune demande ici.</div>')
+            + (f'<table class="list"><tbody>{"".join(rows)}</tbody></table>' if rows else f'<div class="empty">{T("Aucune demande ici.")}</div>')
             + "</div>")
-    return page(f"Demandes · {name}", body, repo_header(name, "issues"))
+    return page(f"{T('Demandes')} · {name}", body, repo_header(name, "issues"))
 
 
 def page_issue_new(name, repo, q):
     if not can_manage(name, repo):
-        raise PermissionError("Il faut le rôle Demandes (ou plus) pour créer une demande.")
+        raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour créer une demande."))
     body = (flash_from(q) + f'<form method="post" action="{url(name, "issues/new")}" class="box prform"><div class="pad">'
-            '<h2 style="margin-top:0">Nouvelle demande</h2>'
-            f'<input type="text" name="title" class="title" required maxlength="300" placeholder="Titre" value="{e(q.get("title", ""))}">'
-            + md_textarea("body", 12, "Description (Markdown)", users=mentionable(name)) +
-            '<label class="lbl">Étiquettes <span class="muted">(séparées par des virgules : bug, idée, urgent…)</span></label>'
+            f'<h2 style="margin-top:0">{T("Nouvelle demande")}</h2>'
+            f'<input type="text" name="title" class="title" required maxlength="300" placeholder="{T("Titre")}" value="{e(q.get("title", ""))}">'
+            + md_textarea("body", 12, T("Description (Markdown)"), users=mentionable(name)) +
+            f'<label class="lbl">{T("Étiquettes")} <span class="muted">{T("(séparées par des virgules : bug, idée, urgent…)")}</span></label>'
             '<input type="text" name="labels" class="wide">'
-            f'<label class="lbl">Assignée à</label>{assignee_select(name)}'
+            f'<label class="lbl">{T("Assignée à")}</label>{assignee_select(name)}'
             '<label class="chk" style="display:block;margin-top:12px"><input type="checkbox" name="private" value="1"> '
-            f'{ICON_LOCK} <b>Note privée</b> <span class="muted">: visible seulement par moi (et les administrateurs). '
-            'Pas d’e-mail, pas d’assignation. Elle pourra être rendue publique plus tard.</span></label>'
+            f'{ICON_LOCK} <b>{T("Note privée")}</b> <span class="muted">{T(": visible seulement par moi (et les administrateurs). Pas d’e-mail, pas d’assignation. Elle pourra être rendue publique plus tard.")}</span></label>'
             '<div class="bar" style="margin:12px 0 0"><span class="grow"></span>'
-            '<button class="btn green">Créer la demande</button></div></div></form>')
-    return page(f"Nouvelle demande · {name}", body, repo_header(name, "issues"))
+            f'<button class="btn green">{T("Créer la demande")}</button></div></div></form>')
+    return page(f"{T('Nouvelle demande')} · {name}", body, repo_header(name, "issues"))
 
 
-EVENT_LABEL = {"closed": "a fermé la demande", "reopened": "a rouvert la demande", "edited": "a modifié la demande",
-               "published": "a rendu publique cette note privée"}
+EVENT_LABEL = TDict({"closed": "a fermé la demande", "reopened": "a rouvert la demande", "edited": "a modifié la demande",
+                    "published": "a rendu publique cette note privée"})
 
 
 def reply_button(thread_id, author=""):
     """Bouton « Répondre » : ouvre le formulaire de réponse du fil (et prépare @auteur pour une réponse à une réponse)."""
     return (f'<button type="button" class="btn small replybtn" data-reply="r{thread_id}" data-mention="{e(author)}">'
-            '↩ Répondre</button>')
+            f'↩ {T("Répondre")}</button>')
 
 
 def comment_html(ev, verb="a commenté", inner="", reply_to=None):
@@ -241,25 +241,25 @@ def comment_html(ev, verb="a commenté", inner="", reply_to=None):
     EDIT = getattr(REQ, "issue_edit", None) or {}  # posé par page_issue pour la requête en cours
     if ev.get("deleted"):
         # Commentaire supprimé mais gardé pour ses réponses.
-        return (f'<div class="comment deleted" id="c{cid}"><div class="pad muted"><i>{e(ev["deleted"])}</i></div>{inner}</div>')
+        return (f'<div class="comment deleted" id="c{cid}"><div class="pad muted"><i>{e(T(ev["deleted"]))}</i></div>{inner}</div>')
     edit_btn = edit_form = del_btn = ""
     if EDIT.get("who") and (ev["author"] == EDIT["who"] or EDIT.get("admin")) and EDIT.get("url"):
-        del_btn = mini_form(f'{EDIT["url"]}/comment_delete', {"id": cid}, "", "🗑 Supprimer", "btn small red",
-                            "Supprimer ce commentaire ?")
+        del_btn = mini_form(f'{EDIT["url"]}/comment_delete', {"id": cid}, "", "🗑 " + T("Supprimer"), "btn small red",
+                            T("Supprimer ce commentaire ?"))
     if EDIT.get("who") and ev["author"] == EDIT["who"]:
-        edit_btn = f'<button type="button" class="btn small" data-edit="e{cid}">✎ Modifier</button>'
+        edit_btn = f'<button type="button" class="btn small" data-edit="e{cid}">✎ {T("Modifier")}</button>'
         edit_form = (f'<div class="editform pad" id="e{cid}" hidden><form method="post" action="{EDIT["url"]}/comment_edit">'
                      f'<input type="hidden" name="id" value="{cid}">'
                      + md_textarea("body", 4, value=ev["body"], users=EDIT["users"], required=True)
                      + '<div class="bar" style="margin:0"><span class="grow"></span>'
-                       '<button type="button" class="btn editcancel">Annuler</button>'
-                       '<button class="btn green">Enregistrer</button></div></form></div>')
-    edited = (f' <span class="muted small" title="modifié {e(ev["edited"])}">(modifié)</span>' if ev.get("edited") else "")
+                       f'<button type="button" class="btn editcancel">{T("Annuler")}</button>'
+                       f'<button class="btn green">{T("Enregistrer")}</button></div></form></div>')
+    edited = (f' <span class="muted small" title="{T("modifié {when}", when=e(ev["edited"]))}">{T("(modifié)")}</span>' if ev.get("edited") else "")
     role = (EDIT.get("roles") or {}).get(ev["author"])
     badge = f'<span class="badge">{e(role)}</span>' if role else ""
     cls = "comment opener" if ev["author"] and ev["author"] == EDIT.get("author") else "comment"
     return (f'<div class="{cls}" id="c{cid}"><div class="chead">{who_html(ev["author"])} '
-            f'<span class="muted">{verb} {when(ev["created"])}</span>{edited}'
+            f'<span class="muted">{T(verb)} {when(ev["created"])}</span>{edited}'
             f'<span class="grow"></span>{badge}{edit_btn}{del_btn}{btn}<a class="muted small" href="#c{cid}">#</a></div>'
             f'<div class="cbody" id="b{cid}">{md_block(ev["body"], "md" + str(cid))}</div>{edit_form}{inner}</div>')
 
@@ -286,19 +286,19 @@ def issue_timeline_item(name, ev, replies=(), reply_form="", can_reply=False):
     if k == "assigned":
         icon = ICON_PERSON
         if ev["body"] and ev["body"] == ev["author"]:
-            txt = "s'est assigné(e) la demande"
+            txt = T("s'est assigné(e) la demande")
         else:
-            txt = f'a assigné la demande à {assignee_html(ev["body"])}' if ev["body"] else "a retiré l'assignation"
+            txt = T("a assigné la demande à {who}", who=assignee_html(ev["body"])) if ev["body"] else T("a retiré l'assignation")
     elif k == "milestone":
         icon = ICON_FLAG
-        txt = (f'a ajouté la demande au jalon <a href="{url(name, "issues", milestone=ev["body"], state="all")}"><b>'
-               f'{e(ev["body"])}</b></a>' if ev["body"] else "a retiré le jalon")
+        txt = (T("a ajouté la demande au jalon {name}", name=f'<a href="{url(name, "issues", milestone=ev["body"], state="all")}"><b>'
+                 f'{e(ev["body"])}</b></a>') if ev["body"] else T("a retiré le jalon"))
     elif k == "labels":
         icon = ICON_TAGS
-        txt = f'a changé les étiquettes : {label_chips(name, ev["body"].split(",")) if ev["body"] else "aucune"}'
+        txt = T("a changé les étiquettes : {labels}", labels=label_chips(name, ev["body"].split(",")) if ev["body"] else T("aucune"))
     elif k == "retitled":
         icon = ICON_PENCIL
-        txt = f'a changé le titre : <span class="muted">{e(ev["body"])}</span>'
+        txt = T("a changé le titre : {title}", title=f'<span class="muted">{e(ev["body"])}</span>')
     else:
         txt = EVENT_LABEL.get(k, e(k))
     if k == "closed":
@@ -376,7 +376,7 @@ def participants(i, events):
 
 
 def sidebar_section(sid, title, content, editor="", manage=False):
-    gear = (f'<button type="button" class="sbgear" data-toggle="sbe-{sid}" title="Modifier">{ICON_GEAR_SM}</button>'
+    gear = (f'<button type="button" class="sbgear" data-toggle="sbe-{sid}" title="{T("Modifier")}">{ICON_GEAR_SM}</button>'
             if manage and editor else "")
     ed = f'<div class="sbedit" id="sbe-{sid}" hidden>{editor}</div>' if manage and editor else ""
     return f'<div class="sb"><div class="sbh"><span>{title}</span>{gear}</div>{ed}<div class="sbc">{content}</div></div>'
@@ -400,22 +400,23 @@ def page_issue(name, repo, number, q):
     REQ.issue_edit = dict(url=iu, users=users, who=None if archived else who, admin=a.admin, roles=roles,
                           author=i["author"])
     # En-tête : titre, crayon (modifier), Nouvelle demande ; état et résumé.
-    pencil = (f'<a class="iconbtn" href="{iu}?edit=1" title="Modifier le titre et la description">{ICON_PENCIL}</a>'
+    pencil = (f'<a class="iconbtn" href="{iu}?edit=1" title="{T("Modifier le titre et la description")}">{ICON_PENCIL}</a>'
               if manage and not archived else "")
-    newbtn = f'<a class="btn green" href="{url(name, "issues/new")}">Nouvelle demande</a>' if can_manage(name, repo) else ""
-    editbtn = f'<a class="btn" href="{iu}?edit=1">Modifier</a>' if manage and not archived else ""
+    newbtn = f'<a class="btn green" href="{url(name, "issues/new")}">{T("Nouvelle demande")}</a>' if can_manage(name, repo) else ""
+    editbtn = f'<a class="btn" href="{iu}?edit=1">{T("Modifier")}</a>' if manage and not archived else ""
     head = (f'<div class="ihead"><h1>{e(i["title"])} <span class="muted">#{i["number"]}</span>{pencil}</h1>'
             f'<span class="ibtns">{editbtn}{newbtn}</span></div>'
-            f'<div class="bar isub">{issue_badge(i)}{private_badge(i)}<span class="muted"><b>{e(i["author"] or "?")}</b> a ouvert cette demande '
-            f'{when(i["created"])} · {ncom} commentaire{"s" if ncom > 1 else ""}</span></div>')
+            f'<div class="bar isub">{issue_badge(i)}{private_badge(i)}<span class="muted">'
+            + T("{who} a ouvert cette demande {when}", who=f'<b>{e(i["author"] or "?")}</b>', when=when(i["created"]))
+            + " · " + T("{n} commentaires" if ncom > 1 else "{n} commentaire", n=ncom) + '</span></div>')
     body = head + flash_from(q)
     if q.get("edit") and manage:
         body += (f'<form method="post" action="{iu}/edit" class="box prform"><div class="pad">'
                  f'<input type="text" name="title" class="title" required maxlength="300" value="{e(i["title"])}">'
                  + md_textarea("body", 12, value=i["body"], users=users) +
-                 f'<div class="bar" style="margin:0"><span class="grow"></span><a class="btn" href="{iu}">Annuler</a>'
-                 '<button class="btn green">Enregistrer</button></div></div></form>')
-        return page(f"{i['title']} · Demande #{number} · {name}", body, repo_header(name, "issues"))
+                 f'<div class="bar" style="margin:0"><span class="grow"></span><a class="btn" href="{iu}">{T("Annuler")}</a>'
+                 f'<button class="btn green">{T("Enregistrer")}</button></div></div></form>')
+        return page(f"{i['title']} · {T('Demande #{n}', n=number)} · {name}", body, repo_header(name, "issues"))
     can_reply = not archived
     replies = {}  # fil -> réponses ; le fil 0 est la description de la demande
     for ev in events:
@@ -427,104 +428,105 @@ def page_issue(name, repo, number, q):
             return ""
         return (f'<div class="replyform" id="r{thread_id}" hidden>'
                 f'<form method="post" action="{iu}/comment"><input type="hidden" name="parent" value="{thread_id}">'
-                + md_textarea("body", 3, f"Répondre à {author or '?'} (Markdown, @pseudo)", users=users, required=True)
+                + md_textarea("body", 3, T("Répondre à {who} (Markdown, @pseudo)", who=author or "?"), users=users, required=True)
                 + '<div class="bar" style="margin:0"><span class="grow"></span>'
-                  '<button type="button" class="btn replycancel">Annuler</button>'
-                  '<button class="btn green" name="do" value="comment">Répondre</button></div></form></div>')
+                  f'<button type="button" class="btn replycancel">{T("Annuler")}</button>'
+                  f'<button class="btn green" name="do" value="comment">{T("Répondre")}</button></div></form></div>')
 
     # Colonne principale : description, fil, ajout d'un commentaire.
     desc = i["body"].strip()
     head_btn = reply_button(0) if can_reply else ""
     if manage and not archived:  # modifier la description (et le titre) depuis l'en-tête de la description
-        head_btn = f'<a class="btn small" href="{iu}?edit=1">✎ Modifier</a>' + head_btn
+        head_btn = f'<a class="btn small" href="{iu}?edit=1">✎ {T("Modifier")}</a>' + head_btn
     role = roles.get(i["author"])
     main = (f'<div class="comment opener" id="c0"><div class="chead">{who_html(i["author"])} '
-            f'<span class="muted">a ouvert la demande {when(i["created"])}</span><span class="grow"></span>'
+            f'<span class="muted">{T("a ouvert la demande")} {when(i["created"])}</span><span class="grow"></span>'
             + (f'<span class="badge">{e(role)}</span>' if role else "") + f'{head_btn}</div>'
-            + (md_block(desc, "issuebody") if desc else '<div class="pad muted"><i>Pas de description.</i></div>')
+            + (md_block(desc, "issuebody") if desc else f'<div class="pad muted"><i>{T("Pas de description.")}</i></div>')
             + thread_html(replies.get(0, ()), reply_form(0, i["author"]), 0, can_reply) + "</div>")
     main += '<div class="timeline">' + "".join(
         issue_timeline_item(name, ev, replies.get(ev["id"], ()),
                             reply_form(ev["id"], ev["author"]) if ev["kind"] == "comment" else "", can_reply)
         for ev in events if ev.get("parent_id") is None) + "</div>"
     if archived:
-        main += '<div class="box pad muted">Dépôt archivé : les demandes sont en lecture seule.</div>'
+        main += f'<div class="box pad muted">{T("Dépôt archivé : les demandes sont en lecture seule.")}</div>'
     else:
         state_btn = ""
         if manage:
-            state_btn = (f'<button class="btn" name="do" value="close" formnovalidate>{ICON_DONE} Fermer la demande</button>'
+            state_btn = (f'<button class="btn" name="do" value="close" formnovalidate>{ICON_DONE} {T("Fermer la demande")}</button>'
                          if i["state"] == "open" else
-                         f'<button class="btn" name="do" value="reopen" formnovalidate>{ICON_ISSUE} Rouvrir la demande</button>')
-        main += (f'<h3 class="addc">Ajouter un commentaire</h3><form method="post" action="{iu}/comment" class="newcomment">'
+                         f'<button class="btn" name="do" value="reopen" formnovalidate>{ICON_ISSUE} {T("Rouvrir la demande")}</button>')
+        main += (f'<h3 class="addc">{T("Ajouter un commentaire")}</h3><form method="post" action="{iu}/comment" class="newcomment">'
                  '<div class="box"><div class="pad">'
-                 + md_textarea("body", 5, "Utilisez Markdown pour mettre en forme votre commentaire (@ pour mentionner)",
+                 + md_textarea("body", 5, T("Utilisez Markdown pour mettre en forme votre commentaire (@ pour mentionner)"),
                                users=users)
                  + f'</div></div><div class="bar cbtns"><span class="grow"></span>{state_btn}'
-                   '<button class="btn green" name="do" value="comment">Commenter</button></div></form>')
+                   f'<button class="btn green" name="do" value="comment">{T("Commenter")}</button></div></form>')
     # Colonne latérale.
     side = ""
     if private:
         side += sidebar_section(
-            "vis", "Visibilité",
-            f'{ICON_LOCK} <b>Note privée</b><p class="muted small">Visible seulement par {e(i["author"] or "?")} '
-            'et les administrateurs, pas par les propriétaires du dépôt. Aucun e-mail n’est envoyé.</p>'
-            + (mini_form(iu + "/publish", {}, "", "Rendre publique", "btn wide",
-                         "Rendre cette note visible par tous ceux qui ont accès au dépôt ? On ne pourra pas revenir en arrière.")
+            "vis", T("Visibilité"),
+            f'{ICON_LOCK} <b>{T("Note privée")}</b><p class="muted small">'
+            + T("Visible seulement par {who} et les administrateurs, pas par les propriétaires du dépôt. Aucun e-mail n’est envoyé.",
+                who=e(i["author"] or "?")) + '</p>'
+            + (mini_form(iu + "/publish", {}, "", T("Rendre publique"), "btn wide",
+                         T("Rendre cette note visible par tous ceux qui ont accès au dépôt ? On ne pourra pas revenir en arrière."))
                if manage else ""))
     me_assignable = who and who in {v for v, _ in assignable(name)}
-    assigned = assignee_html(i["assignee"]) if i["assignee"] else '<span class="muted">Personne</span>'
+    assigned = assignee_html(i["assignee"]) if i["assignee"] else f'<span class="muted">{T("Personne")}</span>'
     if manage and not i["assignee"] and me_assignable:
-        assigned += " — " + mini_form(iu + "/assign", {"assignee": who}, "", "s'assigner", "linkbtn")
+        assigned += " — " + mini_form(iu + "/assign", {"assignee": who}, "", T("s'assigner"), "linkbtn")
     if not private:
-        side += sidebar_section("assign", "Assignée à", assigned,
-                                mini_form(iu + "/assign", {}, assignee_select(name, i["assignee"]), "Enregistrer", "btn small"),
+        side += sidebar_section("assign", T("Assignée à"), assigned,
+                                mini_form(iu + "/assign", {}, assignee_select(name, i["assignee"]), T("Enregistrer"), "btn small"),
                                 manage)
     labels = labels_of(i)
-    side += sidebar_section("labels", "Étiquettes", label_chips(name, labels) or '<span class="muted">Aucune</span>',
+    side += sidebar_section("labels", T("Étiquettes"), label_chips(name, labels) or f'<span class="muted">{T("Aucune")}</span>',
                             mini_form(iu + "/labels", {}, f'<input type="text" name="labels" value="{e(", ".join(labels))}" '
-                                                          'placeholder="bug, idée…">', "Enregistrer", "btn small"), manage)
+                                                          f'placeholder="{T("bug, idée…")}">', T("Enregistrer"), "btn small"), manage)
     ms = i.get("milestone") or ""
     dl = "".join(f'<option value="{e(m)}">' for m in milestones_of(name))
     side += sidebar_section(
-        "milestone", "Jalon",
+        "milestone", T("Jalon"),
         (f'{ICON_FLAG} <a href="{url(name, "issues", milestone=ms, state="all")}">{e(ms)}</a>' if ms
-         else '<span class="muted">Aucun jalon</span>'),
+         else f'<span class="muted">{T("Aucun jalon")}</span>'),
         mini_form(iu + "/milestone", {}, f'<input type="text" name="milestone" list="ms-list" value="{e(ms)}" '
-                                         f'placeholder="v1.0, Sprint 3…"><datalist id="ms-list">{dl}</datalist>',
-                  "Enregistrer", "btn small"), manage)
+                                         f'placeholder="{T("v1.0, Sprint 3…")}"><datalist id="ms-list">{dl}</datalist>',
+                  T("Enregistrer"), "btn small"), manage)
     sub = subscription(i["id"], REQ.user) if not private else None
     involved = who and (who.lower() in {p.lower() for p in participants(i, events)})
     receiving = sub if sub is not None else bool(involved)
-    note = ("Vous recevez les notifications de cette demande" + (
-        " car vous y participez." if sub is None and involved else " car vous êtes abonné(e).") if receiving
-            else "Vous ne recevez pas les notifications de cette demande.")
+    note = ((T("Vous recevez les notifications de cette demande car vous y participez.") if sub is None and involved
+             else T("Vous recevez les notifications de cette demande car vous êtes abonné(e).")) if receiving
+            else T("Vous ne recevez pas les notifications de cette demande."))
     side += "" if private else sidebar_section(
-        "notif", "Notifications",
+        "notif", T("Notifications"),
         mini_form(iu + "/subscribe", {"sub": "0" if receiving else "1"}, "",
-                  f'{ICON_BELL} {"Se désabonner" if receiving else "S’abonner"}', "btn wide")
+                  f'{ICON_BELL} {T("Se désabonner") if receiving else T("S’abonner")}', "btn wide")
         + f'<p class="muted small">{note}</p>')
     people = participants(i, events)
-    side += sidebar_section("people", f"Participants ({len(people)})",
+    side += sidebar_section("people", T("Participants ({n})", n=len(people)),
                             "".join(f'<a href="/{quote(p)}" title="{e(p)}">{avatar(p)}</a> ' for p in people))
-    acts = (f'<a href="#" class="act" data-copylink="{e(iu)}">{ICON_LINK} Copier le lien</a>')
+    acts = (f'<a href="#" class="act" data-copylink="{e(iu)}">{ICON_LINK} {T("Copier le lien")}</a>')
     if can_manage(name, repo):
-        acts += f'<a href="{url(name, "issues/new")}" class="act">{ICON_ISSUE} Nouvelle demande</a>'
+        acts += f'<a href="{url(name, "issues/new")}" class="act">{ICON_ISSUE} {T("Nouvelle demande")}</a>'
     if (manage if private else a.repo(name) >= 3):
-        acts += mini_form(iu + "/delete", {}, "", f"{ICON_TRASH} Supprimer la demande", "act red",
-                          f"Supprimer la demande #{number} et tous ses commentaires ?")
+        acts += mini_form(iu + "/delete", {}, "", f"{ICON_TRASH} {T('Supprimer la demande')}", "act red",
+                          T("Supprimer la demande #{n} et tous ses commentaires ?", n=number))
     side += f'<div class="sb actions">{acts}</div>'
     body += f'<div class="issue-grid"><div class="imain">{main}</div><aside class="iside">{side}</aside></div>'
-    return page(f"{i['title']} · Demande #{number} · {name}", body, repo_header(name, "issues"))
+    return page(f"{i['title']} · {T('Demande #{n}', n=number)} · {name}", body, repo_header(name, "issues"))
 
 
 # --------------------------------------------------------------------------- actions
 
 def post_issue_new(name, repo, f):
     if not can_manage(name, repo):
-        raise PermissionError("Il faut le rôle Demandes (ou plus) pour créer une demande.")
+        raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour créer une demande."))
     title = " ".join(f.get("title", "").split())[:300]
     if not title:
-        return redirect(url(name, "issues/new", err="Le titre est obligatoire."))
+        return redirect(url(name, "issues/new", err=T("Le titre est obligatoire.")))
     private = 1 if f.get("private") == "1" else 0
     assignee = f.get("assignee", "")
     if private or assignee not in {v for v, _ in assignable(name)}:
@@ -548,30 +550,30 @@ def post_issue_action(name, repo, number, action, f):
     if action == "delete":
         if private:  # l'auteur de la note (ou un administrateur) ; rien dans l'historique, qui est lu par les propriétaires
             if not can_manage(name, repo, i):
-                raise PermissionError("Seul l'auteur de la note (ou un administrateur) peut la supprimer.")
+                raise PermissionError(T("Seul l'auteur de la note (ou un administrateur) peut la supprimer."))
             with _db_write, db() as con:
                 con.execute("DELETE FROM issues WHERE id=?", (i["id"],))
-            return redirect(url(name, "issues") + "?" + urlencode({"msg": f"Note privée #{number} supprimée."}))
+            return redirect(url(name, "issues") + "?" + urlencode({"msg": T("Note privée #{n} supprimée.", n=number)}))
         need_repo(name, 3)
         with _db_write, db() as con:
             con.execute("DELETE FROM issues WHERE id=?", (i["id"],))
-            audit(con, f"a supprimé la demande #{number} « {i['title']} » de {name}", repo=name)
-        return redirect(url(name, "issues") + "?" + urlencode({"msg": f"Demande #{number} supprimée."}))
+            audit(con, "a supprimé la demande #{n} « {title} » de {repo}", repo=name, n=number, title=i["title"])
+        return redirect(url(name, "issues") + "?" + urlencode({"msg": T("Demande #{n} supprimée.", n=number)}))
     if action == "subscribe":
         need_repo(name, 1)
         with _db_write, db() as con:
             con.execute("INSERT OR REPLACE INTO issue_subs(issue_id,user_id,sub) VALUES(?,?,?)",
                         (i["id"], REQ.user["id"], 1 if f.get("sub") == "1" else 0))
-        return redirect(back + "?" + urlencode({"msg": "Vous êtes abonné(e) à cette demande." if f.get("sub") == "1"
-                                                else "Vous ne recevrez plus les notifications de cette demande."}))
+        return redirect(back + "?" + urlencode({"msg": T("Vous êtes abonné(e) à cette demande.") if f.get("sub") == "1"
+                                                else T("Vous ne recevrez plus les notifications de cette demande.")}))
     if is_archived(repo):
-        raise PermissionError("Ce dépôt est archivé.")
+        raise PermissionError(T("Ce dépôt est archivé."))
     need_repo(name, 1)
     manage = can_manage(name, repo, i)
     do = f.get("do", "comment")
     if action == "comment":
         if do in ("close", "reopen") and not manage:
-            raise PermissionError("Il faut le rôle Demandes (ou plus) pour fermer ou rouvrir une demande.")
+            raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour fermer ou rouvrir une demande."))
         text = f.get("body", "").strip()
         parent = None
         if f.get("parent") == "0":
@@ -581,14 +583,14 @@ def post_issue_action(name, repo, number, action, f):
                 p = con.execute("SELECT id, parent_id FROM issue_events WHERE id=? AND issue_id=? AND kind='comment'",
                                 (int(f["parent"]), i["id"])).fetchone()
             if not p:
-                return redirect(back + "?" + urlencode({"err": "Commentaire introuvable."}))
+                return redirect(back + "?" + urlencode({"err": T("Commentaire introuvable.")}))
             parent = p["id"] if p["parent_id"] is None else p["parent_id"]  # une réponse à une réponse rejoint le même fil
         if text:
             issue_event(i["id"], "comment", who, text[:65000], parent)
             if parent is not None:
                 return redirect(f"{back}#c{parent}")
         elif do == "comment":
-            return redirect(back + "?" + urlencode({"err": "Le commentaire est vide."}))
+            return redirect(back + "?" + urlencode({"err": T("Le commentaire est vide.")}))
         if do == "close" and i["state"] == "open":
             issue_update(i["id"], state="closed", closed_at=now_iso(), closed_by=who)
             issue_event(i["id"], "closed", who)
@@ -607,9 +609,9 @@ def post_issue_action(name, repo, number, action, f):
         with _db_write, db() as con:
             c = con.execute("SELECT * FROM issue_events WHERE id=? AND issue_id=? AND kind='comment'", (cid, i["id"])).fetchone()
             if not c or c["deleted"]:
-                raise NotFound("Commentaire introuvable")
+                raise NotFound(T("Commentaire introuvable"))
             if c["author"] != who and not admin:
-                raise PermissionError("Seul l'auteur d'un commentaire ou un administrateur peut le supprimer.")
+                raise PermissionError(T("Seul l'auteur d'un commentaire ou un administrateur peut le supprimer."))
             has_replies = con.execute("SELECT 1 FROM issue_events WHERE parent_id=? AND issue_id=?", (cid, i["id"])).fetchone()
             if has_replies:
                 note = "Commentaire supprimé par son auteur." if c["author"] == who else "Commentaire supprimé par un administrateur."
@@ -621,9 +623,10 @@ def post_issue_action(name, repo, number, action, f):
                     con.execute("DELETE FROM issue_events WHERE id=? AND deleted IS NOT NULL AND NOT EXISTS "
                                 "(SELECT 1 FROM issue_events r WHERE r.parent_id=?)", (pid, pid))
             if c["author"] != who and not private:  # pas de trace d'une note privée dans l'historique
-                audit(con, f"a supprimé un commentaire de {c['author']} dans la demande #{number} de {name}", repo=name)
+                audit(con, "a supprimé un commentaire de {user} dans la demande #{n} de {repo}", repo=name,
+                      user=c["author"], n=number)
         anchor = f"#c{c['parent_id']}" if c["parent_id"] is not None else ""
-        return redirect(back + "?" + urlencode({"msg": "Commentaire supprimé."}) + anchor)
+        return redirect(back + "?" + urlencode({"msg": T("Commentaire supprimé.")}) + anchor)
     if action == "comment_edit":
         # Son propre commentaire (ou réponse), quel que soit son rôle.
         text = f.get("body", "").strip()[:65000]
@@ -634,21 +637,21 @@ def post_issue_action(name, repo, number, action, f):
         with _db_write, db() as con:
             c = con.execute("SELECT * FROM issue_events WHERE id=? AND issue_id=? AND kind='comment'", (cid, i["id"])).fetchone()
             if not c:
-                raise NotFound("Commentaire introuvable")
+                raise NotFound(T("Commentaire introuvable"))
             if c["author"] != who:
-                raise PermissionError("Seul l'auteur d'un commentaire peut le modifier.")
+                raise PermissionError(T("Seul l'auteur d'un commentaire peut le modifier."))
             if not text:
-                return redirect(back + "?" + urlencode({"err": "Le commentaire est vide."}))
+                return redirect(back + "?" + urlencode({"err": T("Le commentaire est vide.")}))
             if text != c["body"]:
                 con.execute("UPDATE issue_events SET body=?, edited=? WHERE id=?", (text, now_iso(), cid))
         return redirect(f"{back}#c{cid}")
     if not manage:
-        raise PermissionError("Il faut le rôle Demandes (ou plus) pour modifier une demande.")
+        raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour modifier une demande."))
     if action == "publish":
         if private:
             issue_update(i["id"], private=0)
             issue_event(i["id"], "published", who)
-        return redirect(back + "?" + urlencode({"msg": "La demande est maintenant visible par tous ceux qui ont accès au dépôt."}))
+        return redirect(back + "?" + urlencode({"msg": T("La demande est maintenant visible par tous ceux qui ont accès au dépôt.")}))
     if action == "edit":
         title = " ".join(f.get("title", "").split())[:300] or i["title"]
         text = f.get("body", "")[:65000]
@@ -660,10 +663,10 @@ def post_issue_action(name, repo, number, action, f):
         return redirect(back)
     if action == "assign":
         if private:
-            return redirect(back + "?" + urlencode({"err": "Une note privée ne peut pas être assignée."}))
+            return redirect(back + "?" + urlencode({"err": T("Une note privée ne peut pas être assignée.")}))
         assignee = f.get("assignee", "")
         if assignee and assignee not in {v for v, _ in assignable(name)}:
-            return redirect(back + "?" + urlencode({"err": "Cette personne ne peut pas recevoir de demande sur ce dépôt."}))
+            return redirect(back + "?" + urlencode({"err": T("Cette personne ne peut pas recevoir de demande sur ce dépôt.")}))
         if assignee != i["assignee"]:
             issue_update(i["id"], assignee=assignee)
             issue_event(i["id"], "assigned", who, assignee)
@@ -682,4 +685,4 @@ def post_issue_action(name, repo, number, action, f):
             issue_update(i["id"], labels=labels)
             issue_event(i["id"], "labels", who, labels)
         return redirect(back)
-    raise NotFound("Action inconnue")
+    raise NotFound(T("Action inconnue"))
