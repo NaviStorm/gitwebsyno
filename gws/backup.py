@@ -7,6 +7,7 @@ gitwebsyno-AAAAMMJJ-HHMMSS/ qui contient :
   data/hook-secret, data/ssh/      clé des hooks et clés d'hôte SSH
   repos/<nom>.bundle          chaque dépôt, toutes ses références (git bundle create --all)
   repos/<nom>.lfs/            ses fichiers Git LFS (liens durs vers la sauvegarde précédente quand ils n'ont pas changé)
+  repos/<nom>.packages/       ses paquets (même principe)
   repos/<nom>.config          sa configuration (branches protégées, CI…) et repos/<nom>.description
   LISEZMOI.txt                comment restaurer
 Les sauvegardes les plus anciennes au-delà du nombre gardé sont supprimées.
@@ -25,6 +26,7 @@ from .i18n import T
 from .config import DATA_DIR, GIT_ENV
 from .db import kv_get, kv_set, now_iso
 from .lfs import backup_objects
+from .packages import backup_files as backup_packages
 
 BACKUP_DIR = os.path.abspath(os.environ.get("BACKUP_DIR", "/backup"))
 PREFIX = "gitwebsyno-"
@@ -37,6 +39,7 @@ Restaurer un dépôt :
   cp repos/NOM.config /volume1/git/NOM.git/config            (réglages : branches protégées, CI…)
   cp repos/NOM.description /volume1/git/NOM.git/description
   cp -R repos/NOM.lfs /volume1/git/NOM.git/lfs/objects        (si le dépôt utilise Git LFS)
+  cp -R repos/NOM.packages /volume1/git/NOM.git/packages       (si le dépôt a des paquets ; la liste est dans la base)
   puis, dans gitwebsyno : Paramètres du dépôt → Hooks Git → Réinstaller les hooks.
 
 Restaurer la base (comptes, PR, demandes, releases…) : arrêter le conteneur, copier
@@ -176,6 +179,11 @@ def run(trigger="auto"):
                     backup_objects(path, base + ".lfs", os.path.join(prev, name + ".lfs") if prev else None)
                 except OSError as ex:
                     errors.append(f"{name} (LFS) : {ex}")
+            if os.path.isdir(os.path.join(path, "packages")):
+                try:
+                    backup_packages(path, base + ".packages", os.path.join(prev, name + ".packages") if prev else None)
+                except OSError as ex:
+                    errors.append(f"{name} (paquets) : {ex}")
             for extra in ("config", "description"):
                 src = os.path.join(path, extra)
                 if os.path.isfile(src):

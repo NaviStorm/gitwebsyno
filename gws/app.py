@@ -25,7 +25,7 @@ from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
 from .passkeys import post_login_passkey
-from . import extauth, restapi, sitepages
+from . import extauth, packages, restapi, sitepages
 from .mirrors import tick as mirrors_tick
 from .stats import page_stats
 from .devicelogin import api_code as api_device_code, api_token as api_device_token, page_device, page_tool, post_device
@@ -123,6 +123,10 @@ def route(raw_path):
         return redirect("/-/login" + ("?" + urlencode({"next": raw_path}) if path not in ("", "/") else ""))
     if path in ("", "/"):
         return 200, HTML, page_index(q), {}
+    if path.startswith("/api/packages/"):
+        res = packages.handle_get(path)
+        if res:
+            return res
     if path == "/api/prs":
         name = q.get("repo", "")
         need_repo(name, 1)
@@ -197,6 +201,8 @@ def route(raw_path):
         return html_ok(page_wiki(name, repo, arg, q))
     if action == "pages":
         return sitepages.enter(name, repo, arg)
+    if action == "packages" and not arg:
+        return html_ok(packages.page_packages(name, repo, q))
     if action == "stats" and not arg:
         return html_ok(page_stats(name, repo, q))
     if action == "fork" and not arg:
@@ -300,6 +306,8 @@ def route_post(raw_path, form):
         return post_edit(name, repo, f)
     if action == "wiki" and not arg:
         return post_wiki(name, repo, f)
+    if action == "packages" and not arg:
+        return packages.post_packages(name, repo, f)
     if action == "fork" and not arg:
         return post_fork(name, repo, f)
     if action == "fork-sync" and not arg:
@@ -326,7 +334,7 @@ def parse_cookies(header):
     return out
 
 
-class Handler(GitHTTP, BaseHTTPRequestHandler):
+class Handler(GitHTTP, packages.PackagesHTTP, BaseHTTPRequestHandler):
     server_version = "gitwebsyno/" + VERSION
 
     def setup_req(self):
@@ -412,7 +420,12 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
         self.handle_request(lambda: route(self.path))
 
     def do_PUT(self):
-        if self.try_lfs():
+        if self.try_lfs() or self.try_packages():
+            return
+        self.send_error(405)
+
+    def do_DELETE(self):
+        if self.try_packages():
             return
         self.send_error(405)
 
