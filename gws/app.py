@@ -3,6 +3,7 @@ import hmac
 import html
 import json
 import os
+import shutil
 import re
 import sqlite3
 import sys
@@ -366,10 +367,13 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
             ctype, body = "text/plain; charset=utf-8", f"gitwebsyno : {html.unescape(m.group(1)) if m else msg.strip()}\n"
         if isinstance(body, str):
             body = body.encode("utf-8")
+        stream = None
+        if hasattr(body, "read"):  # fichier ouvert (Git LFS) : envoyé par morceaux
+            stream, body = body, b""
         try:
             self.send_response(status)
             self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size if stream else len(body)))
             self.send_header("Cache-Control", "no-store")
             if ctype == HTML:
                 self.send_header("X-Frame-Options", "DENY")
@@ -378,9 +382,15 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
                 self.send_header(k, v)
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(body)
+                if stream:
+                    shutil.copyfileobj(stream, self.wfile, 1 << 16)
+                else:
+                    self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             pass
+        finally:
+            if stream:
+                stream.close()
         if len(body) > 256_000:
             body = None
             trim_memory()
@@ -393,6 +403,11 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
         if self.try_git():
             return
         self.handle_request(lambda: route(self.path))
+
+    def do_PUT(self):
+        if self.try_lfs():
+            return
+        self.send_error(405)
 
     def do_POST(self):
         if self.try_git():

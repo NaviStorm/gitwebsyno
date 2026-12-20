@@ -21,6 +21,7 @@ from .accounts import (
 from .codeowners import required as codeowners_required
 from .wiki import enabled as wiki_enabled
 from .mirrors import post_settings as post_mirrors, settings_box as mirrors_box
+from .lfs import post_settings as post_lfs, settings_box as lfs_box
 from .web import (
     branch_select, flash_from, ICON_KEY, ICON_TEAM, mini_form, page, repo_header, role_select,
     audit_box, user_select, when, who_html)
@@ -187,6 +188,7 @@ def page_settings(name, repo, q):
     body += templates_box(name, repo, act)
     body += webhooks_box(name, act)
     body += mirrors_box(name, act)
+    body += lfs_box(name, repo, act)
     body += section("hooks", T("Hooks Git"),
                     f'<p>{hook_line}</p><p class="muted small">'
                     + T("Les hooks sont placés dans {pre} et {post}. Un hook existant est conservé sous le nom {local} et reste appelé.",
@@ -428,6 +430,8 @@ def post_settings(name, repo, f):
         return post_webhooks(name, f, done)
     if sec == "mirrors":
         return post_mirrors(name, f, done)
+    if sec == "lfs":
+        return post_lfs(name, f, done)
     if sec == "deploy":
         try:
             if do == "add":

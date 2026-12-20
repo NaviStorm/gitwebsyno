@@ -11,6 +11,7 @@ from .web import (
 from .pages_pulls import pr_suggestions
 from .pages_edit import can_edit
 from .stats import stats_link
+from .lfs import blob_info as lfs_blob_info, obj_path as lfs_obj_path, parse_pointer
 from .pages_releases import release_count
 from .ci import badge as ci_badge, latest as ci_latest, latest_many as ci_latest_many
 
@@ -91,7 +92,10 @@ def page_blob(name, repo, q):
     fname = path.rsplit("/", 1)[-1]
     raw = url(name, "raw", ref=sha, path=path)
     last = log(repo, sha, path, count=1)
-    head = f'<div class="boxhead"><span class="msg"><b>{e(fname)}</b> <span class="muted">· {human_size(size)}</span></span>'
+    lfs = lfs_blob_info(repo, spec, size)
+    shown = lfs[1] if lfs else size
+    badge = ' <span class="badge" title="Git LFS">LFS</span>' if lfs else ""
+    head = f'<div class="boxhead"><span class="msg"><b>{e(fname)}</b>{badge} <span class="muted">· {human_size(shown)}</span></span>'
     if last:
         c = last[0]
         head += (f'<a class="muted" href="{url(name, "commit/" + c["sha"])}">{e(c["subject"][:60])}</a>'
@@ -105,8 +109,13 @@ def page_blob(name, repo, q):
                              "", T("Supprimer"), "btn red", T("Supprimer {path} (commit sur {branch}) ?", path=path, branch=ref)))
     head += "</div>"
     mime = mimetypes.guess_type(fname)[0] or ""
-    if mime.startswith("image/"):
+    if lfs and not lfs[2]:
+        content = (f'<div class="empty">{T("Fichier suivi par Git LFS, mais son contenu n’a pas été envoyé au serveur.")}'
+                   f'<div class="muted small mono">git lfs push --all origin</div></div>')
+    elif mime.startswith("image/"):
         content = f'<div class="blob"><img src="{raw}" alt="{e(fname)}"></div>'
+    elif lfs:
+        content = (f'<div class="empty">{T("Fichier stocké avec Git LFS.")} <a href="{raw}">{T("Télécharger")}</a></div>')
     elif size > MAX_BLOB:
         content = f'<div class="empty">{T("Fichier trop volumineux pour être affiché.")} <a href="{raw}">{T("Télécharger")}</a></div>'
     else:
@@ -197,8 +206,17 @@ def page_raw(name, repo, q):
         raise NotFound(T("Fichier introuvable"))
     data = git(repo, "cat-file", "blob", spec, binary=True)
     fname = path.rsplit("/", 1)[-1]
+    ptr = parse_pointer(data)
+    if ptr and q.get("pointer") != "1":
+        try:  # fichier Git LFS : son contenu, envoyé par morceaux
+            data = open(lfs_obj_path(repo, ptr[0]), "rb")
+        except OSError:
+            pass
     mime = mimetypes.guess_type(fname)[0] or ""
-    if not mime.startswith("image/") or mime == "image/svg+xml":
+    if not isinstance(data, bytes):
+        if not mime.startswith("image/") or mime == "image/svg+xml":
+            mime = "application/octet-stream"
+    elif not mime.startswith("image/") or mime == "image/svg+xml":
         mime = "text/plain; charset=utf-8" if b"\0" not in data[:8000] else "application/octet-stream"
     if fname.lower().endswith(".svg"):
         mime = "image/svg+xml"

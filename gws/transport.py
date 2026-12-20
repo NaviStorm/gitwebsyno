@@ -12,8 +12,10 @@ from .config import GIT_ENV, MAX_PUSH, PORT, REPOS_DIR, REQ, trim_memory
 from .db import _db_write, db, now_iso
 from .gitrepo import find_repos, set_auto_hooks, fix_ownership, repo_writable
 from .accounts import Access, basic_auth, get_user, protected_push_ok, throttled
+from .lfs import LFSHTTP, ssh_authenticate
 
 
+LFS_SSH_RE = re.compile(r"^git-lfs-authenticate +'?(/?[^'\\ ]+?)'? +(download|upload)$")
 SSH_CMD_RE = re.compile(r"^(git[ -](?:upload-pack|receive-pack|upload-archive)) +'?(/?[^'\\]+?)'?$")
 
 
@@ -39,6 +41,9 @@ def ssh_serve(key_id):
     if not cmd:
         sys.stderr.write(T("Bonjour {who} ! L'accès SSH à gitwebsyno fonctionne, mais sans shell.", who=who) + "\n")
         sys.exit(0)
+    lm = LFS_SSH_RE.fullmatch(cmd)
+    if lm:
+        cmd = ("git-receive-pack " if lm.group(2) == "upload" else "git-upload-pack ") + lm.group(1)
     m = SSH_CMD_RE.fullmatch(cmd)
     if not m:
         die(T("commande non autorisée (seuls git clone, fetch, pull et push sont acceptés)."))
@@ -61,6 +66,9 @@ def ssh_serve(key_id):
         die(T("les dépôts sont montés en lecture seule."))
     with _db_write, db() as con:
         con.execute("UPDATE ssh_keys SET last_used=? WHERE id=?", (now_iso(), key_id))
+    if lm:  # git-lfs : jeton d'une heure pour l'API LFS en HTTP(S)
+        sys.stdout.write(ssh_authenticate(rpath, lm.group(2), f"u{user['id']}" if user else f"k{key_id}") + "\n")
+        sys.exit(0)
     env = dict(GIT_ENV, GWS_PUSHER=user["username"] if user else f"deploy:{k['title']}",
                GWS_HOOK_URL=f"http://127.0.0.1:{PORT}", GWS_INTERNAL="1")
     if write and user and protected_push_ok(Access(user), rpath, repo):
@@ -78,11 +86,12 @@ def ssh_serve(key_id):
 GIT_HTTP_RE = re.compile(r"^/(?!-/)(.+?)(?:\.git)?/(info/refs|git-upload-pack|git-receive-pack)$")
 
 
-class GitHTTP:
-    """Méthodes du serveur HTTP pour git clone/fetch/push en HTTP(S)."""
-
+class GitHTTP(LFSHTTP):
+    """Méthodes du serveur HTTP pour git clone/fetch/push en HTTP(S), et Git LFS."""
 
     def try_git(self):
+        if self.try_lfs():
+            return True
         u = urlsplit(self.path)
         m = GIT_HTTP_RE.match(unquote(u.path))
         if not m:
