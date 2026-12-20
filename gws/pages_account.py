@@ -268,7 +268,19 @@ def page_admin_mail(q):
     if st:
         last = (f'<p class="small {"ko" if st.get("ok") is False else "muted"}">Dernière notification {when(st.get("at"))} : '
                 f'{e(st.get("text", ""))}</p>')
-    body = flash_from(q) + (
+    with db() as con:
+        no_mail = [r["username"] for r in con.execute(
+            "SELECT username FROM users WHERE active=1 AND email='' ORDER BY username COLLATE NOCASE")]
+        off = [r["username"] for r in con.execute(
+            "SELECT username FROM users WHERE active=1 AND email!='' AND notify=0 ORDER BY username COLLATE NOCASE")]
+    warn = ""
+    if no_mail:
+        warn += ('<div class="flash warn">Comptes sans e-mail, qui ne reçoivent aucune notification : '
+                 + ", ".join(f'<a href="/-/admin/users/{quote(n)}"><b>{e(n)}</b></a>' for n in no_mail)
+                 + ". Ajoutez l'adresse dans la fiche du compte (ou chacun dans Mon compte).</div>")
+    if off:
+        warn += ('<div class="flash">Notifications coupées dans Mon compte : ' + ", ".join(e(n) for n in off) + ".</div>")
+    body = flash_from(q) + warn + (
         '<p class="muted">Le NAS ne sait pas envoyer d\'e-mails : gitwebsyno passe par un serveur SMTP externe '
         '(celui de votre fournisseur d\'accès, Gmail, Outlook, OVH, Brevo, le relais SMTP de DSM…). '
         'Les e-mails préviennent des @mentions, des commentaires et réponses, des demandes de revue, '
@@ -361,6 +373,7 @@ def page_profile(q, new_token=None):
              f'<label><input type="checkbox" name="notify" value="1"{" checked" if u["notify"] else ""}> '
              'Me prévenir par e-mail (mentions, réponses, revues demandées, assignations, fusions)</label>'
              + ("" if mail_ready() else '<span class="muted small">L\'envoi d\'e-mails n\'est pas encore configuré par un administrateur.</span>')
+             + ("" if u["email"] else '<span class="ko small">Sans e-mail, vous ne recevez aucune notification.</span>')
              + '<span class="grow"></span><button class="btn green">Enregistrer</button></div></div></form>')
     body += ('<form method="post" action="/-/profile" class="box setting"><input type="hidden" name="do" value="password">'
              '<div class="boxhead"><b>Mot de passe</b></div><div class="pad"><div class="grid2">'
