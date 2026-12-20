@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 from .i18n import T, TDict
 from .config import e, GitError, MAX_DIFF, NotFound, PRError, redirect, url
 from .gitrepo import (
-    branch_sha, default_branch, gconf, git, is_ancestor, is_archived, LOG_FMT, obj_exists, parse_log,
+    branch_sha, default_branch, find_repos, gconf, git, is_ancestor, is_archived, LOG_FMT, obj_exists, parse_log,
     read_only_notice, refs, repo_writable)
 from .config import REQ
 from .db import _db_write, db, now_iso
@@ -94,10 +94,21 @@ def page_pull_new(name, repo, q):
         return empty_repo(name)
     if is_archived(repo):
         return page(f"{T('Nouvelle PR')} · {name}", f'<div class="box empty">{T("Ce dépôt est archivé.")}</div>', repo_header(name, "pulls"))
-    target = q.get("target") or default
+    from .forks import can_propose, mirror_branch, preview_target
+    parent = can_propose(name)
+    into = parent if parent and q.get("into") == parent else ""
+    prepo = find_repos().get(into) if into else None
+    theads = refs(prepo) if prepo else heads
+    target = q.get("target") or (default_branch(prepo, theads) if prepo else default)
+    if prepo and target not in {h["name"] for h in theads}:
+        target = default_branch(prepo, theads)
     source = q.get("source") or ""
+    repo_sel = ""
+    if parent:
+        repo_sel = (f'<select name="into" onchange="this.form.submit()"><option value="">{e(name)}</option>'
+                    f'<option value="{e(parent)}"{" selected" if into else ""}>{e(parent)} {T("(origine)")}</option></select>')
     form = (f'<form method="get" action="{url(name, "pulls/new")}" class="bar">{ICON_BRANCH}'
-            f'<span class="muted">{T("cible :")}</span>{branch_select("target", heads, target)}<span>←</span>'
+            f'<span class="muted">{T("cible :")}</span>{repo_sel}{branch_select("target", theads, target)}<span>←</span>'
             f'<span class="muted">{T("source :")}</span>{branch_select("source", heads, source, T("— choisir —"))}</form>')
     body = f'<h2 style="margin-top:0">{T("Nouvelle pull request")}</h2>' + flash_from(q) + form
     if not source:
@@ -105,15 +116,16 @@ def page_pull_new(name, repo, q):
                  f'<span class="small">{T("Astuce :")} <span class="mono">git push -o pr.title="{T("Titre")}" origin {T("ma-branche")}</span> '
                  f'{T("crée la PR directement depuis le terminal.")}</span></div>')
         return page(f"{T('Nouvelle PR')} · {name}", body, repo_header(name, "pulls"))
-    tsha, ssha = branch_sha(repo, target), branch_sha(repo, source)
+    tsha = preview_target(repo, prepo, target) if prepo else branch_sha(repo, target)
+    ssha = branch_sha(repo, source)
     if not (tsha and ssha):
         raise NotFound(T("Branche introuvable"))
-    existing = pr_open_for(name, source, target)
+    existing = pr_open_for(into, mirror_branch(name, source), target) if into else pr_open_for(name, source, target)
     if existing:
         body += (f'<div class="flash">{T("Une pull request est déjà ouverte pour ces branches :")} '
-                 f'<a href="{pr_url(name, existing["number"])}">#{existing["number"]} {e(existing["title"])}</a></div>')
+                 f'<a href="{pr_url(into or name, existing["number"])}">#{existing["number"]} {e(existing["title"])}</a></div>')
         return page(f"{T('Nouvelle PR')} · {name}", body, repo_header(name, "pulls"))
-    if source == target or is_ancestor(repo, ssha, tsha):
+    if (source == target and not into) or is_ancestor(repo, ssha, tsha):
         body += ('<div class="box empty">' + T("{source} ne contient aucun commit absent de {target}.",
                                                 source=f'<span class="mono">{e(source)}</span>',
                                                 target=f'<span class="mono">{e(target)}</span>') + '</div>')
@@ -131,7 +143,9 @@ def page_pull_new(name, repo, q):
             if status == "conflict" else "")
     body += (f'<form method="post" action="{url(name, "pulls/new")}" class="box prform">'
              f'<input type="hidden" name="source" value="{e(source)}"><input type="hidden" name="target" value="{e(target)}">'
-             f'<div class="pad">{hint}'
+             f'<input type="hidden" name="into" value="{e(into)}">'
+             + (f'<div class="flash">{T("La pull request sera ouverte dans {repo}, le dépôt d’origine.", repo=e(into))}</div>' if into else "")
+             + f'<div class="pad">{hint}'
              f'<input type="text" name="title" class="title" required maxlength="300" placeholder="{T("Titre")}" value="{e(title)}">'
              + md_textarea("body", 9, T("Description (Markdown)"), desc, mention_users(name)) +
              f'<div class="bar" style="margin:0">{name_input()}<label><input type="checkbox" name="draft" value="1"> {T("Brouillon")}</label>'
@@ -342,6 +356,17 @@ def post_review(name, pr, action, f):
     return redirect(back)
 
 
+def _source_html(name, pr):
+    """Branche source ; pour une PR venue d'un fork : « fork:branche », lien vers le fork si on peut le voir."""
+    from .forks import fork_origin
+    o = fork_origin(pr["id"])
+    if o and acc().repo(o[0]) >= 1:
+        return f'<a class="mono br" href="{url(o[0], "tree", ref=o[1])}">{e(o[0])}:{e(o[1])}</a>'
+    if o:
+        return f'<span class="mono br">{e(o[0])}:{e(o[1])}</span>'
+    return f'<a class="mono br" href="{url(name, "tree", ref=pr["source"])}">{e(pr["source"])}</a>'
+
+
 def page_pull(name, repo, number, q):
     pr = pr_get(name, number)
     if REQ.user:
@@ -372,7 +397,7 @@ def page_pull(name, repo, number, q):
     head_html = (f'<div class="prhead"><h1>{e(pr["title"])} <span class="muted">#{pr["number"]}</span></h1>'
                  f'<div class="bar">{state_badge(pr)}<span>'
                  + T(verb, who=f'<b>{e(pr["author"] or "?")}</b>', n=len(commits),
-                     source=f'<a class="mono br" href="{url(name, "tree", ref=pr["source"])}">{e(pr["source"])}</a>',
+                     source=_source_html(name, pr),
                      target=f'<a class="mono br" href="{url(name, "tree", ref=pr["target"])}">{e(pr["target"])}</a>')
                  + '</span><span class="grow"></span>'
                  + (f'<a class="btn" href="{pr_url(name, number)}?edit=1">{T("Modifier")}</a>' if pr["state"] == "open" and can_edit else "")
@@ -442,11 +467,17 @@ def page_pull(name, repo, number, q):
 def post_pull_new(name, repo, f):
     need_repo(name, 2)
     f["author"] = me()
+    into = f.get("into", "")
     try:
+        if into:
+            from .forks import create_cross_pr
+            pr = create_cross_pr(name, repo, into, f.get("source", ""), f.get("target", ""), f.get("title"),
+                                 f.get("body", ""), bool(f.get("draft")))
+            return redirect(pr_url(into, pr["number"]))
         pr, _ = pr_create(name, repo, f.get("source"), f.get("target"), f.get("title"), f.get("body", ""),
                           f.get("author", ""), bool(f.get("draft")))
-    except PRError as ex:
-        return redirect(url(name, "pulls/new", source=f.get("source"), target=f.get("target"), err=str(ex)))
+    except (PRError, GitError) as ex:
+        return redirect(url(name, "pulls/new", source=f.get("source"), target=f.get("target"), into=into, err=str(ex)))
     return redirect(pr_url(name, pr["number"]))
 
 
