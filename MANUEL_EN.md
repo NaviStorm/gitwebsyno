@@ -317,6 +317,19 @@ git asks for your gitwebsyno user name and password, or a **token** instead of t
 
 For real HTTPS from outside, use DSM's reverse proxy (Control Panel → Login Portal → Advanced → Reverse Proxy) to `http://localhost:8200`, then set `HTTP_CLONE_URL=https://git.my-nas.example` and `SECURE_COOKIES=1`.
 
+### Connect git through the browser (like `gh auth login`)
+No more typing a password or copying a token: on the first push, git opens the browser, you authorize the computer on gitwebsyno, and the new token is stored in the keychain. Do this once per computer (macOS or Linux, Python 3); the exact commands, with your NAS address, are in **My account → Connect git through the browser**:
+```sh
+curl -fsSL https://git.my-nas.example/-/tools/git-credential-gitwebsyno -o ~/.local/bin/git-credential-gitwebsyno
+chmod +x ~/.local/bin/git-credential-gitwebsyno
+~/.local/bin/git-credential-gitwebsyno setup https://git.my-nas.example
+```
+- `setup` configures git for this server only: the keychain first (macOS: `osxkeychain`), then browser sign-in.
+- On the first `git push`, `git pull` or `git clone`, the terminal shows a code (`ABCD-EFGH`) and opens **/-/device**. Sign in if needed (password, 2FA, passkey), check that the code matches, then **Authorize**. git gets its token within seconds.
+- The token (read and write, valid for 1 year) shows up in **My account → Tokens** under the computer's name. Revoke it to cut access: git then erases the token from the keychain and browser sign-in starts again.
+- `git-credential-gitwebsyno login https://…` signs in right away; `logout` forgets the token from the keychain.
+- The code expires after 15 minutes. On another device, just open the address shown and enter the code.
+
 ### Over SSH, with gitwebsyno's SSH server
 1. Add your public key in **Mon compte → Clés SSH** (My account → SSH keys): the content of `~/.ssh/id_ed25519.pub`. A key can belong to only one account.
 2. Clone:
@@ -820,5 +833,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

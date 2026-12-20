@@ -315,6 +315,19 @@ git demande l'identifiant et le mot de passe gitwebsyno, ou un **jeton** à la p
 
 Pour un vrai HTTPS depuis l'extérieur, passe par le reverse proxy de DSM (Panneau de configuration → Portail de connexion → Avancé → Proxy inversé) vers `http://localhost:8200`, puis fixe `HTTP_CLONE_URL=https://git.mon-nas.example` et `SECURE_COOKIES=1`.
 
+### Connecter git par le navigateur (comme `gh auth login`)
+Plus besoin de taper un mot de passe ou de copier un jeton : au premier push, git ouvre le navigateur, tu autorises l'ordinateur sur gitwebsyno, et le jeton créé est rangé dans le trousseau. À faire une fois par ordinateur (macOS ou Linux, Python 3) ; les commandes exactes, avec l'adresse de ton NAS, sont dans **Mon compte → Connecter git par le navigateur** :
+```sh
+curl -fsSL https://git.mon-nas.example/-/tools/git-credential-gitwebsyno -o ~/.local/bin/git-credential-gitwebsyno
+chmod +x ~/.local/bin/git-credential-gitwebsyno
+~/.local/bin/git-credential-gitwebsyno setup https://git.mon-nas.example
+```
+- `setup` configure git pour ce serveur seulement : d'abord le trousseau (macOS : `osxkeychain`), puis la connexion par le navigateur.
+- Au premier `git push`, `git pull` ou `git clone`, le terminal affiche un code (`ABCD-EFGH`) et ouvre **/-/device**. Connecte-toi si besoin (mot de passe, 2FA, clé d'accès), vérifie que le code est le même, puis **Autoriser**. git reçoit son jeton en quelques secondes.
+- Le jeton (lecture et écriture, valable 1 an) apparaît dans **Mon compte → Jetons** sous le nom de l'ordinateur. Révoque-le pour couper l'accès : git effacera alors le jeton du trousseau et la connexion par le navigateur recommencera.
+- `git-credential-gitwebsyno login https://…` se connecte tout de suite ; `logout` oublie le jeton du trousseau.
+- Le code expire au bout de 15 minutes. Sur un autre appareil, ouvre simplement l'adresse affichée et saisis le code.
+
 ### En SSH, avec le serveur SSH de gitwebsyno
 1. Ajoute ta clé publique dans **Mon compte → Clés SSH** (contenu de `~/.ssh/id_ed25519.pub`). Une clé ne peut appartenir qu'à un seul compte.
 2. Clone :
@@ -818,5 +831,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
