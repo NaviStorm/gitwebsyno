@@ -246,6 +246,8 @@ def basic_auth(header, ip=""):
                 con.execute("UPDATE tokens SET last_used=? WHERE id=?", (now_iso(), r["id"]))
     if not user and login:
         user = password_login(login, pw)
+        if user and user.get("totp_secret"):
+            user = None  # double authentification : git en HTTPS demande un jeton d'accès, pas le mot de passe
         cap = 3 if user else 0
     if not user:
         note_fail(ip)
