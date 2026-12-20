@@ -23,6 +23,7 @@ from .i18n import browser_lang, T, user_lang
 from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
+from .passkeys import post_login_passkey
 from .magiclink import page_request as page_link_request, post_link
 from .forks import page_fork, page_forks, post_fork, post_fork_sync
 from .pages_edit import page_edit, post_edit
@@ -214,6 +215,8 @@ def route_post(raw_path, form):
         return post_setup(f)
     if path == "/-/login/link":
         return post_link(f)
+    if path == "/-/login/passkey":
+        return post_login_passkey(f)
     if not REQ.user:
         if path.startswith("/api/"):
             raise AuthRequired()
@@ -287,6 +290,7 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
 
     def setup_req(self):
         REQ.ip = self.client_address[0]
+        REQ.host = self.headers.get("Host", "")
         REQ.cookies = parse_cookies(self.headers.get("Cookie"))
         REQ.diff = REQ.cookies.get("gws_diff", "")
         REQ.user, REQ.cap, REQ.access = None, 0, None
