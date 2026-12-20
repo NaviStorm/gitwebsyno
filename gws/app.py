@@ -24,6 +24,7 @@ from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
 from .passkeys import post_login_passkey
+from .stats import page_stats
 from .devicelogin import api_code as api_device_code, api_token as api_device_token, page_device, page_tool, post_device
 from .magiclink import page_request as page_link_request, post_link
 from .forks import page_fork, page_forks, post_fork, post_fork_sync
@@ -172,6 +173,8 @@ def route(raw_path):
         return page_raw(name, repo, q)
     if action == "wiki":
         return html_ok(page_wiki(name, repo, arg, q))
+    if action == "stats" and not arg:
+        return html_ok(page_stats(name, repo, q))
     if action == "fork" and not arg:
         return html_ok(page_fork(name, repo, q))
     if action == "forks" and not arg:

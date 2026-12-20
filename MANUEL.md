@@ -742,7 +742,18 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 
 ---
 
-## 18. Forks
+## 18. Statistiques
+- **Dépôt** : lien **📈 Statistiques** sur la page Code (rôle Rapporteur ou plus). On y trouve, pour la branche par défaut :
+  - les chiffres clés : commits, contributeurs, PR ouvertes et fusionnées, demandes ouvertes et fermées sur 30 jours ;
+  - les **commits par semaine** sur 12 mois ;
+  - les **langages**, d'après la taille des fichiers ;
+  - les **contributeurs** : commits, lignes ajoutées et retirées, date du dernier commit.
+- **Personne** : la page d'un compte (`/theo`) affiche le **graphe des contributions** sur un an, à la manière de GitHub. Il compte les commits, les PR et les demandes ouvertes par cette personne. Les commits sont reconnus par l'adresse e-mail du compte ou par son nom ; renseigne ton e-mail dans Mon compte, identique à celui de `git config user.email`. Chacun ne voit que les contributions faites dans les dépôts auxquels il a accès.
+- Survole une barre ou une case pour voir le détail. **Voir en tableau** donne les chiffres en clair.
+
+---
+
+## 19. Forks
 Un fork est ta copie d'un dépôt, dans ton espace personnel ou une organisation : tu y pousses librement, puis tu proposes tes changements au dépôt d'origine par une pull request. Il suffit d'avoir le rôle Rapporteur sur le dépôt d'origine (et le droit de créer un dépôt là où tu le places).
 
 - **Créer** : bouton **Fork** en haut du dépôt, choisis le propriétaire et le nom. Le chiffre à côté du bouton ouvre la liste des forks. Le fork affiche « Fork de … » sous son nom ; tu en es propriétaire.
@@ -752,7 +763,7 @@ Un fork est ta copie d'un dépôt, dans ton espace personnel ou une organisation
 
 ---
 
-## 19. Wiki
+## 20. Wiki
 Chaque dépôt a un onglet **Wiki** : des pages de documentation en Markdown (guides, notes, décisions), avec leur historique.
 
 - **Lire** : rôle Rapporteur ou plus. **Créer, modifier, renommer, supprimer** : rôle Développeur ou plus (pas sur un dépôt archivé).
@@ -773,7 +784,7 @@ Le wiki se désactive dans **Paramètres → Wiki** : l'onglet disparaît, les p
 
 ---
 
-## 20. Dépannage
+## 21. Dépannage
 La version installée est affichée en bas à droite de chaque page (`gitwebsyno 2026.12.20`). Si elle ne correspond pas à la dernière version, l'image n'a pas été reconstruite : `sudo docker compose up -d --build`.
 
 
@@ -802,7 +813,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 21. Sécurité
+## 22. Sécurité
 - Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
@@ -811,7 +822,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 22. Organisation du code
+## 23. Organisation du code
 `server.py` lance l'application, qui vit dans `gws/` :
 
 | Module | Contenu |
@@ -831,5 +842,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
