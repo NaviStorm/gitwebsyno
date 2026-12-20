@@ -247,10 +247,10 @@ def _excerpt(text, n=1500):
     return text if len(text) <= n else text[:n].rstrip() + "…"
 
 
-def _notify(repo, kind_label, number, title, link, thread, lines, people, actor, reasons=None):
+def _notify(repo, kind_label, number, title, link, thread, lines, people, actor, reasons=None, exclude=()):
     reasons = {k.lower(): v for k, v in (reasons or {}).items()}
     people = _expand_teams(repo, people, reasons)
-    rcpt = _recipients(repo, people, actor)
+    rcpt = {u: v for u, v in _recipients(repo, people, actor).items() if u.lower() not in exclude}
     if not rcpt:
         return
     reasons = {k.lower(): v for k, v in (reasons or {}).items()}
@@ -304,12 +304,24 @@ def _notify_issue(issue_id, kind, actor, body):
         people = ment | {i["author"], i["assignee"]} | commenters
         reasons.setdefault(i["author"].lower(), "vous avez ouvert cette demande")
         reasons.setdefault(i["assignee"].lower(), "cette demande vous est assignée")
+    # Abonnements : « S'abonner » ajoute, « Se désabonner » retire (sauf mention directe ou assignation).
+    with db() as con:
+        subs = {r["username"]: r["sub"] for r in con.execute(
+            "SELECT u.username, s.sub FROM issue_subs s JOIN users u ON u.id=s.user_id WHERE s.issue_id=?", (issue_id,))}
+    exclude = set()
+    if kind not in ("assigned", "unassigned"):
+        people = set(people)
+        for u, on in subs.items():
+            if on:
+                people.add(u)
+                reasons.setdefault(u.lower(), "vous êtes abonné(e) à cette demande")
+        exclude = {u.lower() for u, on in subs.items() if not on} - ment
     link = public_url() + url(i["repo"], f"issue/{i['number']}")
     lines = [f"{actor or 'Quelqu’un'} {ISSUE_VERB[kind]} « {i['title']} » (#{i['number']}) dans {i['repo']}."]
     if body and kind in ("comment", "opened"):
         lines += ["", _excerpt(body)]
     _notify(i["repo"], "demande", i["number"], i["title"], link, f"<issue-{i['id']}@gitwebsyno>",
-            lines, people, actor, reasons)
+            lines, people, actor, reasons, exclude)
 
 
 # Pull requests

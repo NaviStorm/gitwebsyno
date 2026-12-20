@@ -10,9 +10,10 @@ from .config import e, NotFound, redirect, REQ, url
 from .db import _db_write, db, now_iso
 from .gitrepo import is_archived
 from .accounts import (
-    acc, audit, ISSUES, me, need_repo, repo_access_list, team_label, team_url, teams_with_access)
+    acc, audit, ISSUES, me, need_repo, repo_access_list, ROLE_LABEL, ROLE_NAMES, team_label, team_url,
+    teams_with_access)
 from .mail import notify_issue
-from .web import flash_from, ICON_ISSUE, ICON_TEAM, md_block, md_textarea, mini_form, page, repo_header, when, who_html
+from .web import avatar, flash_from, ICON_ISSUE, ICON_TEAM, md_block, md_textarea, mini_form, page, repo_header, when, who_html
 
 ICON_DONE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M11.28 6.78a.75.75 0 0 0-1.06-1.06L7.25 8.69 5.78 7.22a.75.75 0 0 0'
              '-1.06 1.06l2 2a.75.75 0 0 0 1.06 0l3.5-3.5Z"/><path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0Zm-1.5 0a6.5 6.5 0 1 0'
@@ -22,13 +23,15 @@ LABEL_RE = re.compile(r"[^,\n]{1,40}")
 
 # --------------------------------------------------------------------------- base
 
-def issue_list(name, state="open", label=""):
+def issue_list(name, state="open", label="", milestone=""):
     with db() as con:
         rows = con.execute("SELECT * FROM issues WHERE repo=? AND (?='all' OR state=?) ORDER BY "
                            + ("number DESC" if state == "open" else "updated DESC"), (name, state, state)).fetchall()
     out = [dict(r) for r in rows]
     if label:
         out = [i for i in out if label.lower() in (x.lower() for x in labels_of(i))]
+    if milestone:
+        out = [i for i in out if (i.get("milestone") or "").lower() == milestone.lower()]
     return out
 
 
@@ -142,8 +145,8 @@ def page_issues(name, repo, q):
     state = q.get("state", "open")
     if state not in ("open", "closed", "all"):
         state = "open"
-    label = q.get("label", "")
-    issues = issue_list(name, state, label)
+    label, milestone = q.get("label", ""), q.get("milestone", "")
+    issues = issue_list(name, state, label, milestone)
     n_open, n_closed = issue_counts(name)
     cc = comment_counts([i["id"] for i in issues])
     rows = []
@@ -152,16 +155,21 @@ def page_issues(name, repo, q):
                 else f'#{i["number"]} fermée {when(i["closed_at"] or i["updated"])}')
         if i["assignee"]:
             info += f' · assignée à {assignee_html(i["assignee"])}'
+        if i.get("milestone"):
+            info += f' · {ICON_FLAG} <a href="{url(name, "issues", milestone=i["milestone"], state="all")}">{e(i["milestone"])}</a>'
         com = f'<span class="muted">💬 {cc[i["id"]]}</span>' if cc.get(i["id"]) else ""
         rows.append(f'<tr data-name="{e(i["title"].lower())}"><td class="n pr-row">{issue_badge(i)}'
                     f'<div><a class="t" href="{issue_url(name, i["number"])}">{e(i["title"])}</a> {label_chips(name, labels_of(i))}'
                     f'<div class="muted small">{info}</div></div></td><td class="right">{com}</td></tr>')
-    lq = {"label": label} if label else {}
+    lq = {k: v for k, v in (("label", label), ("milestone", milestone)) if v}
     tabs = (f'<a class="{"on" if state == "open" else ""}" href="{url(name, "issues", **lq)}">{ICON_ISSUE} {n_open} ouverte{"s" if n_open > 1 else ""}</a>'
             f'<a class="{"on" if state == "closed" else ""}" href="{url(name, "issues", state="closed", **lq)}">✓ {n_closed} fermée{"s" if n_closed > 1 else ""}</a>')
     new_btn = f'<a class="btn green" href="{url(name, "issues/new")}">Nouvelle demande</a>' if can_manage(name, repo) else ""
-    filt = (f'<span class="muted">Étiquette : <span class="badge label">{e(label)}</span> '
-            f'<a href="{url(name, "issues", state=state)}">retirer le filtre</a></span>' if label else "")
+    filt = ""
+    if label or milestone:
+        what = (f'Étiquette : <span class="badge label">{e(label)}</span> ' if label else "") + (
+            f'Jalon : <b>{e(milestone)}</b> ' if milestone else "")
+        filt = f'<span class="muted">{what}<a href="{url(name, "issues", state=state)}">retirer le filtre</a></span>'
     body = (flash_from(q)
             + f'<div class="bar"><input type="search" id="filter" placeholder="Filtrer les demandes…">{filt}'
               f'<span class="grow"></span>{new_btn}</div>'
@@ -205,7 +213,7 @@ def comment_html(ev, verb="a commenté", inner="", reply_to=None):
         # Commentaire supprimé mais gardé pour ses réponses.
         return (f'<div class="comment deleted" id="c{cid}"><div class="pad muted"><i>{e(ev["deleted"])}</i></div>{inner}</div>')
     edit_btn = edit_form = del_btn = ""
-    if EDIT.get("who") and (ev["author"] == EDIT["who"] or EDIT.get("admin")):
+    if EDIT.get("who") and (ev["author"] == EDIT["who"] or EDIT.get("admin")) and EDIT.get("url"):
         del_btn = mini_form(f'{EDIT["url"]}/comment_delete', {"id": cid}, "", "🗑 Supprimer", "btn small red",
                             "Supprimer ce commentaire ?")
     if EDIT.get("who") and ev["author"] == EDIT["who"]:
@@ -217,9 +225,12 @@ def comment_html(ev, verb="a commenté", inner="", reply_to=None):
                        '<button type="button" class="btn editcancel">Annuler</button>'
                        '<button class="btn green">Enregistrer</button></div></form></div>')
     edited = (f' <span class="muted small" title="modifié {e(ev["edited"])}">(modifié)</span>' if ev.get("edited") else "")
-    return (f'<div class="comment" id="c{cid}"><div class="chead">{who_html(ev["author"])} '
+    role = (EDIT.get("roles") or {}).get(ev["author"])
+    badge = f'<span class="badge">{e(role)}</span>' if role else ""
+    cls = "comment opener" if ev["author"] and ev["author"] == EDIT.get("author") else "comment"
+    return (f'<div class="{cls}" id="c{cid}"><div class="chead">{who_html(ev["author"])} '
             f'<span class="muted">{verb} {when(ev["created"])}</span>{edited}'
-            f'<span class="grow"></span>{edit_btn}{del_btn}{btn}<a class="muted small" href="#c{cid}">#</a></div>'
+            f'<span class="grow"></span>{badge}{edit_btn}{del_btn}{btn}<a class="muted small" href="#c{cid}">#</a></div>'
             f'<div class="cbody" id="b{cid}">{md_block(ev["body"], "md" + str(cid))}</div>{edit_form}{inner}</div>')
 
 
@@ -241,54 +252,137 @@ def issue_timeline_item(name, ev, replies=(), reply_form="", can_reply=False):
     if k == "comment":
         return comment_html(ev, "a commenté", thread_html(replies, reply_form, ev["id"], can_reply),
                             reply_to=ev["id"] if can_reply else None)
+    icon = ICON_ISSUE
     if k == "assigned":
-        txt = f'a assigné la demande à {assignee_html(ev["body"])}' if ev["body"] else "a retiré l'assignation"
+        icon = ICON_PERSON
+        if ev["body"] and ev["body"] == ev["author"]:
+            txt = "s'est assigné(e) la demande"
+        else:
+            txt = f'a assigné la demande à {assignee_html(ev["body"])}' if ev["body"] else "a retiré l'assignation"
+    elif k == "milestone":
+        icon = ICON_FLAG
+        txt = (f'a ajouté la demande au jalon <a href="{url(name, "issues", milestone=ev["body"], state="all")}"><b>'
+               f'{e(ev["body"])}</b></a>' if ev["body"] else "a retiré le jalon")
     elif k == "labels":
+        icon = ICON_TAGS
         txt = f'a changé les étiquettes : {label_chips(name, ev["body"].split(",")) if ev["body"] else "aucune"}'
     elif k == "retitled":
+        icon = ICON_PENCIL
         txt = f'a changé le titre : <span class="muted">{e(ev["body"])}</span>'
     else:
         txt = EVENT_LABEL.get(k, e(k))
-    icon = ICON_DONE if k == "closed" else ICON_ISSUE
-    return f'<div class="ev ev-{e(k)}">{icon} {who} {txt} {t}</div>'
+    if k == "closed":
+        icon = ICON_DONE
+    return (f'<div class="ev ev-{e(k)}"><span class="evi">{icon}</span>{avatar(ev["author"] or "?")} {who} {txt} '
+            f'<span class="muted">{t}</span></div>')
+
+
+ICON_GEAR_SM = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8 0a8.2 8.2 0 0 1 .701.031C9.444.095 9.99.645 10.16 1.29l.288 1.107'
+                'c.018.066.079.158.212.224.231.114.454.243.668.386.123.082.233.09.299.071l1.103-.303c.644-.176 1.392.021 1.82.63.27.385'
+                '.506.792.704 1.218.315.675.111 1.422-.364 1.891l-.814.806c-.049.048-.098.147-.088.294.016.257.016.515 0 .772-.01.147.038'
+                '.246.088.294l.814.806c.475.469.679 1.216.364 1.891a7.977 7.977 0 0 1-.704 1.217c-.428.61-1.176.807-1.82.63l-1.102-.302'
+                'c-.067-.019-.177-.011-.3.071a5.909 5.909 0 0 1-.668.386c-.133.066-.194.158-.211.224l-.29 1.106c-.168.646-.715 1.196-1.458'
+                ' 1.26a8.006 8.006 0 0 1-1.402 0c-.743-.064-1.289-.614-1.458-1.26l-.289-1.106c-.018-.066-.079-.158-.212-.224a5.738 5.738'
+                ' 0 0 1-.668-.386c-.123-.082-.233-.09-.299-.071l-1.103.303c-.644.176-1.392-.021-1.82-.63a8.12 8.12 0 0 1-.704-1.218c-.315'
+                '-.675-.111-1.422.363-1.891l.815-.806c.05-.048.098-.147.088-.294a6.214 6.214 0 0 1 0-.772c.01-.147-.038-.246-.088-.294l-'
+                '.815-.806C.635 6.045.431 5.298.746 4.623a7.92 7.92 0 0 1 .704-1.217c.428-.61 1.176-.807 1.82-.63l1.102.302c.067.019.177'
+                '.011.3-.071.214-.143.437-.272.668-.386.133-.066.194-.158.211-.224l.29-1.106C6.009.645 6.556.095 7.299.03 7.53.01 7.764 0 8'
+                ' 0Zm0 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/></svg>')
+ICON_PENCIL = ('<svg class="ico" viewBox="0 0 16 16"><path d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 '
+               '2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61'
+               '-8.61Zm1.414 1.06a.25.25 0 0 0-.354 0L10.811 3.75l1.439 1.44 1.263-1.263a.25.25 0 0 0 0-.354Zm-2.677 2.323L3.49 11.07a'
+               '.25.25 0 0 0-.064.108l-.558 1.953 1.953-.558a.25.25 0 0 0 .108-.064l6.261-6.26Z"/></svg>')
+ICON_PERSON = ('<svg class="ico" viewBox="0 0 16 16"><path d="M10.561 8.073a6.005 6.005 0 0 1 3.432 5.142.75.75 0 1 1-1.498.07 4.5 4.5'
+               ' 0 0 0-8.99 0 .75.75 0 0 1-1.498-.07 6.004 6.004 0 0 1 3.431-5.142 3.999 3.999 0 1 1 5.123 0ZM10.5 5a2.5 2.5 0 1 0-5 0'
+               ' 2.5 2.5 0 0 0 5 0Z"/></svg>')
+ICON_TAGS = ('<svg class="ico" viewBox="0 0 16 16"><path d="M1 7.775V2.75C1 1.784 1.784 1 2.75 1h5.025c.464 0 .91.184 1.238.513l6.25'
+             ' 6.25a1.75 1.75 0 0 1 0 2.474l-5.026 5.026a1.75 1.75 0 0 1-2.474 0l-6.25-6.25A1.752 1.752 0 0 1 1 7.775Zm1.5 0c0 .066.026'
+             '.13.073.177l6.25 6.25a.25.25 0 0 0 .354 0l5.025-5.025a.25.25 0 0 0 0-.354l-6.25-6.25a.25.25 0 0 0-.177-.073H2.75a.25.25'
+             ' 0 0 0-.25.25ZM6 5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"/></svg>')
+ICON_FLAG = ('<svg class="ico" viewBox="0 0 16 16"><path d="M7.75 0a.75.75 0 0 1 .75.75V3h3.634c.414 0 .814.147 1.13.414l2.07 1.75a1.75'
+             ' 1.75 0 0 1 0 2.672l-2.07 1.75a1.75 1.75 0 0 1-1.13.414H8.5v5.25a.75.75 0 0 1-1.5 0V10H2.75A1.75 1.75 0 0 1 1 8.25v-3.5C1'
+             ' 3.784 1.784 3 2.75 3H7V.75A.75.75 0 0 1 7.75 0Zm4.384 8.5a.25.25 0 0 0 .161-.06l2.07-1.75a.25.25 0 0 0 0-.38l-2.07-1.75'
+             'a.25.25 0 0 0-.161-.06H2.75a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h9.384Z"/></svg>')
+ICON_LINK = ('<svg class="ico" viewBox="0 0 16 16"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95'
+             ' 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25'
+             ' 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1'
+             ' 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018'
+             ' 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"/></svg>')
+ICON_TRASH = ('<svg class="ico" viewBox="0 0 16 16"><path d="M11 1.75V3h2.25a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5H5V1.75C5 .784'
+              ' 5.784 0 6.75 0h2.5C10.216 0 11 .784 11 1.75ZM4.496 6.675l.66 6.6a.25.25 0 0 0 .249.225h5.19a.25.25 0 0 0 .249-.225l.66'
+              '-6.6a.75.75 0 0 1 1.492.149l-.66 6.6A1.748 1.748 0 0 1 10.595 15h-5.19a1.75 1.75 0 0 1-1.741-1.575l-.66-6.6a.75.75 0 1'
+              ' 1 1.492-.15ZM6.5 1.75V3h3V1.75a.25.25 0 0 0-.25-.25h-2.5a.25.25 0 0 0-.25.25Z"/></svg>')
+ICON_BELL = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8 16a2 2 0 0 0 1.985-1.75c.017-.137-.097-.25-.235-.25h-3.5c-.138 0-.252.113'
+             '-.235.25A2 2 0 0 0 8 16ZM3 5a5 5 0 0 1 10 0v2.947c0 .05.015.098.042.139l1.703 2.555A1.519 1.519 0 0 1 13.482 13H2.518a1'
+             '.516 1.516 0 0 1-1.263-2.36l1.703-2.554A.255.255 0 0 0 3 7.947Zm5-3.5A3.5 3.5 0 0 0 4.5 5v2.947c0 .346-.102.683-.294.97'
+             'l-1.703 2.556a.017.017 0 0 0-.003.01l.001.006c0 .002.002.004.004.006l.006.004.007.001h10.964l.007-.001.006-.004.004-.006'
+             '.001-.007a.017.017 0 0 0-.003-.01l-1.703-2.554a1.745 1.745 0 0 1-.294-.97V5A3.5 3.5 0 0 0 8 1.5Z"/></svg>')
+
+
+def milestones_of(name):
+    with db() as con:
+        return [r[0] for r in con.execute(
+            "SELECT DISTINCT milestone FROM issues WHERE repo=? AND milestone!='' ORDER BY milestone COLLATE NOCASE", (name,))]
+
+
+def subscription(issue_id, user):
+    """État d'abonnement de l'utilisateur : True (abonné), False (désabonné) ou None (selon sa participation)."""
+    if not user:
+        return None
+    with db() as con:
+        r = con.execute("SELECT sub FROM issue_subs WHERE issue_id=? AND user_id=?", (issue_id, user["id"])).fetchone()
+    return None if r is None else bool(r["sub"])
+
+
+def participants(i, events):
+    seen, out = set(), []
+    for u in [i["author"]] + [ev["author"] for ev in events if ev["kind"] == "comment" and not ev.get("deleted")] + (
+            [i["assignee"]] if i["assignee"] and not i["assignee"].startswith("team:") else []):
+        if u and u.lower() not in seen:
+            seen.add(u.lower())
+            out.append(u)
+    return out
+
+
+def sidebar_section(sid, title, content, editor="", manage=False):
+    gear = (f'<button type="button" class="sbgear" data-toggle="sbe-{sid}" title="Modifier">{ICON_GEAR_SM}</button>'
+            if manage and editor else "")
+    ed = f'<div class="sbedit" id="sbe-{sid}" hidden>{editor}</div>' if manage and editor else ""
+    return f'<div class="sb"><div class="sbh"><span>{title}</span>{gear}</div>{ed}<div class="sbc">{content}</div></div>'
 
 
 def page_issue(name, repo, number, q):
     need_repo(name, 1)
     i = issue_get(name, number)
     a = acc()
+    who = me()
     manage = can_manage(name, repo)
+    archived = is_archived(repo)
     iu = issue_url(name, number)
     with db() as con:
         events = [dict(r) for r in con.execute("SELECT * FROM issue_events WHERE issue_id=? ORDER BY id", (i["id"],))]
     ncom = sum(1 for ev in events if ev["kind"] == "comment" and not ev.get("deleted"))
-    REQ.issue_edit = {} if is_archived(repo) else dict(url=iu, users=mentionable(name), who=me(), admin=a.admin)
-    head = (f'<div class="prhead"><h1>{e(i["title"])} <span class="muted">#{i["number"]}</span></h1>'
-            f'<div class="bar">{issue_badge(i)}<span><b>{e(i["author"] or "?")}</b> a ouvert cette demande {when(i["created"])} · '
-            f'{ncom} commentaire{"s" if ncom > 1 else ""}</span><span class="grow"></span>'
-            + (f'<a class="btn" href="{iu}?edit=1">Modifier</a>' if manage else "") + "</div></div>")
+    access = repo_access_list(name)
+    roles = {p["username"]: ROLE_LABEL[ROLE_NAMES[p["level"]]] for p in access}
+    users = mentionable(name)
+    REQ.issue_edit = dict(url=iu, users=users, who=None if archived else who, admin=a.admin, roles=roles,
+                          author=i["author"])
+    # En-tête : titre, crayon (modifier), Nouvelle demande ; état et résumé.
+    pencil = (f'<a class="iconbtn" href="{iu}?edit=1" title="Modifier le titre et la description">{ICON_PENCIL}</a>'
+              if manage else "")
+    newbtn = f'<a class="btn green" href="{url(name, "issues/new")}">Nouvelle demande</a>' if manage else ""
+    head = (f'<div class="ihead"><h1>{e(i["title"])} <span class="muted">#{i["number"]}</span>{pencil}</h1>{newbtn}</div>'
+            f'<div class="bar isub">{issue_badge(i)}<span class="muted"><b>{e(i["author"] or "?")}</b> a ouvert cette demande '
+            f'{when(i["created"])} · {ncom} commentaire{"s" if ncom > 1 else ""}</span></div>')
     body = head + flash_from(q)
     if q.get("edit") and manage:
         body += (f'<form method="post" action="{iu}/edit" class="box prform"><div class="pad">'
                  f'<input type="text" name="title" class="title" required maxlength="300" value="{e(i["title"])}">'
-                 + md_textarea("body", 12, value=i["body"], users=mentionable(name)) +
+                 + md_textarea("body", 12, value=i["body"], users=users) +
                  f'<div class="bar" style="margin:0"><span class="grow"></span><a class="btn" href="{iu}">Annuler</a>'
                  '<button class="btn green">Enregistrer</button></div></div></form>')
         return page(f"{i['title']} · Demande #{number} · {name}", body, repo_header(name, "issues"))
-    # Encadré : assignation et étiquettes.
-    labels = labels_of(i)
-    side = (f'<div class="box"><div class="pad bar" style="margin:0;flex-wrap:wrap;gap:16px">'
-            f'<span><span class="muted">Assignée à :</span> {assignee_html(i["assignee"])}</span>'
-            f'<span><span class="muted">Étiquettes :</span> {label_chips(name, labels) or "aucune"}</span></div>')
-    if manage:
-        side += ('<div class="pad bar" style="margin:0;border-top:1px solid var(--border);flex-wrap:wrap">'
-                 + mini_form(iu + "/assign", {}, assignee_select(name, i["assignee"]), "Assigner", "btn")
-                 + mini_form(iu + "/labels", {}, f'<input type="text" name="labels" value="{e(", ".join(labels))}" '
-                                                  'placeholder="bug, idée…">', "Changer les étiquettes", "btn")
-                 + "</div>")
-    side += "</div>"
-    users = mentionable(name)
-    can_reply = not is_archived(repo)
+    can_reply = not archived
     replies = {}  # fil -> réponses ; le fil 0 est la description de la demande
     for ev in events:
         if ev["kind"] == "comment" and ev.get("parent_id") is not None:
@@ -304,32 +398,77 @@ def page_issue(name, repo, number, q):
                   '<button type="button" class="btn replycancel">Annuler</button>'
                   '<button class="btn green" name="do" value="comment">Répondre</button></div></form></div>')
 
+    # Colonne principale : description, fil, ajout d'un commentaire.
     desc = i["body"].strip()
     head_btn = reply_button(0) if can_reply else ""
-    body += side + (f'<div class="comment" id="c0"><div class="chead">{who_html(i["author"])} '
-                    f'<span class="muted">a ouvert la demande {when(i["created"])}</span><span class="grow"></span>{head_btn}</div>'
-                    + (md_block(desc, "issuebody") if desc else '<div class="pad muted"><i>Pas de description.</i></div>')
-                    + thread_html(replies.get(0, ()), reply_form(0, i["author"]), 0, can_reply) + "</div>")
-    body += '<div class="timeline">' + "".join(
+    role = roles.get(i["author"])
+    main = (f'<div class="comment opener" id="c0"><div class="chead">{who_html(i["author"])} '
+            f'<span class="muted">a ouvert la demande {when(i["created"])}</span><span class="grow"></span>'
+            + (f'<span class="badge">{e(role)}</span>' if role else "") + f'{head_btn}</div>'
+            + (md_block(desc, "issuebody") if desc else '<div class="pad muted"><i>Pas de description.</i></div>')
+            + thread_html(replies.get(0, ()), reply_form(0, i["author"]), 0, can_reply) + "</div>")
+    main += '<div class="timeline">' + "".join(
         issue_timeline_item(name, ev, replies.get(ev["id"], ()),
                             reply_form(ev["id"], ev["author"]) if ev["kind"] == "comment" else "", can_reply)
         for ev in events if ev.get("parent_id") is None) + "</div>"
-    actions = ""
-    if manage:
-        actions = ('<button class="btn" name="do" value="close" formnovalidate>Fermer la demande</button>' if i["state"] == "open"
-                   else '<button class="btn" name="do" value="reopen" formnovalidate>Rouvrir</button>')
-    if is_archived(repo):
-        body += '<div class="box pad muted">Dépôt archivé : les demandes sont en lecture seule.</div>'
+    if archived:
+        main += '<div class="box pad muted">Dépôt archivé : les demandes sont en lecture seule.</div>'
     else:
-        body += (f'<form method="post" action="{iu}/comment" class="box prform"><div class="pad">'
-                 + md_textarea("body", 5, "Laisser un commentaire (Markdown, @pseudo pour mentionner)", users=users) +
-                 f'<div class="bar" style="margin:0"><span class="grow"></span>{actions}'
-                 '<button class="btn green" name="do" value="comment">Commenter</button></div></div></form>')
+        state_btn = ""
+        if manage:
+            state_btn = (f'<button class="btn" name="do" value="close" formnovalidate>{ICON_DONE} Fermer la demande</button>'
+                         if i["state"] == "open" else
+                         f'<button class="btn" name="do" value="reopen" formnovalidate>{ICON_ISSUE} Rouvrir la demande</button>')
+        main += (f'<h3 class="addc">Ajouter un commentaire</h3><form method="post" action="{iu}/comment" class="newcomment">'
+                 '<div class="box"><div class="pad">'
+                 + md_textarea("body", 5, "Utilisez Markdown pour mettre en forme votre commentaire (@ pour mentionner)",
+                               users=users)
+                 + f'</div></div><div class="bar cbtns"><span class="grow"></span>{state_btn}'
+                   '<button class="btn green" name="do" value="comment">Commenter</button></div></form>')
+    # Colonne latérale.
+    side = ""
+    me_assignable = who and who in {v for v, _ in assignable(name)}
+    assigned = assignee_html(i["assignee"]) if i["assignee"] else '<span class="muted">Personne</span>'
+    if manage and not i["assignee"] and me_assignable:
+        assigned += " — " + mini_form(iu + "/assign", {"assignee": who}, "", "s'assigner", "linkbtn")
+    side += sidebar_section("assign", "Assignée à", assigned,
+                            mini_form(iu + "/assign", {}, assignee_select(name, i["assignee"]), "Enregistrer", "btn small"),
+                            manage)
+    labels = labels_of(i)
+    side += sidebar_section("labels", "Étiquettes", label_chips(name, labels) or '<span class="muted">Aucune</span>',
+                            mini_form(iu + "/labels", {}, f'<input type="text" name="labels" value="{e(", ".join(labels))}" '
+                                                          'placeholder="bug, idée…">', "Enregistrer", "btn small"), manage)
+    ms = i.get("milestone") or ""
+    dl = "".join(f'<option value="{e(m)}">' for m in milestones_of(name))
+    side += sidebar_section(
+        "milestone", "Jalon",
+        (f'{ICON_FLAG} <a href="{url(name, "issues", milestone=ms, state="all")}">{e(ms)}</a>' if ms
+         else '<span class="muted">Aucun jalon</span>'),
+        mini_form(iu + "/milestone", {}, f'<input type="text" name="milestone" list="ms-list" value="{e(ms)}" '
+                                         f'placeholder="v1.0, Sprint 3…"><datalist id="ms-list">{dl}</datalist>',
+                  "Enregistrer", "btn small"), manage)
+    sub = subscription(i["id"], REQ.user)
+    involved = who and (who.lower() in {p.lower() for p in participants(i, events)})
+    receiving = sub if sub is not None else bool(involved)
+    note = ("Vous recevez les notifications de cette demande" + (
+        " car vous y participez." if sub is None and involved else " car vous êtes abonné(e).") if receiving
+            else "Vous ne recevez pas les notifications de cette demande.")
+    side += sidebar_section(
+        "notif", "Notifications",
+        mini_form(iu + "/subscribe", {"sub": "0" if receiving else "1"}, "",
+                  f'{ICON_BELL} {"Se désabonner" if receiving else "S’abonner"}', "btn wide")
+        + f'<p class="muted small">{note}</p>')
+    people = participants(i, events)
+    side += sidebar_section("people", f"Participants ({len(people)})",
+                            "".join(f'<a href="/{quote(p)}" title="{e(p)}">{avatar(p)}</a> ' for p in people))
+    acts = (f'<a href="#" class="act" data-copylink="{e(iu)}">{ICON_LINK} Copier le lien</a>')
+    if manage:
+        acts += f'<a href="{url(name, "issues/new")}" class="act">{ICON_ISSUE} Nouvelle demande</a>'
     if a.repo(name) >= 3:
-        body += ('<div class="box setting danger"><div class="boxhead"><b>Zone danger</b></div><div class="pad bar" style="margin:0">'
-                 '<span class="grow">Supprimer la demande efface aussi ses commentaires. Réservé aux propriétaires du dépôt.</span>'
-                 + mini_form(iu + "/delete", {}, "", "Supprimer la demande", "btn red", f"Supprimer la demande #{number} ?")
-                 + "</div></div>")
+        acts += mini_form(iu + "/delete", {}, "", f"{ICON_TRASH} Supprimer la demande", "act red",
+                          f"Supprimer la demande #{number} et tous ses commentaires ?")
+    side += f'<div class="sb actions">{acts}</div>'
+    body += f'<div class="issue-grid"><div class="imain">{main}</div><aside class="iside">{side}</aside></div>'
     return page(f"{i['title']} · Demande #{number} · {name}", body, repo_header(name, "issues"))
 
 
@@ -364,6 +503,13 @@ def post_issue_action(name, repo, number, action, f):
             con.execute("DELETE FROM issues WHERE id=?", (i["id"],))
             audit(con, f"a supprimé la demande #{number} « {i['title']} » de {name}", repo=name)
         return redirect(url(name, "issues") + "?" + urlencode({"msg": f"Demande #{number} supprimée."}))
+    if action == "subscribe":
+        need_repo(name, 1)
+        with _db_write, db() as con:
+            con.execute("INSERT OR REPLACE INTO issue_subs(issue_id,user_id,sub) VALUES(?,?,?)",
+                        (i["id"], REQ.user["id"], 1 if f.get("sub") == "1" else 0))
+        return redirect(back + "?" + urlencode({"msg": "Vous êtes abonné(e) à cette demande." if f.get("sub") == "1"
+                                                else "Vous ne recevrez plus les notifications de cette demande."}))
     if is_archived(repo):
         raise PermissionError("Ce dépôt est archivé.")
     need_repo(name, 1)
@@ -462,6 +608,12 @@ def post_issue_action(name, repo, number, action, f):
             issue_event(i["id"], "assigned", who, assignee)
             if i["assignee"]:
                 notify_issue(i["id"], "unassigned", who, i["assignee"])  # l'ancien assigné (personne ou équipe) est prévenu
+        return redirect(back)
+    if action == "milestone":
+        ms = " ".join(f.get("milestone", "").split())[:60]
+        if ms != (i.get("milestone") or ""):
+            issue_update(i["id"], milestone=ms)
+            issue_event(i["id"], "milestone", who, ms)
         return redirect(back)
     if action == "labels":
         labels = clean_labels(f.get("labels"))
