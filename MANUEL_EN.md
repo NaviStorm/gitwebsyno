@@ -138,6 +138,8 @@ With Docker, in `docker-compose.yml` (`environment:`). Without Docker, as enviro
 | `HTTP_CLONE_URL` | Start of the HTTPS addresses shown, e.g. `https://git.my-nas.example`. Defaults to the browser's address |
 | `SECURE_COOKIES` | `1`: the sign-in cookie is only sent over HTTPS |
 | `MAX_PUSH_MB` | Maximum size of an HTTP push (default 2048 MB) |
+| `BACKUP_DIR` | Automatic backup folder (`/backup` by default, mount it from another volume) |
+| `TZ` | Container time zone, for example `Europe/Paris` (backup time) |
 | `CLONE_URL_PREFIX` | Legacy DSM SSH address, shown to administrators only |
 | `PUBLIC_URL` | Address of the links printed in the terminal on push |
 | `HOOK_URL` | Address hooks use to reach gitwebsyno during a DSM SSH push (`http://127.0.0.1:8200`) |
@@ -617,7 +619,39 @@ python3 -m unittest discover -s tests
 
 ---
 
-## 16. Troubleshooting
+## 16. Automatic backup
+**Administration → Backup**: every day, at the chosen time, gitwebsyno backs up **all repositories and the database** to a folder on **another volume** of the NAS.
+
+1. Create the destination folder on another volume (or a USB disk), for example `/volume2/backups/gitwebsyno`.
+2. In `docker-compose.yml`, add it to the volumes, and set the time zone:
+   ```yaml
+       environment:
+         - TZ=Europe/Paris
+       volumes:
+         - /volume2/backups/gitwebsyno:/backup
+   ```
+   then `sudo docker compose up -d`. Without Docker: variable `BACKUP_DIR=/volume2/backups/gitwebsyno`.
+3. In **Administration → Backup**, tick “Back up every day”, choose the time (3 am by default) and how many backups to keep (7 by default), then **Save**. **Back up now** makes one right away.
+
+Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
+
+| Contents | Purpose |
+|---|---|
+| `data/gitwebsyno.db` | the database (accounts, PRs, issues, releases, webhooks…), copied without stopping gitwebsyno |
+| `data/hook-secret`, `data/ssh/` | hook key and SSH host keys |
+| `repos/NAME.bundle` | the repository, all branches and tags (`git bundle`) |
+| `repos/NAME.config`, `repos/NAME.description` | its settings (protected branches, CI…) and description |
+| `LISEZMOI.txt` | how to restore (in French) |
+
+- Beyond the number kept, the oldest ones are deleted. The page lists the existing backups with their size, and the last result.
+- On failure, administrators with an email address are notified (if email sending is configured).
+- **Restoring a repository**: `git clone --mirror repos/NAME.bundle /volume1/git/NAME.git`, copy `NAME.config` to `config` and `NAME.description` to `description` in that folder, then Settings → Git hooks → Reinstall hooks.
+- **Restoring the database**: stop the container, put `data/gitwebsyno.db` (and `data/hook-secret`) back into gitwebsyno's `data/` folder, restart.
+- A backup on the same volume does not protect against that volume failing: prefer another volume, a USB disk, or sync this folder elsewhere afterwards (Hyper Backup).
+
+---
+
+## 17. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -642,11 +676,11 @@ The installed version is shown at the bottom right of every page (`gitwebsyno 20
 | Push refused ("protected branch" or "archived repository") while gitwebsyno is stopped | `git config --unset gitwebsyno.protected` / `gitwebsyno.archived` in the repository |
 
 Logs: `sudo docker logs --tail 100 gitwebsyno` (DSM without Docker: `gitwebsyno.log`; VM: `sudo journalctl -u gitwebsyno -n 100`)
-Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organizations and keys; SSH host keys in `data/ssh/`), with the container stopped or through Hyper Backup.
+Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organizations and keys; SSH host keys in `data/ssh/`), with the container stopped or through Hyper Backup, or the built-in automatic backup (Administration → Backup).
 
 ---
 
-## 17. Security
+## 18. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -655,7 +689,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 18. Code layout
+## 19. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -670,6 +704,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
 | `templates.py` | Issue templates (default, saved, repository files) |
 | `ci.py`, `pages_ci.py` | Lightweight CI: runs `.gitwebsyno/ci.sh` on push, log, ✓ ✗ badges |
+| `backup.py` | Automatic backup of repositories and database |
 | `webhooks.py` | Webhooks to Slack, Discord or any URL |
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |

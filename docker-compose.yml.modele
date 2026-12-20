@@ -28,6 +28,8 @@ services:
       - HOOK_URL=http://127.0.0.1:8200
       # 1 = installe (ou met à jour) les hooks dans chaque dépôt (vérifié chaque minute).
       - AUTO_HOOKS=1
+      # Fuseau horaire : l'heure de la sauvegarde automatique est donnée dans ce fuseau.
+      - TZ=Europe/Paris
     ports:
       - "8200:8080"     # interface web + git en HTTP(S)
       - "2222:2222"     # git en SSH (clés gérées dans gitwebsyno)
@@ -36,3 +38,5 @@ services:
       - /volume1/git:/repos
       # Base SQLite (PR, comptes, organisations…) et clés d'hôte SSH : à sauvegarder.
       - ./data:/data
+      # Sauvegarde automatique (Administration → Sauvegarde) : un dossier sur UN AUTRE volume que les dépôts.
+      # - /volume2/sauvegardes/gitwebsyno:/backup

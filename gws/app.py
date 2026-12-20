@@ -31,11 +31,12 @@ from .pages_search import page_search
 from .pages_board import page_board
 from .pages_ci import page_ci_list, page_ci_run, post_ci
 from .ci import recover as ci_recover
+from .backup import tick as backup_tick
 from .pages_releases import page_archive, page_release_form, page_releases, post_release
 from .pages_orgs import (
     page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_global_teams, post_org)
 from .pages_account import (
-    page_admin_audit, page_admin_mail, page_admin_orgs, page_admin_user, page_admin_users, page_login, page_new_repo, page_profile,
+    page_admin_audit, page_admin_backup, page_admin_mail, page_admin_orgs, page_admin_user, page_admin_users, page_login, page_new_repo, page_profile,
     page_setup, post_admin, post_login, post_logout, post_new_repo, post_profile, post_setup)
 from .transport import GitHTTP, ssh_serve
 
@@ -103,7 +104,8 @@ def route(raw_path):
     if path.startswith("/-/"):
         sub = path[3:].strip("/")
         pages = {"new": page_new_repo, "profile": page_profile, "admin": page_admin_users, "admin/orgs": page_admin_orgs,
-                 "admin/audit": page_admin_audit, "admin/mail": page_admin_mail}
+                 "admin/audit": page_admin_audit, "admin/mail": page_admin_mail,
+                 "admin/backup": page_admin_backup}
         if sub in pages:
             return html_ok(pages[sub](q))
         if sub == "search":
@@ -357,6 +359,7 @@ def main():
             time.sleep(60)
             try:
                 find_repos(True)
+                backup_tick()
                 trim_memory()
                 if sshd["p"] is not None and sshd["p"].poll() is not None:
                     print("SSH intégré arrêté : redémarrage.", flush=True)

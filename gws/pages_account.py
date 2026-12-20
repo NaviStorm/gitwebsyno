@@ -15,9 +15,12 @@ from .accounts import (
     list_users, me, namespaces, need_admin, note_fail, org_members, org_teams, password_login,
     ROLE_LABEL, ROLE_NAMES, session_cookie, session_create, session_delete, set_password, throttled,
     token_create, TOKEN_DAYS, user_count)
+from .backup import (
+    BACKUP_DIR, dest_ok as bk_dest_ok, listing as bk_listing, run as bk_run, save_settings as bk_save,
+    settings as bk_settings, status as bk_status)
 from .mail import explain, last_status, mail_ready, save_smtp_settings, SECURITY, send_now, smtp_settings, status_text
 from .web import (
-    admin_tabs, audit_box, auth_page, avatar, flash_from, ICON_KEY, ICON_ORG, ICON_REPO, mini_form, page,
+    admin_tabs, audit_box, auth_page, avatar, flash_from, human_size, ICON_KEY, ICON_ORG, ICON_REPO, mini_form, page,
     page_error, safe_next, user_select, when)
 
 
@@ -220,6 +223,16 @@ def post_admin(rest, f):
             write_authorized_keys()
             return redirect("/-/admin?" + urlencode({"msg": T("Compte {name} supprimé.", name=u["username"])}))
         raise NotFound(T("Action inconnue"))
+    if rest == "backup":
+        try:
+            hour, keep = int(f.get("hour", "3")), int(f.get("keep", "7"))
+        except ValueError:
+            hour, keep = 3, 7
+        bk_save(bool(f.get("enabled")), hour, keep)
+        if f.get("do") == "now":
+            ok, msg = bk_run("manual")
+            return redirect("/-/admin/backup?" + urlencode({"msg" if ok else "err": msg}))
+        return redirect("/-/admin/backup?" + urlencode({"msg": T("Réglages de sauvegarde enregistrés.")}))
     if rest == "mail":
         back = "/-/admin/mail?"
         # Le test enregistre d'abord le formulaire : il utilise donc les valeurs affichées, pas d'anciennes valeurs.
@@ -258,6 +271,40 @@ def post_admin(rest, f):
             return redirect("/-/admin/orgs?" + urlencode({"err": str(ex)}))
         return redirect(f"/{quote(name)}?" + urlencode({"msg": T("Organisation {name} créée.", name=name)}))
     raise NotFound(T("Page introuvable"))
+
+
+def page_admin_backup(q):
+    need_admin()
+    s = bk_settings()
+    st = bk_status()
+    why = bk_dest_ok()
+    hours = "".join(f'<option value="{h}"{" selected" if h == s["hour"] else ""}>{h:02d}:00</option>' for h in range(24))
+    last = ""
+    if st:
+        last = (f'<p class="{"ok" if st.get("ok") else "ko"}">' + (f'✓ ' if st.get("ok") else "⚠ ")
+                + T("Dernière sauvegarde {when} : {msg}", when=when(st.get("at")), msg=e(st.get("msg", "")))
+                + (f' · {human_size(st["size"])}' if st.get("size") else "") + (f' · {st["secs"]} s' if st.get("secs") is not None else "")
+                + "</p>")
+    backups = bk_listing()
+    rows = "".join(f'<tr><td class="n mono">{e(n)}</td><td class="right muted">{human_size(size)}</td>'
+                   f'<td class="right muted">{when(w) if w else ""}</td></tr>' for n, size, w in backups)
+    body = (flash_from(q) + f'<div class="box setting"><div class="boxhead"><b>{T("Sauvegarde automatique")}</b></div><div class="pad">'
+            + (f'<div class="flash warn">{e(why)}</div>' if why else
+               f'<p class="muted">{T("Destination :")} <span class="mono">{e(BACKUP_DIR)}</span></p>')
+            + last
+            + '<form method="post" action="/-/admin/backup">'
+              f'<label><input type="checkbox" name="enabled" value="1"{" checked" if s["enabled"] else ""}> '
+              f'{T("Sauvegarder chaque jour les dépôts et la base")}</label>'
+              f'<div class="grid2"><div><label class="lbl">{T("Heure")} <span class="muted">{T("(heure du conteneur, variable TZ)")}</span></label>'
+              f'<select name="hour">{hours}</select></div>'
+              f'<div><label class="lbl">{T("Sauvegardes gardées")}</label><input type="number" name="keep" min="1" max="90" value="{s["keep"]}"></div></div>'
+              f'<div class="bar" style="margin:12px 0 0"><span class="grow"></span>'
+              f'<button class="btn" name="do" value="now"{" disabled" if why else ""}>{T("Sauvegarder maintenant")}</button>'
+              f'<button class="btn green" name="do" value="save">{T("Enregistrer")}</button></div></form></div></div>'
+            + f'<div class="box"><div class="boxhead"><b>{T("Sauvegardes")}</b> <span class="count">{len(backups)}</span></div>'
+            + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else f'<div class="empty">{T("Aucune sauvegarde.")}</div>')
+            + "</div>")
+    return page(T("Administration · Sauvegarde"), body, admin_tabs("backup"))
 
 
 def page_admin_mail(q):
