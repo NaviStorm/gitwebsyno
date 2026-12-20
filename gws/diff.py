@@ -139,7 +139,10 @@ def diff_view():
     return "split" if getattr(REQ, "diff", "") == "split" else "unified"
 
 
-def render_diff(files, truncated):
+def render_diff(files, truncated, notes=None, commentable=False):
+    """notes : {(fichier, "old"|"new", ligne): html} affiché sous la ligne (commentaires de revue).
+    commentable : bouton « + » sur chaque ligne pour commenter (vue unifiée)."""
+    notes = notes or {}
     if not files:
         return f'<div class="box empty">{T("Aucune différence.")}</div>'
     split = diff_view() == "split"
@@ -180,6 +183,9 @@ def render_diff(files, truncated):
                     (lk, lo, lh), (rk, rn, rh) = row
                     out.append(f'<tr><td class="ln {lk}">{"" if lo is None else lo}</td><td class="code {lk}">{lh}</td>'
                                f'<td class="ln {rk}">{"" if rn is None else rn}</td><td class="code {rk}">{rh}</td></tr>')
+                    for key in ((f["name"], "old", lo) if lk == "rem" else None, (f["name"], "new", rn) if rk in ("add", "ctx") else None):
+                        if key and key in notes:
+                            out.append(f'<tr class="lcrow"><td colspan="4">{notes[key]}</td></tr>')
                 out.append("</tbody></table>")
                 out.append("</details>")
                 continue
@@ -188,9 +194,17 @@ def render_diff(files, truncated):
                 if kind == "hunk":
                     out.append(f'<tr class="hunk"><td colspan="3">{e(text)}</td></tr>')
                 else:
-                    out.append(f'<tr class="{kind}"><td class="ln">{"" if o is None else o}</td>'
+                    side, ln = ("old", o) if kind == "rem" else ("new", n)
+                    data = ""
+                    if commentable and kind in ("add", "rem", "ctx") and ln is not None:
+                        data = (f' data-lc="1" data-path="{e(f["name"])}" data-side="{side}" data-line="{ln}"'
+                                f' data-code="{e(text[1:])}"')
+                    btn = '<button type="button" class="lcadd" title="' + T("Commenter cette ligne") + '">+</button>' if data else ""
+                    out.append(f'<tr class="{kind}"{data}><td class="ln">{"" if o is None else o}</td>'
                                f'<td class="ln">{"" if n is None else n}</td>'
-                               f'<td class="code">{e(text)}</td></tr>')
+                               f'<td class="code">{btn}{e(text)}</td></tr>')
+                    if (f["name"], side, ln) in notes:
+                        out.append(f'<tr class="lcrow"><td colspan="3">{notes[(f["name"], side, ln)]}</td></tr>')
             out.append("</tbody></table>")
         out.append("</details>")
     return "".join(out)

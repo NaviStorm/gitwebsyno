@@ -462,7 +462,19 @@ git pr "My title"
 ### Updating, reviewing, commenting
 - Pushing new commits to the source branch updates the PR. The diff is recomputed on each view.
 - PR page: **Conversation**, **Commits**, **Fichiers modifiés** (files changed, unified or side by side).
-- Any member with read access can comment. The PR author and members with write access can **edit**, **close**, **reopen** it or turn it back into a draft.
+- Any reporter (or higher) can comment. The PR author and developers can **edit**, **close**, **reopen** it or turn it back into a draft.
+
+### Commenting on a line and suggesting a change
+- **Fichiers modifiés** (Files changed) tab, unified view: hover a line, click the blue **+**, write your comment, **Comment**. The comment shows under the line, and in the **Conversation** with the file, line number and code. PR participants are emailed.
+- **Suggest a change** (added or unchanged lines) inserts a block:
+  ````
+  ```suggestion
+  new text of the line
+  ```
+  ````
+  It shows as a small "before / after" diff. **Apply suggestion** commits to the source branch, in the name of the person applying, with the suggestion's author as `Co-authored-by` (Developer role; source branch not protected, or direct push allowed). A suggestion may span several lines: they replace the commented line.
+- After new commits, a comment stays under its line as long as it keeps the same number and text; otherwise it only shows in the Conversation, marked **outdated**.
+- **Resolve** collapses the comment (the PR author, the comment's author, or a developer). An applied suggestion is resolved automatically.
 
 ### Requesting a review (from a person or a team)
 The PR's **Revues** (reviews) box: a member with write access picks a reviewer (a person with access to the repository, or **a team**) then **Demander une revue** (request a review). Anyone with access to the repository, except the author, can then **Approuver** (approve) or **Demander des modifications** (request changes), with an optional comment. When a member of the requested team answers, their review counts for the team. Each request's status (pending, approved, changes requested) shows in the box and in the conversation. If the repository requires an approved review, the merge button only appears once the PR is approved.
@@ -733,5 +745,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

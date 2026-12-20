@@ -394,7 +394,8 @@ def _notify_issue(issue_id, kind, actor, body):
 PR_VERB = TDict({"comment": "a commenté", "merged": "a fusionné la pull request", "closed": "a fermé la pull request",
                  "reopened": "a rouvert la pull request", "ready": "a marqué la pull request prête pour la revue",
                  "review_approved": "a approuvé la pull request", "review_changes": "a demandé des modifications",
-                 "review_requested": "vous demande de relire la pull request", "opened": "a ouvert la pull request"})
+                 "review_requested": "vous demande de relire la pull request", "opened": "a ouvert la pull request",
+                 "line_comment": "a commenté le code de la pull request"})
 
 
 def notify_pr(pr_id, kind, actor, body="", to=()):
@@ -414,7 +415,7 @@ def _notify_pr(pr_id, kind, actor, body, to):
             return
         p = dict(p)
         participants = {r["author"] for r in con.execute(
-            "SELECT DISTINCT author FROM events WHERE pr_id=? AND kind IN ('comment','review_approved','review_changes')",
+            "SELECT DISTINCT author FROM events WHERE pr_id=? AND kind IN ('comment','line_comment','review_approved','review_changes')",
             (pr_id,))}
         reviewers = {r["username"] for r in con.execute(
             "SELECT u.username FROM pr_reviews r JOIN users u ON u.id=r.user_id WHERE r.pr_id=?", (pr_id,))}
@@ -439,7 +440,7 @@ def _notify_pr(pr_id, kind, actor, body, to):
     def lines():
         out = [T("{actor} {verb} « {title} » (#{n}, {source} → {target}) dans {repo}.", actor=actor or T("Quelqu’un"),
                  verb=PR_VERB[kind], title=p["title"], n=p["number"], source=p["source"], target=p["target"], repo=p["repo"])]
-        if body and kind in ("comment", "opened", "review_approved", "review_changes"):
+        if body and kind in ("comment", "line_comment", "opened", "review_approved", "review_changes"):
             out += ["", _excerpt(body)]
         return out
 

@@ -79,10 +79,11 @@ def pr_event(pr_id, kind, author="", body="", notify_to=()):
     """Ajoute un événement à la PR et prévient par e-mail les personnes concernées (si l'envoi est configuré)."""
     t = now_iso()
     with _db_write, db() as con:
-        con.execute("INSERT INTO events(pr_id,kind,author,body,created) VALUES(?,?,?,?,?)",
-                    (pr_id, kind, author, body, t))
+        eid = con.execute("INSERT INTO events(pr_id,kind,author,body,created) VALUES(?,?,?,?,?)",
+                          (pr_id, kind, author, body, t)).lastrowid
         con.execute("UPDATE prs SET updated=? WHERE id=?", (t, pr_id))
     notify_pr(pr_id, kind, author, body, notify_to)
+    return eid
 
 
 def pr_update(pr_id, **fields):
