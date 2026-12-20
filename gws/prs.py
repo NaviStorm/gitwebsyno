@@ -1,6 +1,8 @@
 """Pull requests : base, fusion, API appelée par les hooks."""
 import os
+import shutil
 import subprocess
+import tempfile
 import traceback
 
 from .i18n import T, user_lang
@@ -171,6 +173,36 @@ def merge_check(repo, tsha, ssha):
     return "error", [p.stderr.decode("utf-8", "replace").strip()]
 
 
+def rebase_commits(repo, tsha, ssha, ident):
+    """Fusion « rebase » : rejoue les commits de la PR (sans les commits de fusion) au-dessus de la cible,
+    dans un clone temporaire. Les auteurs d'origine sont gardés ; le committer est la personne qui fusionne.
+    Renvoie le nouveau sommet, dont les objets sont rapatriés dans le dépôt (fetch, sans hook)."""
+    tmp = tempfile.mkdtemp(prefix="gws-rebase-")
+    env = dict(GIT_ENV, GIT_COMMITTER_NAME=ident["GIT_COMMITTER_NAME"], GIT_COMMITTER_EMAIL=ident["GIT_COMMITTER_EMAIL"])
+
+    def run(*args):
+        return subprocess.run(["git", "-C", tmp, *args], capture_output=True, env=env, timeout=300)
+    try:
+        p = subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", repo, tmp], capture_output=True, env=GIT_ENV, timeout=300)
+        if p.returncode:
+            raise PRError(p.stderr.decode("utf-8", "replace").strip())
+        run("checkout", "-q", "--detach", tsha)
+        commits = run("rev-list", "--reverse", "--no-merges", f"{tsha}..{ssha}").stdout.decode().split()
+        for c in commits:
+            p = run("cherry-pick", "--allow-empty", "--keep-redundant-commits", c)
+            if p.returncode:
+                run("cherry-pick", "--abort")
+                raise PRError(T("Rebase impossible : conflit en rejouant {sha}. Fusionnez autrement ou rebasez localement.", sha=c[:8]))
+        new = run("rev-parse", "HEAD").stdout.decode().strip()
+        run("branch", "-f", "gws-rebase", new)
+        p = subprocess.run(["git", "--git-dir", repo, "fetch", "-q", "--no-tags", tmp, "refs/heads/gws-rebase"], capture_output=True, env=GIT_ENV, timeout=300)
+        if p.returncode:
+            raise PRError(p.stderr.decode("utf-8", "replace").strip())
+        return new
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def do_merge(name, repo, pr, method, who, delete_branch=False):
     if not repo_writable(repo):
         raise PRError(T("Les dépôts sont montés en lecture seule."))
@@ -198,6 +230,8 @@ def do_merge(name, repo, pr, method, who, delete_branch=False):
                 if not is_ancestor(repo, tsha, ssha):
                     raise PRError(T("Avance rapide impossible : la cible a divergé."))
                 new = ssha
+            elif method == "rebase":
+                new = rebase_commits(repo, tsha, ssha, ident)
             else:
                 p = subprocess.run(["git", "--git-dir", repo, "merge-tree", "--write-tree", "--no-messages",
                                     tsha, ssha], capture_output=True, env=GIT_ENV, timeout=120)

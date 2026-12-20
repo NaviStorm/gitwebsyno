@@ -218,7 +218,8 @@ def merge_box(name, repo, pr):
     denied = merge_denied(name, repo, pr["target"], pr)
     if denied:
         return f'<div class="mergebox draft"><div><b>✓ {T("Aucun conflit.")}</b> {e(denied)}</div></div>'
-    methods = [("merge", T("Commit de fusion")), ("squash", T("Squash (un seul commit)"))]
+    methods = [("merge", T("Commit de fusion")), ("squash", T("Squash (un seul commit)")),
+               ("rebase", T("Rebase (commits rejoués sur la cible, sans commit de fusion)"))]
     if status == "ff":
         methods.append(("ff", T("Avance rapide (sans commit de fusion)")))
     opts = "".join(f'<option value="{k}">{e(v)}</option>' for k, v in methods)
