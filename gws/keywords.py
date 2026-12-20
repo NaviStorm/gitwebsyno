@@ -135,7 +135,7 @@ def push_issue(name, opts, who):
         return []
     u = get_user(who)
     if not u or Access(u).repo(name) < ISSUES:
-        return [T("Demande ignorée : {who} n'a pas le rôle Demandes sur ce dépôt.", who=who)]
+        return [T("Demande ignorée : {who} n'a pas le rôle Planificateur (ou plus) sur ce dépôt.", who=who)]
     out = []
     assignee = o.get("assignee", "")
     if assignee:

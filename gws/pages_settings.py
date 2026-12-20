@@ -16,7 +16,7 @@ from .pages_issues import clean_labels
 from .webhooks import EVENTS as WH_EVENTS, hooks_of, KINDS as WH_KINDS, test_hook, URL_RE as WH_URL, valid_lang as wh_lang
 from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
-    acc, db_forget_repo, get_user, me, move_repo, need_repo, ns_kind, repo_ns, ROLE_LABEL, ROLES,
+    acc, db_forget_repo, get_user, MAINTAIN, me, move_repo, need_repo, ns_kind, OWNER, repo_ns, ROLE_LABEL, ROLES,
     audit, audit_rows, repo_access_list, role_tr, rule_labels, rule_ref, tr, team_label, team_url, teams_for_repo)
 from .web import (
     branch_select, flash_from, ICON_KEY, ICON_TEAM, mini_form, page, repo_header, role_select,
@@ -28,8 +28,13 @@ from .web import (
 VALID_REPO_NAME = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){0,2}$")
 
 
+OWNER_SECTIONS = ("rename", "transfer", "archive", "delete")  # réservées au rôle Propriétaire
+
+
 def page_settings(name, repo, q):
-    need_repo(name, 3)
+    is_owner = need_repo(name, MAINTAIN) >= OWNER
+    # Un mainteneur ne donne pas le rôle Propriétaire et ne touche pas aux accès Propriétaire.
+    grant = None if is_owner else [k for k in ROLES if k != "owner"]
     heads = refs(repo)
     default = default_branch(repo, heads)
     writable = repo_writable(repo)
@@ -43,6 +48,8 @@ def page_settings(name, repo, q):
     kind = ns_kind(ns) if ns else None
 
     def section(sec, title, inner, danger=False):
+        if sec in OWNER_SECTIONS and not is_owner:
+            return ""
         return (f'<form method="post" action="{act}" class="box setting{" danger" if danger else ""}">'
                 f'<input type="hidden" name="section" value="{sec}"><div class="boxhead"><b>{title}</b></div>'
                 f'<div class="pad">{inner}</div></form>')
@@ -96,16 +103,21 @@ def page_settings(name, repo, q):
             "SELECT t.id, t.org, t.name, r.role FROM repo_teams r JOIN teams t ON t.id=r.team_id WHERE r.repo=? "
             "ORDER BY t.org, t.name", (name,))]
     rows = ""
+    def locked(role):
+        return f'<span class="badge">{ROLE_LABEL[role]}</span>' if grant is not None and role not in grant else ""
+
     for u in rusers:
         rows += (f'<tr><td class="n">{who_html(u["username"])}</td><td class="right">'
-                 + mini_form(act, {"section": "access", "do": "set_user", "user": u["username"]}, role_select("role", u["role"], submit=True), T("Changer"), "btn hidden-js")
-                 + mini_form(act, {"section": "access", "do": "del_user", "user": u["username"]}, "", T("Retirer"), "btn red")
+                 + (locked(u["role"]) or
+                    mini_form(act, {"section": "access", "do": "set_user", "user": u["username"]}, role_select("role", u["role"], submit=True, allowed=grant), T("Changer"), "btn hidden-js")
+                    + mini_form(act, {"section": "access", "do": "del_user", "user": u["username"]}, "", T("Retirer"), "btn red"))
                  + "</td></tr>")
     for tm in rteams:
         rows += (f'<tr><td class="n">{ICON_TEAM}<a href="{team_url(tm)}"><b>{e(team_label(tm))}</b></a>'
                  f'<span class="badge">{T("équipe")}</span></td><td class="right">'
-                 + mini_form(act, {"section": "access", "do": "set_team", "team": tm["id"]}, role_select("role", tm["role"], submit=True), T("Changer"), "btn hidden-js")
-                 + mini_form(act, {"section": "access", "do": "del_team", "team": tm["id"]}, "", T("Retirer"), "btn red")
+                 + (locked(tm["role"]) or
+                    mini_form(act, {"section": "access", "do": "set_team", "team": tm["id"]}, role_select("role", tm["role"], submit=True, allowed=grant), T("Changer"), "btn hidden-js")
+                    + mini_form(act, {"section": "access", "do": "del_team", "team": tm["id"]}, "", T("Retirer"), "btn red"))
                  + "</td></tr>")
     inherit = {"org": T("Les membres et les équipes de l'organisation {org} ont aussi accès selon leur rôle.",
                         org=f'<a href="/{quote(ns)}">{e(ns)}</a>'),
@@ -122,9 +134,9 @@ def page_settings(name, repo, q):
              + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else f'<div class="empty">{T("Aucun utilisateur ni équipe ajouté directement.")}</div>')
              + f'<div class="pad" style="border-top:1px solid var(--border)"><p class="muted small" style="margin-top:0">{inherit} '
              f'{T("Quand plusieurs droits s'appliquent, c'est le plus élevé qui compte.")}</p><div class="bar" style="margin:0">'
-             + (mini_form(act, {"section": "access", "do": "add_user"}, usel + role_select("role", "write"), T("Ajouter l'utilisateur"), "btn green") if usel else "")
+             + (mini_form(act, {"section": "access", "do": "add_user"}, usel + role_select("role", "developer", allowed=grant), T("Ajouter l'utilisateur"), "btn green") if usel else "")
              + (mini_form(act, {"section": "access", "do": "add_team"},
-                          f'<select name="team" required><option value="">{T("— équipe —")}</option>{topts}</select>' + role_select("role", "write"),
+                          f'<select name="team" required><option value="">{T("— équipe —")}</option>{topts}</select>' + role_select("role", "developer", allowed=grant),
                           T("Ajouter l'équipe"), "btn green") if topts else "")
              + "</div>" + ("" if topts else f'<p class="muted small" style="margin-bottom:0">{no_team}</p>') + "</div></div>")
     people = repo_access_list(name)
@@ -347,7 +359,7 @@ def post_webhooks(name, f, done):
 
 
 def post_settings(name, repo, f):
-    need_repo(name, 3)
+    is_owner = need_repo(name, MAINTAIN) >= OWNER
     back = url(name, "settings")
 
     def done(msg=None, err=None, to=None):
@@ -355,15 +367,22 @@ def post_settings(name, repo, f):
 
     sec = f.get("section")
     do = f.get("do", "")
+    if sec in OWNER_SECTIONS and not is_owner:
+        raise PermissionError(T("Réservé aux propriétaires du dépôt."))
     if sec == "access":
-        role = f.get("role", "read")
+        role = f.get("role", "reporter")
         if do in ("add_user", "set_user", "add_team", "set_team") and role not in ROLES:
             return done(err=T("Rôle invalide."))
+        if not is_owner and do in ("add_user", "set_user", "add_team", "set_team") and role == "owner":
+            return done(err=T("Seul un propriétaire peut donner le rôle Propriétaire."))
         with _db_write, db() as con:
             if do in ("add_user", "set_user", "del_user"):
                 u = get_user(f.get("user", ""))
                 if not u:
                     return done(err=T("Utilisateur introuvable."))
+                cur = con.execute("SELECT role FROM repo_users WHERE repo=? AND user_id=?", (name, u["id"])).fetchone()
+                if not is_owner and cur and cur["role"] == "owner":
+                    return done(err=T("Seul un propriétaire peut modifier l'accès d'un propriétaire."))
                 if do == "del_user":
                     con.execute("DELETE FROM repo_users WHERE repo=? AND user_id=?", (name, u["id"]))
                     audit(con, "a retiré l'accès direct de {user} à {repo}", repo=name, user=u["username"])
@@ -377,6 +396,9 @@ def post_settings(name, repo, f):
                 except ValueError:
                     tid = 0
                 t = con.execute("SELECT * FROM teams WHERE id=?", (tid,)).fetchone()
+                cur = con.execute("SELECT role FROM repo_teams WHERE repo=? AND team_id=?", (name, tid)).fetchone()
+                if not is_owner and cur and cur["role"] == "owner":
+                    return done(err=T("Seul un propriétaire peut modifier l'accès d'un propriétaire."))
                 if do == "del_team":
                     con.execute("DELETE FROM repo_teams WHERE repo=? AND team_id=?", (name, tid))
                     if t:
@@ -436,7 +458,7 @@ def post_settings(name, repo, f):
                 old = (gconf(repo, "gitwebsyno.protected"), merge_rule(repo), push_rule(repo), review_required(repo))
                 for key, field in (("gitwebsyno.mergers", "mergers"), ("gitwebsyno.pushers", "pushers")):
                     rule = f.get(field, "")
-                    if rule in ("owners",) or re.fullmatch(r"team:\d+", rule):
+                    if rule in ("owners", "maintainers") or re.fullmatch(r"team:\d+", rule):
                         git(repo, "config", key, rule)
                     else:
                         git(repo, "config", "--unset", key, check=False)

@@ -1,7 +1,7 @@
 """Releases : notes de version liées à un tag, archives zip et tar.gz.
 
-Droits : Lecture = voir et télécharger ; Écriture = créer (et créer le tag), modifier, supprimer une release ;
-Propriétaire = aussi supprimer le tag.
+Droits : Rapporteur = voir et télécharger ; Développeur = créer (et créer le tag), modifier, supprimer une release ;
+Mainteneur = aussi supprimer le tag.
 """
 import re
 from urllib.parse import urlencode
@@ -11,7 +11,7 @@ from .config import e, GitError, MERGE_EMAIL, NotFound, redirect, url
 from .db import _db_write, db, now_iso
 from .gitrepo import (
     branch_sha, default_branch, fix_ownership, git, is_archived, refs, repo_lock, repo_writable, resolve, VALID_BRANCH)
-from .accounts import acc, get_user, me, need_repo
+from .accounts import acc, get_user, MAINTAIN, me, need_repo
 from .webhooks import fire_release
 from .web import flash_from, ICON_TAG, md_block, md_textarea, mini_form, page, repo_header, when, who_html
 
@@ -181,7 +181,7 @@ def post_release(name, repo, sub, f):
     if sub == "delete":
         with _db_write, db() as con:
             con.execute("DELETE FROM releases WHERE repo=? AND tag=?", (name, tag))
-        if f.get("delete_tag") == "1" and acc().repo(name) >= 3:
+        if f.get("delete_tag") == "1" and acc().repo(name) >= MAINTAIN:
             git(repo, "update-ref", "-d", f"refs/tags/{tag}", check=False)
             fix_ownership(repo)
         return redirect(back + "?" + urlencode({"msg": T("Release {tag} supprimée.", tag=tag)}))

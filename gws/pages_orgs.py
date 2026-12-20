@@ -130,9 +130,9 @@ def page_org_members(org, q):
     if owner:
         sel = user_select("user", [m["username"] for m in org_members(org)])
         body += (f'<div class="box"><div class="boxhead"><b>{T("Ajouter un membre")}</b></div><div class="pad">'
-                 + (mini_form(act, {"do": "add"}, sel + role_select("role", "write"), T("Ajouter"), "btn green") if sel
+                 + (mini_form(act, {"do": "add"}, sel + role_select("role", "developer"), T("Ajouter"), "btn green") if sel
                     else f'<span class="muted">{T("Tous les utilisateurs sont déjà membres. Créez des comptes dans Administration.")}</span>')
-                 + f'<p class="muted small">{T("Lecture : voir et commenter. Écriture : pousser, ouvrir et fusionner des PR. Propriétaire : paramètres, membres, équipes, création et suppression de dépôts.")}</p></div></div>')
+                 + f'<p class="muted small">{T("Invité : demandes et tableau. Planificateur : gérer les demandes. Rapporteur : lire et cloner le code. Développeur : pousser, ouvrir et fusionner des PR. Mainteneur : paramètres des dépôts. Propriétaire : tout, dont membres, équipes, création et suppression de dépôts.")}</p></div></div>')
     return page(f"{T('Membres')} · {org}", body, ns_header(org, "org", "members"))
 
 
@@ -223,7 +223,7 @@ def page_team(org, tname, q):
                        if (not org or n.startswith(org + "/")) and n not in have)
         if opts:
             body += (f'<div class="pad">' + mini_form(act, {"do": "add_repo"},
-                     f'<select name="repo" required><option value="">{T("— dépôt —")}</option>{opts}</select>' + role_select("role", "write"),
+                     f'<select name="repo" required><option value="">{T("— dépôt —")}</option>{opts}</select>' + role_select("role", "developer"),
                      T("Ajouter"), "btn green") + "</div>")
     body += "</div>"
     if maint:
@@ -333,7 +333,7 @@ def post_team(org, rest, f, done, full):
                 con.execute("DELETE FROM repo_teams WHERE repo=? AND team_id=?", (rname, t["id"]))
                 audit(con, "a retiré l'accès de l'équipe {team} à {repo}", repo=rname, team_id=t["id"], team=label)
             else:
-                role = f.get("role", "read")
+                role = f.get("role", "reporter")
                 if role not in ROLES:
                     return done(err=T("Rôle invalide."), to=here)
                 con.execute("INSERT OR REPLACE INTO repo_teams(repo,team_id,role) VALUES(?,?,?)", (rname, t["id"], role))
@@ -397,7 +397,7 @@ def post_org(org, rest, f):
                 return done(err=T("Utilisateur introuvable."))
             with _db_write, db() as con:
                 if do in ("add", "set"):
-                    role = f.get("role", "read")
+                    role = f.get("role", "reporter")
                     if role not in ROLES:
                         return done(err=T("Rôle invalide."))
                     con.execute("INSERT OR REPLACE INTO org_members(org,user_id,role) VALUES(?,?,?)", (org, u["id"], role))

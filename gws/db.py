@@ -282,6 +282,10 @@ def db():
             con.execute("ALTER TABLE users ADD COLUMN browser_lang TEXT NOT NULL DEFAULT ''")
             # Comptes créés quand l'interface n'existait qu'en français : e-mails en français jusqu'à leur prochaine visite.
             con.execute("UPDATE users SET browser_lang='fr'")
+        # Rôles GitLab (2026.12.20.25) : Lecture et Demandes → Rapporteur, Écriture → Développeur ; Propriétaire inchangé.
+        for table in ("repo_users", "repo_teams", "org_members", "teams"):
+            con.execute(f"UPDATE {table} SET role=CASE role WHEN 'write' THEN 'developer' ELSE 'reporter' END "
+                        "WHERE role IN ('read','issues','write')")
         con.commit()
         _db_ready = True
     return con

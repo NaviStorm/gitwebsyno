@@ -207,7 +207,7 @@ def mentions(text):
     return {m.rstrip(".").lower() for m in MENTION_RE.findall(text or "")}
 
 
-def _recipients(repo, usernames, actor):
+def _recipients(repo, usernames, actor, min_level=1):
     """Comptes à prévenir parmi usernames (insensible à la casse) :
     ({username: (e-mail, nom, langue)}, [raisons des personnes écartées (_why)], pour le diagnostic)."""
     from .accounts import repo_access_list
@@ -218,7 +218,7 @@ def _recipients(repo, usernames, actor):
         skipped.append(_why("{user} : auteur de l'action", user=actor))
     if not wanted:
         return {}, skipped
-    allowed = {p["username"].lower() for p in repo_access_list(repo) if p["level"] >= 1}
+    allowed = {p["username"].lower() for p in repo_access_list(repo) if p["level"] >= min_level}
     out, seen = {}, set()
     with db() as con:
         for r in con.execute("SELECT * FROM users"):
@@ -288,7 +288,8 @@ def _notify(repo, default_why, number, title, link, thread, lines, people, actor
     kind_label = "demande" if "demande" in default_why else "pull request"
     reasons = {k.lower(): v for k, v in (reasons or {}).items()}
     people = _expand_teams(repo, people, reasons)
-    rcpt, skipped = _recipients(repo, people, actor)
+    # Demandes : visibles dès le rôle Invité ; pull requests : Rapporteur ou plus.
+    rcpt, skipped = _recipients(repo, people, actor, 0.5 if kind_label == "demande" else 1)
     for u in [u for u in rcpt if u.lower() in exclude]:
         del rcpt[u]
         skipped.append(_why("{user} : désabonné(e) de cette {kind}", user=u, kind=kind_label))

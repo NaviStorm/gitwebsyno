@@ -159,7 +159,7 @@ def page_admin_user(username, q):
     addable = [r for r in sorted(known, key=str.lower) if r not in direct]
     add_form = (mini_form(act, {"do": "repo_set"},
                           '<select name="repo" required><option value="">' + T("— dépôt —") + "</option>"
-                          + "".join(f'<option value="{e(r)}">{e(r)}</option>' for r in addable) + "</select>" + role_select("role", "write"),
+                          + "".join(f'<option value="{e(r)}">{e(r)}</option>' for r in addable) + "</select>" + role_select("role", "developer"),
                           T("Donner accès"), "btn green") if addable else "")
     chk = lambda k: " checked" if u[k] else ""  # noqa: E731
     body = flash_from(q) + f'<h2 style="margin-top:0">{avatar(u["username"])} {e(u["username"])}</h2>'

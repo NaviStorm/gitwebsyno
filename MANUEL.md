@@ -216,17 +216,23 @@ L'accueil liste tes organisations, puis les dépôts hors organisation que tu pe
 
 ## 4. Rôles, équipes et accès aux dépôts
 
-### Les quatre rôles
+### Les six rôles (comme GitLab)
 | Rôle | Ce qu'il permet |
 |---|---|
-| **Lecture** | Voir le code, les PR et les demandes, cloner, commenter |
-| **Demandes** | En plus : créer, modifier, assigner, étiqueter, fermer et rouvrir les demandes (issues), sans pouvoir les supprimer. Pas de push |
-| **Écriture** | En plus : pousser sur les branches non protégées, ouvrir, modifier, fermer et fusionner des PR |
-| **Propriétaire** | En plus : paramètres du dépôt (accès, branches, clés de déploiement, renommage, transfert, suppression). Sur une organisation : membres, équipes, création de dépôts |
+| **Invité** | Voir les demandes et le tableau Kanban, créer des demandes, commenter, réagir. **Pas d'accès au code** (ni clone, ni PR, ni releases) |
+| **Planificateur** | En plus : modifier, assigner, étiqueter, jalonner, fermer et rouvrir les demandes, déplacer les cartes du tableau |
+| **Rapporteur** | En plus : voir et cloner le code, les commits, les PR, les releases et la CI. Pas de push |
+| **Développeur** | En plus : pousser sur les branches non protégées, ouvrir, modifier, fermer et fusionner des PR, créer des releases |
+| **Mainteneur** | En plus : paramètres du dépôt (accès, branches protégées, webhooks, modèles, clés de déploiement), sauf le rôle Propriétaire ; fusion et push sur les branches protégées réservées aux mainteneurs |
+| **Propriétaire** | Tout : en plus, renommer, transférer, archiver, supprimer le dépôt, supprimer des demandes, donner le rôle Propriétaire. Sur une organisation : membres, équipes, création de dépôts |
+
+Les anciens rôles ont été convertis automatiquement (version 2026.12.20.25) : **Lecture** et **Demandes** → **Rapporteur**, **Écriture** → **Développeur**, **Propriétaire** inchangé. Les jetons d'accès en écriture suivent le rôle de leur propriétaire ; ceux en lecture seule s'arrêtent au rôle Rapporteur.
+
+Sur les branches protégées (**Paramètres → Branches**), « Qui peut fusionner » et « Qui peut pousser directement » proposent : développeurs, mainteneurs et propriétaires ; **mainteneurs et propriétaires** ; propriétaires seulement ; ou une équipe.
 
 ### Où donner un rôle
 - **Sur toute l'organisation** : onglet **Membres** de l'organisation (un utilisateur), ou rôle d'une **équipe** « sur toute l'organisation ».
-- **Sur un seul dépôt** : dépôt → **Paramètres → Accès**. On y ajoute **un utilisateur** ou **une équipe**, chacun avec son rôle. On y choisit parmi les **équipes globales** et, pour un dépôt d'organisation, les équipes de cette organisation. Le rôle (lecture, écriture, propriétaire) se choisit équipe par équipe.
+- **Sur un seul dépôt** : dépôt → **Paramètres → Accès**. On y ajoute **un utilisateur** ou **une équipe**, chacun avec son rôle. On y choisit parmi les **équipes globales** et, pour un dépôt d'organisation, les équipes de cette organisation. Le rôle (Invité à Propriétaire) se choisit équipe par équipe.
 - **Depuis la fiche d'un utilisateur** : **Administration → Utilisateurs → (nom)**, section **Accès**. Chaque dépôt où il a un accès direct a un menu de rôle (le changement s'applique tout de suite) et un bouton **Retirer** ; **Donner accès** l'ajoute à un autre dépôt. Les accès venant d'une équipe y sont indiqués (« par l'équipe … ») mais se gèrent dans l'équipe. Chaque changement est noté dans le **Journal**.
 - **Dans une équipe** : page de l'équipe → **Dépôts** (ajouter un dépôt avec un rôle ; administrateurs et propriétaires de l'organisation).
 
@@ -312,7 +318,7 @@ git remote set-url origin ssh://git@mon-nas.example:2222/novaos/novaos.git
 ## 7. Les demandes (issues)
 Onglet **Demandes** d'un dépôt : bugs, idées, tâches. Chaque demande a un numéro (`#1`, `#2`…), un titre, une description en Markdown, des commentaires, des étiquettes et une personne assignée.
 
-- **Nouvelle demande** : titre, description, étiquettes séparées par des virgules (`bug, idée, urgent`), personne assignée (parmi celles qui ont au moins le rôle Demandes).
+- **Nouvelle demande** : titre, description, étiquettes séparées par des virgules (`bug, idée, urgent`), personne assignée (parmi celles qui ont au moins le rôle Planificateur ; un invité ne peut pas assigner).
 - **Page d'une demande** (présentée comme sur GitHub) :
   - en haut, le titre et son numéro, le bouton **Modifier** (titre et description ; aussi accessible par le crayon à côté du titre et par **✎ Modifier** dans l'en-tête de la description), le bouton **Nouvelle demande**, puis l'état (Ouverte / Fermée), l'auteur et le nombre de commentaires ;
   - à gauche, la description (encadrée en bleu, comme chaque message de l'auteur de la demande), puis le fil : commentaires et événements (« X s'est assigné(e) la demande », « a changé les étiquettes », « a ajouté la demande au jalon v1.0 », « a fermé la demande »…), chacun avec son icône ;
@@ -326,7 +332,7 @@ Onglet **Demandes** d'un dépôt : bugs, idées, tâches. Chaque demande a un nu
 - **Supprimer** (**Supprimer la demande**, en bas de la colonne de droite) : réservé aux propriétaires du dépôt. La suppression efface aussi les commentaires et reste inscrite dans l'historique des accès du dépôt.
 - Dépôt archivé : les demandes restent visibles, en lecture seule.
 - **Répondre** : bouton **↩ Répondre** dans l'en-tête de la description, de chaque commentaire et de chaque réponse (et en bas de chaque fil). Les réponses s'affichent en retrait, comme un fil. Répondre à une réponse ajoute au même fil et prépare `@auteur`. **Commenter** (en bas de page) ajoute un nouveau commentaire, hors fil.
-- **Modifier un commentaire** : bouton **✎ Modifier** sur tes propres commentaires et réponses (quel que soit ton rôle). Le texte modifié porte la mention « (modifié) ». Seul l'auteur peut modifier un commentaire. La description de la demande se modifie avec le bouton **Modifier** en haut de page (rôle Demandes ou plus).
+- **Modifier un commentaire** : bouton **✎ Modifier** sur tes propres commentaires et réponses (quel que soit ton rôle). Le texte modifié porte la mention « (modifié) ». Seul l'auteur peut modifier un commentaire. La description de la demande se modifie avec le bouton **Modifier** en haut de page (rôle Planificateur ou plus).
 - **Supprimer un commentaire** : bouton **🗑 Supprimer** (avec confirmation), visible par l'auteur du commentaire et par les administrateurs, et par personne d'autre. Un commentaire qui a des réponses est remplacé par « Commentaire supprimé… » pour garder le fil. La suppression du commentaire de quelqu'un d'autre par un administrateur est inscrite dans l'historique des accès du dépôt.
 
 ### Écrire : barre Markdown et @mentions
@@ -336,17 +342,17 @@ Tape **@** : la liste s'affiche et se filtre au fil de la frappe. D'abord les **
 
 Mentionner une équipe envoie un e-mail à **tous ses membres** (s'ils ont une adresse et les notifications activées). Une demande peut aussi être **assignée à une équipe** qui a accès au dépôt (liste « Assignée à ») : tous ses membres sont alors prévenus. Quand l'assignation change ou est retirée, l'ancien assigné (la personne, ou chaque membre de l'équipe) reçoit aussi un e-mail.
 
-| Action | Lecture | Demandes | Écriture | Propriétaire |
+| Action | Invité | Planificateur | Rapporteur, Développeur, Mainteneur | Propriétaire |
 |---|---|---|---|---|
-| Voir, commenter | ✓ | ✓ | ✓ | ✓ |
-| Créer, modifier, assigner, étiqueter, jalon, fermer, rouvrir | | ✓ | ✓ | ✓ |
+| Voir, créer, commenter | ✓ | ✓ | ✓ | ✓ |
+| Modifier, assigner, étiqueter, jalon, fermer, rouvrir | | ✓ | ✓ | ✓ |
 | Supprimer | | | | ✓ |
 
 ### Modèles de demande
 **Nouvelle demande** propose d'abord de choisir un modèle (comme sur GitHub) : il pré-remplit le titre, la description et les étiquettes. **Ouvrir une demande vierge** passe outre.
 
 - Sans réglage, deux modèles par défaut : **Signaler un bug** (étiquette `bug`, sections « Ce qui se passe », « Ce qui devrait se passer », « Pour reproduire »…) et **Proposer une évolution** (étiquette `évolution`).
-- **Paramètres → Modèles de demande** (propriétaires) : ajoute tes modèles (nom, description courte, début du titre comme `[Bug] `, étiquettes, texte proposé), modifie-les ou supprime-les. Dès qu'un dépôt a ses propres modèles, ceux par défaut ne sont plus proposés. **Ne pas proposer les modèles par défaut** ouvre directement le formulaire vierge.
+- **Paramètres → Modèles de demande** (mainteneurs et propriétaires) : ajoute tes modèles (nom, description courte, début du titre comme `[Bug] `, étiquettes, texte proposé), modifie-les ou supprime-les. Dès qu'un dépôt a ses propres modèles, ceux par défaut ne sont plus proposés. **Ne pas proposer les modèles par défaut** ouvre directement le formulaire vierge.
 - Les fichiers `.github/ISSUE_TEMPLATE/*.md` (ou `.gitwebsyno/ISSUE_TEMPLATE/*.md`) de la branche par défaut sont aussi lus, avec leur en-tête habituel :
 
 ```
@@ -360,7 +366,7 @@ Votre question :
 ```
 
 ### Réactions
-Sous la description et sous chaque commentaire, le bouton **☺⁺** ajoute une réaction : 👍 👎 😄 🎉 😕 ❤️ 🚀 👀. Un clic sur une réaction existante l'ajoute ou la retire ; le survol montre qui a réagi. Il suffit du rôle Lecture. Les réactions n'envoient pas d'e-mail.
+Sous la description et sous chaque commentaire, le bouton **☺⁺** ajoute une réaction : 👍 👎 😄 🎉 😕 ❤️ 🚀 👀. Un clic sur une réaction existante l'ajoute ou la retire ; le survol montre qui a réagi. Il suffit du rôle Invité. Les réactions n'envoient pas d'e-mail.
 
 ### Tableau Kanban
 Onglet **Tableau Kanban** du dépôt, à droite de **Demandes** (ou bouton **▦ Tableau Kanban** dans la liste des demandes ; adresse `…/-/board`). Trois colonnes :
@@ -373,7 +379,7 @@ Onglet **Tableau Kanban** du dépôt, à droite de **Demandes** (ou bouton **▦
 
 - **Glisse une carte** d'une colonne à l'autre, ou utilise ses flèches **←** **→** (pratique sur téléphone). Vers **Fait**, la demande est fermée ; depuis **Fait**, elle est rouverte. Chaque déplacement apparaît dans le fil de la demande (« a déplacé la demande dans « En cours » »).
 - Les filtres par étiquette ou par jalon de la liste s'appliquent aussi au tableau.
-- Déplacer une carte demande le rôle Demandes (ou plus), comme fermer une demande. Avec le rôle Lecture, le tableau est en lecture seule.
+- Déplacer une carte demande le rôle Planificateur (ou plus), comme fermer une demande. Avec le rôle Invité, le tableau est en lecture seule.
 - Une demande fermée par un commit (`Fixes #12`) passe toute seule dans **Fait**.
 
 ### Fermer une demande depuis un commit
@@ -401,11 +407,11 @@ git push -o issue=12 -o issue.assignee=marie origin ma-branche
 | `issue.title=…` | crée une demande avec ce titre |
 | `issue.description=…` | sa description (`\n` pour un retour à la ligne) ; sur une demande existante, ajoute un commentaire |
 | `issue.labels=bug,urgent` | ses étiquettes |
-| `issue.assignee=pseudo` | l'assigne (une personne qui a au moins le rôle Demandes) |
+| `issue.assignee=pseudo` | l'assigne (une personne qui a au moins le rôle Planificateur) |
 | `issue.milestone=v1.0` | son jalon |
 | `issue=12` | agit sur la demande #12 au lieu d'en créer une |
 
-Il faut le rôle Demandes (ou plus) sur le dépôt. Le résultat s'affiche dans le terminal (`Demande #5 créée : http://…`). Les options `pr.…` et `issue.…` peuvent être combinées dans le même push.
+Il faut le rôle Planificateur (ou plus) sur le dépôt. Le résultat s'affiche dans le terminal (`Demande #5 créée : http://…`). Les options `pr.…` et `issue.…` peuvent être combinées dans le même push.
 
 ---
 
@@ -565,7 +571,7 @@ Le texte cherché est surligné. Au plus 100 résultats par onglet ; précise la
 ## 13. Releases
 Onglet **Releases** d'un dépôt (et lien « N releases » au-dessus du code). Une release ajoute à un tag un **titre**, des **notes de version** en Markdown et des **archives** du code.
 
-- **Nouvelle release** (rôle Écriture) : choisis un tag existant, ou tape un nouveau nom (`v1.2.0`) et la branche à marquer ; le tag annoté est alors créé par gitwebsyno, à ton nom.
+- **Nouvelle release** (rôle Développeur) : choisis un tag existant, ou tape un nouveau nom (`v1.2.0`) et la branche à marquer ; le tag annoté est alors créé par gitwebsyno, à ton nom.
 - **Notes générées** : laisse les notes vides et gitwebsyno les écrit pour toi, à partir des pull requests fusionnées et des commits depuis le tag précédent. Tu peux les modifier ensuite (**✎ Modifier**).
 - **Préversion** : case à cocher pour une bêta ou une release candidate. La release la plus récente qui n'est pas une préversion porte le badge **Dernière version**.
 - **Fichiers** : chaque release propose le **code source** en `zip` et en `tar.gz`, produit à la demande par `git archive` (dossier `depot-1.2.0/`). Les tags sans release sont listés plus bas, avec les mêmes archives et un bouton **Créer une release**.
@@ -576,7 +582,7 @@ Onglet **Releases** d'un dépôt (et lien « N releases » au-dessus du code). U
 ---
 
 ## 14. Webhooks
-**Paramètres → Webhooks** d'un dépôt (propriétaires) : gitwebsyno envoie un message à **Slack**, **Discord** ou à l'adresse de ton choix quand il se passe quelque chose dans le dépôt.
+**Paramètres → Webhooks** d'un dépôt (mainteneurs et propriétaires) : gitwebsyno envoie un message à **Slack**, **Discord** ou à l'adresse de ton choix quand il se passe quelque chose dans le dépôt.
 
 1. Crée l'adresse de réception : dans Slack, une application avec « Incoming Webhooks » (`https://hooks.slack.com/services/…`) ; dans Discord, Paramètres du salon → Intégrations → Webhooks → **Copier l'URL**.
 2. Dans gitwebsyno, colle l'URL, choisis le **format** (Slack, Discord ou JSON générique), la **langue des messages** et les **événements**, puis **Ajouter le webhook**.

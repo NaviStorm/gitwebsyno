@@ -6,7 +6,7 @@ from .i18n import T
 from .config import e, GIT_ENV, REQ, url
 from .db import db
 from .gitrepo import default_branch, find_repos, parse_log, LOG_FMT
-from .accounts import acc, me
+from .accounts import acc, GUEST, me, READ
 from .web import ICON_COMMIT, ICON_FILE, ICON_ISSUE, ICON_PR, page, repo_header, when
 
 KINDS = {"code": ("Code", ICON_FILE), "issues": ("Demandes", ICON_ISSUE), "pulls": ("Pull requests", ICON_PR),
@@ -15,12 +15,13 @@ MAX_HITS = 100          # résultats affichés par type
 MAX_PER_FILE = 3        # lignes montrées par fichier
 
 
-def visible_repos(scope=""):
+def visible_repos(scope="", level=READ):
+    """Dépôts où chercher. Les demandes (level bas) sont visibles des invités ; le code, les PR et commits non."""
     a = acc()
     repos = find_repos()
     if scope:
-        return {scope: repos[scope]} if scope in repos and a.repo(scope) else {}
-    return {n: p for n, p in sorted(repos.items()) if a.repo(n)}
+        return {scope: repos[scope]} if scope in repos and a.repo(scope) >= level else {}
+    return {n: p for n, p in sorted(repos.items()) if a.repo(n) >= level}
 
 
 def _mark(text, q):
@@ -114,6 +115,8 @@ def page_search(q, scope=""):
     if kind not in KINDS:
         kind = "code"
     scope = scope or q.get("repo", "")
+    if scope and kind != "issues" and acc().repo(scope) < READ:
+        kind = "issues"  # Invité / Planificateur : pas de code, de PR ni de commits
     REQ.search_q = query
     repos = visible_repos(scope)
     act = url(scope, "search") if scope else "/-/search"
@@ -126,7 +129,7 @@ def page_search(q, scope=""):
         return page(T("Recherche"), body, repo_header(scope, "search") if scope else "")
     results = {}
     results["code"] = search_code(repos, query) if kind == "code" else None
-    results["issues"] = search_issues(repos, query) if kind == "issues" else None
+    results["issues"] = search_issues(visible_repos(scope, GUEST), query) if kind == "issues" else None
     results["pulls"] = search_issues(repos, query, "prs") if kind == "pulls" else None
     results["commits"] = search_commits(repos, query) if kind == "commits" else None
     tabs = "".join(f'<a class="{"on" if k == kind else ""}" href="{url(scope, "search", q=query, type=k) if scope else "/-/search?" + _qs(query, k)}">'

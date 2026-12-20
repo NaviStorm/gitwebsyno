@@ -5,9 +5,9 @@ Glisser une carte (ou ses flèches) change la colonne : vers « Fait » la deman
 """
 from .i18n import T, TDict
 from .config import e, url
-from .accounts import need_repo
+from .accounts import GUEST, need_repo
 from .pages_issues import (
-    assignee_html, can_manage, issue_list, issue_url, label_chips, labels_of, private_badge)
+    assignee_html, can_create, can_manage, issue_list, issue_url, label_chips, labels_of, private_badge)
 from .web import avatar, flash_from, ICON_ISSUE, mini_form, page, repo_header, when
 
 COLUMNS = TDict({"todo": "À faire", "doing": "En cours", "done": "Fait"})
@@ -74,7 +74,7 @@ def card_html(name, repo, i, manage):
 
 
 def page_board(name, repo, q):
-    need_repo(name, 1)
+    need_repo(name, GUEST)
     label, milestone = q.get("label", ""), q.get("milestone", "")
     manage = can_manage(name, repo)
     issues = issue_list(name, "all", label, milestone)
@@ -95,7 +95,7 @@ def page_board(name, repo, q):
         what = (f'{T("Étiquette :")} <span class="badge label">{e(label)}</span> ' if label else "") + (
             f'{T("Jalon :")} <b>{e(milestone)}</b> ' if milestone else "")
         filt = f'<span class="muted">{what}<a href="{url(name, "board")}">{T("retirer le filtre")}</a></span>'
-    new_btn = f'<a class="btn green" href="{url(name, "issues/new")}">{T("Nouvelle demande")}</a>' if manage else ""
+    new_btn = f'<a class="btn green" href="{url(name, "issues/new")}">{T("Nouvelle demande")}</a>' if can_create(name, repo) else ""
     hint = (f'<p class="muted small">{T("Glissez une carte d’une colonne à l’autre (ou utilisez ses flèches). Vers « Fait », la demande est fermée ; depuis « Fait », elle est rouverte.")}'
             + (" " + T("Seules les {n} dernières demandes fermées sont affichées.", n=DONE_LIMIT) if len(cols["done"]) >= DONE_LIMIT else "")
             + "</p>") if manage else ""

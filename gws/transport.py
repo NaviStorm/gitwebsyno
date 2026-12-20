@@ -52,7 +52,7 @@ def ssh_serve(key_id):
         lvl = Access(user).repo(rpath) if repo else 0
     else:
         lvl = (2 if k["write"] else 1) if (repo and k["repo"] == rpath) else 0
-    if not repo or lvl == 0:
+    if not repo or lvl < 1:  # Invité et Planificateur : pas d'accès au code
         die(T("dépôt introuvable ou accès refusé : {name}", name=rpath))
     write = service == "git-receive-pack"
     if write and lvl < 2:
@@ -167,7 +167,7 @@ class GitHTTP:
             repos = find_repos(True)
         repo = repos.get(name)
         lvl = min(Access(user).repo(name), cap) if repo else 0
-        if lvl == 0:
+        if lvl < 1:  # Invité et Planificateur : pas d'accès au code
             return self.git_reply(404, "gitwebsyno : " + T("dépôt introuvable ou accès refusé : {name}", name=name))
         write = service == "git-receive-pack"
         if write and lvl < 2:
