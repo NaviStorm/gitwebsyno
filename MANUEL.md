@@ -289,6 +289,7 @@ Onglet **Demandes** d'un dépôt : bugs, idées, tâches. Chaque demande a un nu
 - **Supprimer** (zone danger en bas de la demande) : réservé aux propriétaires du dépôt. La suppression efface aussi les commentaires et reste inscrite dans l'historique des accès du dépôt.
 - Dépôt archivé : les demandes restent visibles, en lecture seule.
 - **Répondre** : bouton **↩ Répondre** dans l'en-tête de la description, de chaque commentaire et de chaque réponse (et en bas de chaque fil). Les réponses s'affichent en retrait, comme un fil. Répondre à une réponse ajoute au même fil et prépare `@auteur`. **Commenter** (en bas de page) ajoute un nouveau commentaire, hors fil.
+- **Modifier un commentaire** : bouton **✎ Modifier** sur tes propres commentaires et réponses (quel que soit ton rôle). Le texte modifié porte la mention « (modifié) ». Seul l'auteur peut modifier un commentaire. La description de la demande se modifie avec le bouton **Modifier** en haut de page (rôle Demandes ou plus).
 
 ### Écrire : barre Markdown et @mentions
 Toutes les zones de saisie (demandes, commentaires, réponses, pull requests) ont une barre d'icônes : titre, gras, italique, barré, citation, code, bloc de code, lien, liste à puces, liste numérotée, liste de tâches, séparateur, **tableau** (une grille permet de choisir le nombre de colonnes et de lignes), mention. Le bouton **Aperçu** affiche le rendu avant d'envoyer (**Écrire** pour revenir). Raccourcis : Cmd/Ctrl+B (gras), Cmd/Ctrl+I (italique), Cmd/Ctrl+K (lien), Cmd/Ctrl+Entrée (envoyer).

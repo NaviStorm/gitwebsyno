@@ -362,6 +362,18 @@ JS = r"""
         ta.focus(); ta.selectionStart=ta.selectionEnd=ta.value.length; f.scrollIntoView({block:'nearest'}) }
     });
   });
+  document.querySelectorAll('[data-edit]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var f=document.getElementById(b.getAttribute('data-edit')),body=document.getElementById('b'+b.getAttribute('data-edit').slice(1));
+      if(!f) return; f.hidden=false; if(body) body.hidden=true; b.hidden=true;
+      var ta=f.querySelector('textarea'); if(ta){ta.focus();ta.selectionStart=ta.selectionEnd=ta.value.length}
+    });
+  });
+  document.querySelectorAll('.editcancel').forEach(function(b){
+    b.addEventListener('click',function(){var f=b.closest('.editform'),id=f.id.slice(1);f.hidden=true;
+      var body=document.getElementById('b'+id); if(body) body.hidden=false;
+      var eb=document.querySelector('[data-edit="e'+id+'"]'); if(eb) eb.hidden=false});
+  });
   document.querySelectorAll('.replycancel').forEach(function(b){
     b.addEventListener('click',function(){var f=b.closest('.replyform'); f.hidden=true;
       var foot=f.nextElementSibling; if(foot&&foot.classList.contains('replyfoot')) foot.hidden=false});

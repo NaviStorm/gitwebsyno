@@ -6,7 +6,7 @@ Propriétaire = aussi supprimer.
 import re
 from urllib.parse import urlencode
 
-from .config import e, NotFound, redirect, url
+from .config import e, NotFound, redirect, REQ, url
 from .db import _db_write, db, now_iso
 from .gitrepo import is_archived
 from .accounts import acc, audit, ISSUES, me, need_repo, repo_access_list
@@ -177,12 +177,25 @@ def reply_button(thread_id, author=""):
 
 
 def comment_html(ev, verb="a commenté", inner="", reply_to=None):
-    """Un commentaire. reply_to : identifiant du fil auquel le bouton Répondre ajoute une réponse (None : pas de bouton)."""
-    btn = reply_button(reply_to, ev["author"] if reply_to != ev["id"] else "") if reply_to is not None else ""
-    return (f'<div class="comment" id="c{ev["id"]}"><div class="chead">{who_html(ev["author"])} '
-            f'<span class="muted">{verb} {when(ev["created"])}</span>'
-            f'<span class="grow"></span>{btn}<a class="muted small" href="#c{ev["id"]}">#</a></div>'
-            f'{md_block(ev["body"], "md" + str(ev["id"]))}{inner}</div>')
+    """Un commentaire. reply_to : identifiant du fil auquel le bouton Répondre ajoute une réponse (None : pas de bouton).
+    L'auteur d'un commentaire peut le modifier (bouton Modifier, formulaire caché sous le texte)."""
+    cid = ev["id"]
+    btn = reply_button(reply_to, ev["author"] if reply_to != cid else "") if reply_to is not None else ""
+    EDIT = getattr(REQ, "issue_edit", None) or {}  # posé par page_issue pour la requête en cours
+    edit_btn = edit_form = ""
+    if EDIT.get("who") and ev["author"] == EDIT["who"]:
+        edit_btn = f'<button type="button" class="btn small" data-edit="e{cid}">✎ Modifier</button>'
+        edit_form = (f'<div class="editform pad" id="e{cid}" hidden><form method="post" action="{EDIT["url"]}/comment_edit">'
+                     f'<input type="hidden" name="id" value="{cid}">'
+                     + md_textarea("body", 4, value=ev["body"], users=EDIT["users"], required=True)
+                     + '<div class="bar" style="margin:0"><span class="grow"></span>'
+                       '<button type="button" class="btn editcancel">Annuler</button>'
+                       '<button class="btn green">Enregistrer</button></div></form></div>')
+    edited = (f' <span class="muted small" title="modifié {e(ev["edited"])}">(modifié)</span>' if ev.get("edited") else "")
+    return (f'<div class="comment" id="c{cid}"><div class="chead">{who_html(ev["author"])} '
+            f'<span class="muted">{verb} {when(ev["created"])}</span>{edited}'
+            f'<span class="grow"></span>{edit_btn}{btn}<a class="muted small" href="#c{cid}">#</a></div>'
+            f'<div class="cbody" id="b{cid}">{md_block(ev["body"], "md" + str(cid))}</div>{edit_form}{inner}</div>')
 
 
 def thread_html(replies, form, thread_id, can_reply):
@@ -224,6 +237,7 @@ def page_issue(name, repo, number, q):
     with db() as con:
         events = [dict(r) for r in con.execute("SELECT * FROM issue_events WHERE issue_id=? ORDER BY id", (i["id"],))]
     ncom = sum(1 for ev in events if ev["kind"] == "comment")
+    REQ.issue_edit = {} if is_archived(repo) else dict(url=iu, users=mentionable(name), who=me())
     head = (f'<div class="prhead"><h1>{e(i["title"])} <span class="muted">#{i["number"]}</span></h1>'
             f'<div class="bar">{issue_badge(i)}<span><b>{e(i["author"] or "?")}</b> a ouvert cette demande {when(i["created"])} · '
             f'{ncom} commentaire{"s" if ncom > 1 else ""}</span><span class="grow"></span>'
@@ -355,6 +369,24 @@ def post_issue_action(name, repo, number, action, f):
             issue_update(i["id"], state="open", closed_at=None, closed_by=None)
             issue_event(i["id"], "reopened", who)
         return redirect(back)
+    if action == "comment_edit":
+        # Son propre commentaire (ou réponse), quel que soit son rôle.
+        text = f.get("body", "").strip()[:65000]
+        try:
+            cid = int(f.get("id") or 0)
+        except ValueError:
+            cid = 0
+        with _db_write, db() as con:
+            c = con.execute("SELECT * FROM issue_events WHERE id=? AND issue_id=? AND kind='comment'", (cid, i["id"])).fetchone()
+            if not c:
+                raise NotFound("Commentaire introuvable")
+            if c["author"] != who:
+                raise PermissionError("Seul l'auteur d'un commentaire peut le modifier.")
+            if not text:
+                return redirect(back + "?" + urlencode({"err": "Le commentaire est vide."}))
+            if text != c["body"]:
+                con.execute("UPDATE issue_events SET body=?, edited=? WHERE id=?", (text, now_iso(), cid))
+        return redirect(f"{back}#c{cid}")
     if not manage:
         raise PermissionError("Il faut le rôle Demandes (ou plus) pour modifier une demande.")
     if action == "edit":
