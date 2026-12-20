@@ -163,7 +163,7 @@ tr.add .x,td.add .x{background:var(--add-ln);border-radius:2px}tr.rem .x,td.rem 
 .boxhead.subtabs{gap:16px}.subtabs a{color:var(--muted)}.subtabs a.on{color:var(--fg);font-weight:600}
 .issue-grid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:32px;margin-top:16px}
 .ihead{display:flex;align-items:flex-start;gap:12px}.ihead h1{flex:1;font-size:30px;font-weight:400;margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.iconbtn{color:var(--muted);display:inline-flex;padding:4px;border-radius:6px}.iconbtn:hover{background:var(--hover);color:var(--fg)}
+.ihead .ibtns{display:flex;gap:8px;flex:none}.iconbtn{color:var(--muted);display:inline-flex;padding:4px;border-radius:6px}.iconbtn:hover{background:var(--hover);color:var(--fg)}
 .isub{margin:0 0 8px;padding-bottom:16px;border-bottom:1px solid var(--border)}
 .comment.opener>.chead{background:var(--opener);border-bottom-color:var(--opener-b)}.comment.opener{border-color:var(--opener-b)}
 .chead .badge{margin:0 4px}

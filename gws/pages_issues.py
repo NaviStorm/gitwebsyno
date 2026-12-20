@@ -369,9 +369,11 @@ def page_issue(name, repo, number, q):
                           author=i["author"])
     # En-tête : titre, crayon (modifier), Nouvelle demande ; état et résumé.
     pencil = (f'<a class="iconbtn" href="{iu}?edit=1" title="Modifier le titre et la description">{ICON_PENCIL}</a>'
-              if manage else "")
+              if manage and not archived else "")
     newbtn = f'<a class="btn green" href="{url(name, "issues/new")}">Nouvelle demande</a>' if manage else ""
-    head = (f'<div class="ihead"><h1>{e(i["title"])} <span class="muted">#{i["number"]}</span>{pencil}</h1>{newbtn}</div>'
+    editbtn = f'<a class="btn" href="{iu}?edit=1">Modifier</a>' if manage and not archived else ""
+    head = (f'<div class="ihead"><h1>{e(i["title"])} <span class="muted">#{i["number"]}</span>{pencil}</h1>'
+            f'<span class="ibtns">{editbtn}{newbtn}</span></div>'
             f'<div class="bar isub">{issue_badge(i)}<span class="muted"><b>{e(i["author"] or "?")}</b> a ouvert cette demande '
             f'{when(i["created"])} · {ncom} commentaire{"s" if ncom > 1 else ""}</span></div>')
     body = head + flash_from(q)
@@ -401,6 +403,8 @@ def page_issue(name, repo, number, q):
     # Colonne principale : description, fil, ajout d'un commentaire.
     desc = i["body"].strip()
     head_btn = reply_button(0) if can_reply else ""
+    if manage and not archived:  # modifier la description (et le titre) depuis l'en-tête de la description
+        head_btn = f'<a class="btn small" href="{iu}?edit=1">✎ Modifier</a>' + head_btn
     role = roles.get(i["author"])
     main = (f'<div class="comment opener" id="c0"><div class="chead">{who_html(i["author"])} '
             f'<span class="muted">a ouvert la demande {when(i["created"])}</span><span class="grow"></span>'

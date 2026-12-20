@@ -309,7 +309,7 @@ Onglet **Demandes** d'un dépôt : bugs, idées, tâches. Chaque demande a un nu
 
 - **Nouvelle demande** : titre, description, étiquettes séparées par des virgules (`bug, idée, urgent`), personne assignée (parmi celles qui ont au moins le rôle Demandes).
 - **Page d'une demande** (présentée comme sur GitHub) :
-  - en haut, le titre et son numéro, un crayon pour modifier le titre et la description, le bouton **Nouvelle demande**, puis l'état (Ouverte / Fermée), l'auteur et le nombre de commentaires ;
+  - en haut, le titre et son numéro, le bouton **Modifier** (titre et description ; aussi accessible par le crayon à côté du titre et par **✎ Modifier** dans l'en-tête de la description), le bouton **Nouvelle demande**, puis l'état (Ouverte / Fermée), l'auteur et le nombre de commentaires ;
   - à gauche, la description (encadrée en bleu, comme chaque message de l'auteur de la demande), puis le fil : commentaires et événements (« X s'est assigné(e) la demande », « a changé les étiquettes », « a ajouté la demande au jalon v1.0 », « a fermé la demande »…), chacun avec son icône ;
   - en bas, **Ajouter un commentaire** : onglets **Écrire** / **Aperçu**, barre Markdown, puis les boutons **Fermer la demande** (ou **Rouvrir la demande**) et **Commenter**. Un texte saisi avant de cliquer sur Fermer est publié comme commentaire, puis la demande est fermée ;
   - à droite, une colonne : **Assignée à** (la roue dentée ouvre la liste ; lien **s'assigner** si personne n'est assigné), **Étiquettes**, **Jalon**, **Notifications**, **Participants**, puis **Copier le lien**, **Nouvelle demande** et, pour les propriétaires, **Supprimer la demande**. Sur un écran étroit, la colonne passe sous le fil.
