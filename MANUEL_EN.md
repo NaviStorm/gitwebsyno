@@ -660,7 +660,15 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 
 ---
 
-## 17. Troubleshooting
+## 17. Browsing code
+
+- **Historique** (History, on a file): the commits that changed it.
+- **Blame** (on a file): for each line, the last commit that changed it, with its author and date. Consecutive lines from the same commit are grouped; clicking the commit opens it. No blame for a binary or too large file.
+- **Brut** (Raw): the file as is.
+
+---
+
+## 18. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -689,7 +697,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 18. Security
+## 19. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -698,7 +706,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 19. Code layout
+## 20. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |

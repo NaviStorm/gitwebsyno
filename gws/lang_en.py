@@ -1035,4 +1035,6 @@ EN = {
     "Seul un propriétaire peut modifier l'accès d'un propriétaire.": "Only an owner can change an owner's access.",
     "Rebase (commits rejoués sur la cible, sans commit de fusion)": "Rebase (commits replayed on the target, no merge commit)",
     "Rebase impossible : conflit en rejouant {sha}. Fusionnez autrement ou rebasez localement.": "Rebase impossible: conflict while replaying {sha}. Merge another way or rebase locally.",
+    "Fichier": "File",
+    "Blame indisponible pour un fichier binaire ou trop volumineux.": "Blame unavailable for a binary or too large file.",
 }

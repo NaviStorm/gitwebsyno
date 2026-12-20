@@ -88,6 +88,7 @@ def page_blob(name, repo, q):
         head += (f'<a class="muted" href="{url(name, "commit/" + c["sha"])}">{e(c["subject"][:60])}</a>'
                  f'<span class="muted">{when(c["date"])}</span>')
     head += (f'<a class="btn" href="{url(name, "commits", ref=ref, path=path)}">{T("Historique")}</a>'
+             f'<a class="btn" href="{url(name, "blame", ref=ref, path=path)}">Blame</a>'
              f'<a class="btn" href="{raw}">{T("Brut")}</a></div>')
     mime = mimetypes.guess_type(fname)[0] or ""
     if mime.startswith("image/"):
@@ -111,6 +112,66 @@ def page_blob(name, repo, q):
                            f'<pre><code data-lang="{e(lang_of(fname))}">{e(chr(10).join(lines))}</code></pre></div>')
     bar = f'<div class="bar">{ref_selector(repo, name, "blob", ref, {"path": path})}</div>'
     return page(f"{fname} · {name}", bar + crumbs(name, ref, path, True)
+                + f'<div class="box">{head}{content}</div>', repo_header(name, "code", ref))
+
+
+def parse_blame(text):
+    """git blame --porcelain → [(sha, ligne)] et {sha: {author, time, summary}}."""
+    lines, info, cur = [], {}, None
+    for ln in text.split("\n"):
+        if ln.startswith("\t"):
+            lines.append((cur, ln[1:]))
+            continue
+        parts = ln.split(" ")
+        if len(parts) >= 3 and len(parts[0]) == 40 and all(c in "0123456789abcdef" for c in parts[0]):
+            cur = parts[0]
+            info.setdefault(cur, {})
+        elif cur and ln.startswith("author "):
+            info[cur]["author"] = ln[7:]
+        elif cur and ln.startswith("author-time "):
+            info[cur]["time"] = int(ln[12:])
+        elif cur and ln.startswith("summary "):
+            info[cur]["summary"] = ln[8:]
+    return lines, info
+
+
+def page_blame(name, repo, q):
+    """Qui a modifié chaque ligne en dernier (git blame), regroupé par commit."""
+    from datetime import datetime, timezone
+    ref = q.get("ref") or default_branch(repo)
+    if not ref:
+        return empty_repo(name)
+    sha = resolve(repo, ref)
+    path = clean_path(q.get("path"))
+    spec = f"{sha}:{path}"
+    if git(repo, "cat-file", "-t", spec, check=False).strip() != "blob":
+        raise NotFound(T("Fichier introuvable : {path}", path=path))
+    fname = path.rsplit("/", 1)[-1]
+    head = (f'<div class="boxhead"><span class="msg"><b>{e(fname)}</b> <span class="muted">· Blame</span></span>'
+            f'<a class="btn" href="{url(name, "blob", ref=ref, path=path)}">{T("Fichier")}</a>'
+            f'<a class="btn" href="{url(name, "commits", ref=ref, path=path)}">{T("Historique")}</a></div>')
+    size = int(git(repo, "cat-file", "-s", spec).strip())
+    data = git(repo, "cat-file", "blob", spec, binary=True) if size <= MAX_BLOB else b""
+    if size > MAX_BLOB or b"\0" in data[:8000]:
+        content = f'<div class="empty">{T("Blame indisponible pour un fichier binaire ou trop volumineux.")}</div>'
+    else:
+        lines, info = parse_blame(git(repo, "blame", "--porcelain", sha, "--", path))
+        rows, prev = [], None
+        for n, (c, text) in enumerate(lines, 1):
+            first = c != prev
+            prev = c
+            meta = ""
+            if first:
+                i = info.get(c, {})
+                d = datetime.fromtimestamp(i.get("time", 0), timezone.utc).isoformat()
+                meta = (f'<a class="sha" href="{url(name, "commit/" + c)}">{c[:7]}</a> '
+                        f'<a href="{url(name, "commit/" + c)}" title="{e(i.get("summary", ""))}">{e(i.get("summary", "")[:50])}</a>'
+                        f' <span class="muted">· {e(i.get("author", ""))} · {when(d)}</span>')
+            rows.append(f'<tr class="{"bfirst" if first else ""}"><td class="bmeta">{meta}</td>'
+                        f'<td class="bnum"><a id="L{n}" href="#L{n}">{n}</a></td><td class="bcode"><pre>{e(text) or " "}</pre></td></tr>')
+        content = f'<div class="blame"><table><tbody>{"".join(rows)}</tbody></table></div>'
+    bar = f'<div class="bar">{ref_selector(repo, name, "blame", ref, {"path": path})}</div>'
+    return page(f"Blame · {fname} · {name}", bar + crumbs(name, ref, path, True)
                 + f'<div class="box">{head}{content}</div>', repo_header(name, "code", ref))
 
 
