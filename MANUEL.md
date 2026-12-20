@@ -658,11 +658,18 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 
 ---
 
-## 17. Parcourir le code
+## 17. Parcourir et modifier le code
 
 - **Historique** (sur un fichier) : les commits qui l'ont modifié.
 - **Blame** (sur un fichier) : pour chaque ligne, le dernier commit qui l'a modifiée, avec son auteur et sa date. Les lignes consécutives du même commit sont regroupées ; un clic sur le commit l'ouvre. Pas de blame pour un fichier binaire ou trop volumineux.
 - **Brut** : le fichier tel quel.
+
+### Modifier dans le navigateur (rôle Développeur ou plus)
+- **✎ Modifier** (sur un fichier) : éditeur texte (Tab insère 4 espaces). Le chemin peut être changé pour **renommer ou déplacer** le fichier. Message du commit (proposé par défaut), description facultative, puis **Enregistrer les changements**.
+- **＋ Nouveau fichier** (dans un dossier) : chemin (les dossiers manquants sont créés, ex. `docs/guide.md`) et contenu.
+- **Supprimer** (sur un fichier) : un commit qui retire le fichier, après confirmation.
+- **Committer directement** sur la branche, ou **créer une nouvelle branche** (nom proposé `pseudo-patch-…`) : la page de nouvelle pull request s'ouvre alors. Sur une **branche protégée**, seule la seconde voie est possible, sauf pour ceux que la règle « Qui peut pousser directement » autorise.
+- Le commit est à ton nom, et traité comme un push : PR mises à jour, `Fixes #12` ferme la demande, webhooks et CI. Si la branche a bougé entre-temps, l'enregistrement est refusé (recharge la page). Fichiers binaires ou trop gros : non modifiables ici.
 
 ---
 
@@ -724,5 +731,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
