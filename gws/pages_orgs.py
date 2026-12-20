@@ -104,6 +104,9 @@ def page_ns(ns, kind, q):
     items = repo_items(names, repos)
     new_btn = (f'<a class="btn green" href="/-/new?{urlencode({"owner": ns})}">{T("Nouveau dépôt")}</a>'
                if a.can_create(ns) is None else "")
+    if kind == "user" and get_user(ns):
+        from .stats import contrib_box
+        intro += contrib_box(ns)
     body = (flash_from(q) + intro + f'<div class="bar"><h2 style="margin:0" class="grow">{T("Dépôts")} <span class="count">{len(items)}</span></h2>'
             f'<input type="search" id="filter" placeholder="{T("Rechercher un dépôt…")}">{new_btn}</div>'
             + (repo_cards(items, prs) or f'<div class="box empty">{T("Aucun dépôt visible ici.")}</div>'))

@@ -10,6 +10,7 @@ from .web import (
     flash_from, ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, lang_of, md_block, mini_form, page, ref_selector, repo_header, when)
 from .pages_pulls import pr_suggestions
 from .pages_edit import can_edit
+from .stats import stats_link
 from .pages_releases import release_count
 from .ci import badge as ci_badge, latest as ci_latest, latest_many as ci_latest_many
 
@@ -33,6 +34,7 @@ def page_tree(name, repo, q):
            f'<a class="muted" href="{url(name, "tags")}">{ICON_TAG} <b>{ntags}</b> tag{"s" if ntags > 1 else ""}</a>'
            + (f'<a class="muted" href="{url(name, "releases")}">{ICON_RELEASE} <b>{nrel}</b> release{"s" if nrel > 1 else ""}</a>'
               if nrel else "")
+           + stats_link(name)
            + f'<span class="grow"></span>'
            + (f'<a class="btn" href="{url(name, "new-file", ref=ref, path=path)}">＋ {T("Nouveau fichier")}</a>'
               if can_edit(name, repo) and branch_sha(repo, ref) else "")
