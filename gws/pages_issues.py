@@ -23,10 +23,21 @@ LABEL_RE = re.compile(r"[^,\n]{1,40}")
 
 # --------------------------------------------------------------------------- base
 
+def _vis():
+    """Condition SQL (et paramètres) : les notes privées ne sont visibles que par leur auteur et les administrateurs,
+    pas par les propriétaires du dépôt."""
+    return " AND (private=0 OR author=? OR ?)", (me() or "", 1 if acc().admin else 0)
+
+
+def can_see(i):
+    return not i.get("private") or (me() and i["author"] == me()) or acc().admin
+
+
 def issue_list(name, state="open", label="", milestone=""):
+    vs, vp = _vis()
     with db() as con:
-        rows = con.execute("SELECT * FROM issues WHERE repo=? AND (?='all' OR state=?) ORDER BY "
-                           + ("number DESC" if state == "open" else "updated DESC"), (name, state, state)).fetchall()
+        rows = con.execute("SELECT * FROM issues WHERE repo=? AND (?='all' OR state=?)" + vs + " ORDER BY "
+                           + ("number DESC" if state == "open" else "updated DESC"), (name, state, state) + vp).fetchall()
     out = [dict(r) for r in rows]
     if label:
         out = [i for i in out if label.lower() in (x.lower() for x in labels_of(i))]
@@ -38,15 +49,15 @@ def issue_list(name, state="open", label="", milestone=""):
 def issue_counts(name):
     with db() as con:
         c = {r["state"]: r["n"] for r in con.execute(
-            "SELECT state, COUNT(*) AS n FROM issues WHERE repo=? GROUP BY state", (name,))}
+            "SELECT state, COUNT(*) AS n FROM issues WHERE repo=?" + _vis()[0] + " GROUP BY state", (name,) + _vis()[1])}
     return c.get("open", 0), c.get("closed", 0)
 
 
 def issue_get(name, number):
     with db() as con:
         r = con.execute("SELECT * FROM issues WHERE repo=? AND number=?", (name, number)).fetchone()
-    if not r:
-        raise NotFound(f"Demande #{number} introuvable")
+    if not r or not can_see(dict(r)):
+        raise NotFound(f"Demande #{number} introuvable")  # une note privée d'un autre : comme si elle n'existait pas
     return dict(r)
 
 
@@ -92,9 +103,14 @@ def issue_url(name, number):
     return url(name, f"issue/{number}")
 
 
-def can_manage(name, repo):
-    """Créer, modifier, fermer, rouvrir : rôle Demandes ou plus, dépôt non archivé."""
-    return acc().repo(name) >= ISSUES and not is_archived(repo)
+def can_manage(name, repo, i=None):
+    """Créer, modifier, fermer, rouvrir : rôle Demandes ou plus, dépôt non archivé.
+    Une note privée (i) se gère par son auteur, ou un administrateur."""
+    if is_archived(repo):
+        return False
+    if i and i.get("private"):
+        return bool(me() and i["author"] == me()) or acc().admin
+    return acc().repo(name) >= ISSUES
 
 
 def mentionable(name):
@@ -123,6 +139,16 @@ def assignee_html(value):
 
 
 # --------------------------------------------------------------------------- affichage
+
+ICON_LOCK = ('<svg class="ico" viewBox="0 0 16 16"><path d="M4 4a4 4 0 0 1 8 0v2h.25c.966 0 1.75.784 1.75 1.75v5.5A1.75 1.75 0 0 1'
+             ' 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.784 2.784 6 3.75 6H4Zm8.25 3.5h-8.5a.25.25 0 0 0-.25.25v5.5c0 .138.112'
+             '.25.25.25h8.5a.25.25 0 0 0 .25-.25v-5.5a.25.25 0 0 0-.25-.25ZM10.5 6V4a2.5 2.5 0 1 0-5 0v2Z"/></svg>')
+
+
+def private_badge(i):
+    return (f'<span class="badge private" title="Visible seulement par son auteur et les administrateurs">{ICON_LOCK} Privée</span>'
+            if i.get("private") else "")
+
 
 def issue_badge(i):
     if i["state"] == "open":
@@ -159,7 +185,7 @@ def page_issues(name, repo, q):
             info += f' · {ICON_FLAG} <a href="{url(name, "issues", milestone=i["milestone"], state="all")}">{e(i["milestone"])}</a>'
         com = f'<span class="muted">💬 {cc[i["id"]]}</span>' if cc.get(i["id"]) else ""
         rows.append(f'<tr data-name="{e(i["title"].lower())}"><td class="n pr-row">{issue_badge(i)}'
-                    f'<div><a class="t" href="{issue_url(name, i["number"])}">{e(i["title"])}</a> {label_chips(name, labels_of(i))}'
+                    f'<div><a class="t" href="{issue_url(name, i["number"])}">{e(i["title"])}</a> {private_badge(i)}{label_chips(name, labels_of(i))}'
                     f'<div class="muted small">{info}</div></div></td><td class="right">{com}</td></tr>')
     lq = {k: v for k, v in (("label", label), ("milestone", milestone)) if v}
     tabs = (f'<a class="{"on" if state == "open" else ""}" href="{url(name, "issues", **lq)}">{ICON_ISSUE} {n_open} ouverte{"s" if n_open > 1 else ""}</a>'
@@ -189,12 +215,16 @@ def page_issue_new(name, repo, q):
             '<label class="lbl">Étiquettes <span class="muted">(séparées par des virgules : bug, idée, urgent…)</span></label>'
             '<input type="text" name="labels" class="wide">'
             f'<label class="lbl">Assignée à</label>{assignee_select(name)}'
+            '<label class="chk" style="display:block;margin-top:12px"><input type="checkbox" name="private" value="1"> '
+            f'{ICON_LOCK} <b>Note privée</b> <span class="muted">: visible seulement par moi (et les administrateurs). '
+            'Pas d’e-mail, pas d’assignation. Elle pourra être rendue publique plus tard.</span></label>'
             '<div class="bar" style="margin:12px 0 0"><span class="grow"></span>'
             '<button class="btn green">Créer la demande</button></div></div></form>')
     return page(f"Nouvelle demande · {name}", body, repo_header(name, "issues"))
 
 
-EVENT_LABEL = {"closed": "a fermé la demande", "reopened": "a rouvert la demande", "edited": "a modifié la demande"}
+EVENT_LABEL = {"closed": "a fermé la demande", "reopened": "a rouvert la demande", "edited": "a modifié la demande",
+               "published": "a rendu publique cette note privée"}
 
 
 def reply_button(thread_id, author=""):
@@ -322,7 +352,8 @@ ICON_BELL = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8 16a2 2 0 0 0 1.98
 def milestones_of(name):
     with db() as con:
         return [r[0] for r in con.execute(
-            "SELECT DISTINCT milestone FROM issues WHERE repo=? AND milestone!='' ORDER BY milestone COLLATE NOCASE", (name,))]
+            "SELECT DISTINCT milestone FROM issues WHERE repo=? AND milestone!=''" + _vis()[0]
+            + " ORDER BY milestone COLLATE NOCASE", (name,) + _vis()[1])]
 
 
 def subscription(issue_id, user):
@@ -356,7 +387,8 @@ def page_issue(name, repo, number, q):
     i = issue_get(name, number)
     a = acc()
     who = me()
-    manage = can_manage(name, repo)
+    manage = can_manage(name, repo, i)
+    private = bool(i.get("private"))
     archived = is_archived(repo)
     iu = issue_url(name, number)
     with db() as con:
@@ -364,17 +396,17 @@ def page_issue(name, repo, number, q):
     ncom = sum(1 for ev in events if ev["kind"] == "comment" and not ev.get("deleted"))
     access = repo_access_list(name)
     roles = {p["username"]: ROLE_LABEL[ROLE_NAMES[p["level"]]] for p in access}
-    users = mentionable(name)
+    users = [] if private else mentionable(name)  # note privée : personne à mentionner
     REQ.issue_edit = dict(url=iu, users=users, who=None if archived else who, admin=a.admin, roles=roles,
                           author=i["author"])
     # En-tête : titre, crayon (modifier), Nouvelle demande ; état et résumé.
     pencil = (f'<a class="iconbtn" href="{iu}?edit=1" title="Modifier le titre et la description">{ICON_PENCIL}</a>'
               if manage and not archived else "")
-    newbtn = f'<a class="btn green" href="{url(name, "issues/new")}">Nouvelle demande</a>' if manage else ""
+    newbtn = f'<a class="btn green" href="{url(name, "issues/new")}">Nouvelle demande</a>' if can_manage(name, repo) else ""
     editbtn = f'<a class="btn" href="{iu}?edit=1">Modifier</a>' if manage and not archived else ""
     head = (f'<div class="ihead"><h1>{e(i["title"])} <span class="muted">#{i["number"]}</span>{pencil}</h1>'
             f'<span class="ibtns">{editbtn}{newbtn}</span></div>'
-            f'<div class="bar isub">{issue_badge(i)}<span class="muted"><b>{e(i["author"] or "?")}</b> a ouvert cette demande '
+            f'<div class="bar isub">{issue_badge(i)}{private_badge(i)}<span class="muted"><b>{e(i["author"] or "?")}</b> a ouvert cette demande '
             f'{when(i["created"])} · {ncom} commentaire{"s" if ncom > 1 else ""}</span></div>')
     body = head + flash_from(q)
     if q.get("edit") and manage:
@@ -431,13 +463,22 @@ def page_issue(name, repo, number, q):
                    '<button class="btn green" name="do" value="comment">Commenter</button></div></form>')
     # Colonne latérale.
     side = ""
+    if private:
+        side += sidebar_section(
+            "vis", "Visibilité",
+            f'{ICON_LOCK} <b>Note privée</b><p class="muted small">Visible seulement par {e(i["author"] or "?")} '
+            'et les administrateurs, pas par les propriétaires du dépôt. Aucun e-mail n’est envoyé.</p>'
+            + (mini_form(iu + "/publish", {}, "", "Rendre publique", "btn wide",
+                         "Rendre cette note visible par tous ceux qui ont accès au dépôt ? On ne pourra pas revenir en arrière.")
+               if manage else ""))
     me_assignable = who and who in {v for v, _ in assignable(name)}
     assigned = assignee_html(i["assignee"]) if i["assignee"] else '<span class="muted">Personne</span>'
     if manage and not i["assignee"] and me_assignable:
         assigned += " — " + mini_form(iu + "/assign", {"assignee": who}, "", "s'assigner", "linkbtn")
-    side += sidebar_section("assign", "Assignée à", assigned,
-                            mini_form(iu + "/assign", {}, assignee_select(name, i["assignee"]), "Enregistrer", "btn small"),
-                            manage)
+    if not private:
+        side += sidebar_section("assign", "Assignée à", assigned,
+                                mini_form(iu + "/assign", {}, assignee_select(name, i["assignee"]), "Enregistrer", "btn small"),
+                                manage)
     labels = labels_of(i)
     side += sidebar_section("labels", "Étiquettes", label_chips(name, labels) or '<span class="muted">Aucune</span>',
                             mini_form(iu + "/labels", {}, f'<input type="text" name="labels" value="{e(", ".join(labels))}" '
@@ -451,13 +492,13 @@ def page_issue(name, repo, number, q):
         mini_form(iu + "/milestone", {}, f'<input type="text" name="milestone" list="ms-list" value="{e(ms)}" '
                                          f'placeholder="v1.0, Sprint 3…"><datalist id="ms-list">{dl}</datalist>',
                   "Enregistrer", "btn small"), manage)
-    sub = subscription(i["id"], REQ.user)
+    sub = subscription(i["id"], REQ.user) if not private else None
     involved = who and (who.lower() in {p.lower() for p in participants(i, events)})
     receiving = sub if sub is not None else bool(involved)
     note = ("Vous recevez les notifications de cette demande" + (
         " car vous y participez." if sub is None and involved else " car vous êtes abonné(e).") if receiving
             else "Vous ne recevez pas les notifications de cette demande.")
-    side += sidebar_section(
+    side += "" if private else sidebar_section(
         "notif", "Notifications",
         mini_form(iu + "/subscribe", {"sub": "0" if receiving else "1"}, "",
                   f'{ICON_BELL} {"Se désabonner" if receiving else "S’abonner"}', "btn wide")
@@ -466,9 +507,9 @@ def page_issue(name, repo, number, q):
     side += sidebar_section("people", f"Participants ({len(people)})",
                             "".join(f'<a href="/{quote(p)}" title="{e(p)}">{avatar(p)}</a> ' for p in people))
     acts = (f'<a href="#" class="act" data-copylink="{e(iu)}">{ICON_LINK} Copier le lien</a>')
-    if manage:
+    if can_manage(name, repo):
         acts += f'<a href="{url(name, "issues/new")}" class="act">{ICON_ISSUE} Nouvelle demande</a>'
-    if a.repo(name) >= 3:
+    if (manage if private else a.repo(name) >= 3):
         acts += mini_form(iu + "/delete", {}, "", f"{ICON_TRASH} Supprimer la demande", "act red",
                           f"Supprimer la demande #{number} et tous ses commentaires ?")
     side += f'<div class="sb actions">{acts}</div>'
@@ -484,14 +525,16 @@ def post_issue_new(name, repo, f):
     title = " ".join(f.get("title", "").split())[:300]
     if not title:
         return redirect(url(name, "issues/new", err="Le titre est obligatoire."))
+    private = 1 if f.get("private") == "1" else 0
     assignee = f.get("assignee", "")
-    if assignee not in {v for v, _ in assignable(name)}:
+    if private or assignee not in {v for v, _ in assignable(name)}:
         assignee = ""
     t = now_iso()
     with _db_write, db() as con:
         n = con.execute("SELECT COALESCE(MAX(number),0)+1 FROM issues WHERE repo=?", (name,)).fetchone()[0]
-        con.execute("INSERT INTO issues(repo,number,title,body,author,assignee,labels,created,updated) VALUES(?,?,?,?,?,?,?,?,?)",
-                    (name, n, title, f.get("body", "")[:65000], me(), assignee, clean_labels(f.get("labels")), t, t))
+        con.execute("INSERT INTO issues(repo,number,title,body,author,assignee,labels,created,updated,private)"
+                    " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (name, n, title, f.get("body", "")[:65000], me(), assignee, clean_labels(f.get("labels")), t, t, private))
         iid = con.execute("SELECT id FROM issues WHERE repo=? AND number=?", (name, n)).fetchone()[0]
     notify_issue(iid, "opened", me(), f.get("body", "")[:65000])
     return redirect(issue_url(name, n))
@@ -501,7 +544,14 @@ def post_issue_action(name, repo, number, action, f):
     i = issue_get(name, number)
     who = me()
     back = issue_url(name, number)
+    private = bool(i.get("private"))
     if action == "delete":
+        if private:  # l'auteur de la note (ou un administrateur) ; rien dans l'historique, qui est lu par les propriétaires
+            if not can_manage(name, repo, i):
+                raise PermissionError("Seul l'auteur de la note (ou un administrateur) peut la supprimer.")
+            with _db_write, db() as con:
+                con.execute("DELETE FROM issues WHERE id=?", (i["id"],))
+            return redirect(url(name, "issues") + "?" + urlencode({"msg": f"Note privée #{number} supprimée."}))
         need_repo(name, 3)
         with _db_write, db() as con:
             con.execute("DELETE FROM issues WHERE id=?", (i["id"],))
@@ -517,7 +567,7 @@ def post_issue_action(name, repo, number, action, f):
     if is_archived(repo):
         raise PermissionError("Ce dépôt est archivé.")
     need_repo(name, 1)
-    manage = can_manage(name, repo)
+    manage = can_manage(name, repo, i)
     do = f.get("do", "comment")
     if action == "comment":
         if do in ("close", "reopen") and not manage:
@@ -570,7 +620,7 @@ def post_issue_action(name, repo, number, action, f):
                 if pid:
                     con.execute("DELETE FROM issue_events WHERE id=? AND deleted IS NOT NULL AND NOT EXISTS "
                                 "(SELECT 1 FROM issue_events r WHERE r.parent_id=?)", (pid, pid))
-            if c["author"] != who:
+            if c["author"] != who and not private:  # pas de trace d'une note privée dans l'historique
                 audit(con, f"a supprimé un commentaire de {c['author']} dans la demande #{number} de {name}", repo=name)
         anchor = f"#c{c['parent_id']}" if c["parent_id"] is not None else ""
         return redirect(back + "?" + urlencode({"msg": "Commentaire supprimé."}) + anchor)
@@ -594,6 +644,11 @@ def post_issue_action(name, repo, number, action, f):
         return redirect(f"{back}#c{cid}")
     if not manage:
         raise PermissionError("Il faut le rôle Demandes (ou plus) pour modifier une demande.")
+    if action == "publish":
+        if private:
+            issue_update(i["id"], private=0)
+            issue_event(i["id"], "published", who)
+        return redirect(back + "?" + urlencode({"msg": "La demande est maintenant visible par tous ceux qui ont accès au dépôt."}))
     if action == "edit":
         title = " ".join(f.get("title", "").split())[:300] or i["title"]
         text = f.get("body", "")[:65000]
@@ -604,6 +659,8 @@ def post_issue_action(name, repo, number, action, f):
         issue_update(i["id"], title=title, body=text)
         return redirect(back)
     if action == "assign":
+        if private:
+            return redirect(back + "?" + urlencode({"err": "Une note privée ne peut pas être assignée."}))
         assignee = f.get("assignee", "")
         if assignee and assignee not in {v for v, _ in assignable(name)}:
             return redirect(back + "?" + urlencode({"err": "Cette personne ne peut pas recevoir de demande sur ce dépôt."}))

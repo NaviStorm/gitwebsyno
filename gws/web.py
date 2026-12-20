@@ -98,6 +98,7 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .badge{border:1px solid var(--border);border-radius:20px;padding:0 8px;font-size:12px;color:var(--muted)}
 .badge.label{color:var(--fg);background:var(--badge);margin-left:4px;text-decoration:none}
 .badge.green{color:var(--accent);border-color:var(--accent)}.badge.red{color:var(--minus);border-color:var(--minus)}
+.badge.private{color:#9a6700;border-color:#d4a72c;background:#fff8c5;margin-left:6px;display:inline-flex;align-items:center;gap:3px}.badge.private .ico{fill:currentColor;width:12px;height:12px}
 .day{margin:20px 0 8px;color:var(--muted);display:flex;gap:8px;align-items:center}
 .commit-row td.n{flex-direction:column;align-items:flex-start;gap:2px}
 .commit-row .t{font-weight:600;color:var(--fg)}
@@ -548,7 +549,10 @@ def repo_header(name, tab, ref=None):
     try:
         counts["pulls"] = pr_counts(name)[0]
         with db() as con:
-            counts["issues"] = con.execute("SELECT COUNT(*) FROM issues WHERE repo=? AND state='open'", (name,)).fetchone()[0]
+            u = REQ.user["username"] if getattr(REQ, "user", None) else ""
+            counts["issues"] = con.execute(  # les notes privées ne comptent que pour leur auteur et les administrateurs
+                "SELECT COUNT(*) FROM issues WHERE repo=? AND state='open' AND (private=0 OR author=? OR ?)",
+                (name, u, 1 if acc().admin else 0)).fetchone()[0]
     except sqlite3.Error:
         pass
     t = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{i}{lbl}'

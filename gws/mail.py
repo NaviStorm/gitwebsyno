@@ -284,8 +284,8 @@ def notify_issue(issue_id, kind, actor, body=""):
 def _notify_issue(issue_id, kind, actor, body):
     with db() as con:
         i = con.execute("SELECT * FROM issues WHERE id=?", (issue_id,)).fetchone()
-        if not i:
-            return
+        if not i or i["private"]:
+            return  # note privée : personne d'autre n'est prévenu
         i = dict(i)
         commenters = {r["author"] for r in con.execute(
             "SELECT DISTINCT author FROM issue_events WHERE issue_id=? AND kind='comment'", (issue_id,))}
