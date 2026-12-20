@@ -471,6 +471,7 @@ Rôle écriture requis (et, pour une branche protégée, la règle « Qui peut f
 |---|---|
 | Commit de fusion | Un commit « Fusion de la PR #n » avec deux parents, qui garde tout l'historique |
 | Squash | Un seul commit « Titre (#n) » qui liste les commits fusionnés |
+| Rebase | Les commits de la PR sont rejoués un par un au-dessus de la cible (historique linéaire, sans commit de fusion). Les auteurs sont gardés ; en cas de conflit, la fusion est refusée |
 | Avance rapide | La cible avance jusqu'à la source, sans commit de fusion. Proposée seulement si c'est possible |
 
 Le commit de fusion porte ton nom complet et ton e-mail (Mon compte). La case **Supprimer la branche source** est cochée par défaut. Ensuite, sur le Mac :

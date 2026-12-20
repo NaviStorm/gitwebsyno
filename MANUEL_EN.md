@@ -473,6 +473,7 @@ Developer role required (and, for a protected branch, the repository's "who may 
 |---|---|
 | Commit de fusion (merge commit) | A "Fusion de la PR #n" commit with two parents, keeping the full history |
 | Squash | A single "Title (#n)" commit listing the merged commits |
+| Rebase | The PR commits are replayed one by one on top of the target (linear history, no merge commit). Authors are kept; on a conflict, the merge is refused |
 | Avance rapide (fast-forward) | The target moves up to the source, without a merge commit. Only offered when possible |
 
 The merge commit carries your full name and email (My account). The **Supprimer la branche source** (delete source branch) box is ticked by default. Then, on your Mac:
