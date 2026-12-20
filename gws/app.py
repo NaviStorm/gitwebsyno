@@ -24,6 +24,7 @@ from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
 from .passkeys import post_login_passkey
+from . import restapi
 from .stats import page_stats
 from .devicelogin import api_code as api_device_code, api_token as api_device_token, page_device, page_tool, post_device
 from .magiclink import page_request as page_link_request, post_link
@@ -98,6 +99,8 @@ def route(raw_path):
         return page_link_request(q)
     if path == "/-/tools/git-credential-gitwebsyno":
         return page_tool()
+    if path.startswith("/api/v1/"):
+        return restapi.handle("GET", raw_path)
     if not REQ.user:
         if path.startswith("/api/"):
             raise AuthRequired()
@@ -126,6 +129,8 @@ def route(raw_path):
             return html_ok(page_notifications(q))
         if sub == "device":
             return html_ok(page_device(q))
+        if sub == "api":
+            return html_ok(restapi.page_api_docs(q))
         if sub == "notifications/open":
             return open_notification(q)
         if sub.startswith("admin/users/"):
@@ -384,8 +389,13 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
         if length > 2_000_000:
             raise PermissionError(T("Requête trop volumineuse."))
         raw = self.rfile.read(length).decode("utf-8", "replace")
-        form = parse_qs(raw, keep_blank_values=True)
         path = urlsplit(self.path).path
+        if path.startswith("/api/v1/"):
+            # Jeton dans Authorization : pas de risque CSRF. Cookie de session : en-tête X-Gitwebsyno exigé.
+            if not self.headers.get("Authorization") and not self.headers.get("X-Gitwebsyno"):
+                return 403, "application/json", '{"message": "X-Gitwebsyno header required with a session cookie"}', {}
+            return restapi.handle("POST", self.path, raw, self.headers.get("Content-Type", ""))
+        form = parse_qs(raw, keep_blank_values=True)
         if path.startswith("/api/"):
             # En-tête personnalisé : un site tiers ne peut pas l'envoyer depuis un navigateur.
             if not self.headers.get("X-Gitwebsyno"):
