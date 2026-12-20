@@ -254,6 +254,8 @@ def review_box(name, repo, pr):
         lbl = T(lbl)
         icon = ICON_TEAM if r["team_id"] else ""
         by = " " + T("par {who}", who=f'<b>{e(r["reviewer"])}</b>') if r["reviewer"] and (r["team_id"] or r["reviewer"] != r["label"]) else ""
+        if r["requested_by"] == "CODEOWNERS":
+            by += ' <span class="badge" title="' + T("Demandée automatiquement : propriétaire du code des fichiers modifiés") + '">CODEOWNERS</span>'
         rows += (f'<tr><td class="n">{icon}<b>{e(r["label"])}</b></td>'
                  f'<td><span class="badge {cls}">{lbl}</span><span class="muted small">{by} {when(r["updated"])}</span></td>'
                  f'<td class="right">'
@@ -478,6 +480,8 @@ def post_pull_action(name, repo, number, action, f):
             pr_event(pr["id"], "reopened", who)
         elif do == "ready" and pr["draft"]:
             pr_update(pr["id"], draft=0)
+            from .codeowners import request_reviews
+            request_reviews(name, repo, pr_get(name, number))
             pr_event(pr["id"], "ready", who)
         elif do == "draft" and pr["state"] == "open" and not pr["draft"]:
             pr_update(pr["id"], draft=1)

@@ -120,6 +120,9 @@ def pr_create(name, repo, source, target, title, body="", author="", draft=False
                     (name, n, title[:300], body or "", source, target, 1 if draft else 0, author or "", t, t))
     pr = pr_get(name, n)
     notify_pr(pr["id"], "opened", author or "", body or "")
+    if not draft:
+        from .codeowners import request_reviews
+        request_reviews(name, repo, pr)
     return pr, True
 
 
@@ -347,6 +350,9 @@ def api_push(form):
                 n = git(repo, "rev-list", "--count", f"{old}..{new}", check=False).strip() or "0"
                 forced = not is_ancestor(repo, old, new)
                 pr_event(existing["id"], "push", pusher, f"{n}|{old[:12]}|{new[:12]}|{1 if forced else 0}")
+            if not existing["draft"]:
+                from .codeowners import request_reviews
+                request_reviews(name, repo, existing)
             out.append(T("PR #{n} mise à jour : {url}", n=existing["number"], url=pr_url(name, existing["number"], True)))
             continue
         if branch == default:
