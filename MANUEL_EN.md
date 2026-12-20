@@ -744,7 +744,18 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 
 ---
 
-## 18. Forks
+## 18. Insights
+- **Repository**: **📈 Insights** link on the Code page (Reporter role or above). For the default branch, it shows:
+  - key figures: commits, contributors, PRs opened and merged, issues opened and closed over 30 days;
+  - **commits per week** over 12 months;
+  - **languages**, by file size;
+  - **contributors**: commits, lines added and removed, date of the last commit.
+- **Person**: an account's page (`/theo`) shows the **contribution graph** over a year, GitHub-style. It counts the commits, PRs and issues opened by that person. Commits are matched by the account's email or name; set your email in My account, the same as `git config user.email`. Each viewer only sees contributions in repositories they can access.
+- Hover a bar or a cell for details. **View as table** gives the plain numbers.
+
+---
+
+## 19. Forks
 A fork is your own copy of a repository, in your personal space or an organization: push to it freely, then offer your changes to the upstream repository with a pull request. The Reporter role on the upstream repository is enough (plus the right to create a repository where you put the fork).
 
 - **Create**: **Fork** button at the top of the repository, pick the owner and the name. The number next to the button opens the list of forks. The fork shows "Forked from …" under its name; you own it.
@@ -754,7 +765,7 @@ A fork is your own copy of a repository, in your personal space or an organizati
 
 ---
 
-## 19. Wiki
+## 20. Wiki
 Each repository has a **Wiki** tab: documentation pages in Markdown (guides, notes, decisions), with their history.
 
 - **Read**: Reporter role or above. **Create, edit, rename, delete**: Developer role or above (not on an archived repository).
@@ -775,7 +786,7 @@ The wiki can be turned off in **Settings → Wiki**: the tab disappears, the pag
 
 ---
 
-## 20. Troubleshooting
+## 21. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -804,7 +815,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 21. Security
+## 22. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -813,7 +824,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 22. Code layout
+## 23. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -833,5 +844,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
