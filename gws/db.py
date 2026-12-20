@@ -207,6 +207,14 @@ def db():
             con.execute("ALTER TABLE issues ADD COLUMN milestone TEXT NOT NULL DEFAULT ''")
         if "notify" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:
             con.execute("ALTER TABLE users ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
+        if "lang" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:
+            # Langue de l'interface : "" = celle du navigateur, sinon "fr" ou "en".
+            con.execute("ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT ''")
+        if "browser_lang" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:
+            # Dernière langue de navigateur vue : langue des e-mails quand le compte suit son navigateur.
+            con.execute("ALTER TABLE users ADD COLUMN browser_lang TEXT NOT NULL DEFAULT ''")
+            # Comptes créés quand l'interface n'existait qu'en français : e-mails en français jusqu'à leur prochaine visite.
+            con.execute("UPDATE users SET browser_lang='fr'")
         con.commit()
         _db_ready = True
     return con

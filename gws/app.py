@@ -17,8 +17,9 @@ from .db import db, hook_secret, remember_host, write_hook_secret_file
 from .gitrepo import find_repos, set_auto_hooks
 from .keys import ssh_start
 from .accounts import (
-    acc, basic_auth, bootstrap_admin, namespaces, need_repo, ns_kind, reset_admin, session_user,
+    acc, basic_auth, bootstrap_admin, namespaces, need_repo, ns_kind, remember_browser_lang, reset_admin, session_user,
     user_count)
+from .i18n import browser_lang, T, user_lang
 from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_action, post_issue_new
@@ -51,13 +52,13 @@ def split_repo_path(path):
         kind = ns_kind(name)
         if kind == "org" and acc().sees_org(name) or kind == "user":
             return "ns", name, kind, rest
-    raise NotFound(f"Introuvable : {name}")
+    raise NotFound(T("Introuvable : {name}", name=name))
 
 
 def pr_number(arg):
     num = arg.split("/", 1)[0]
     if not num.isdigit():
-        raise NotFound("Pull request introuvable")
+        raise NotFound(T("Pull request introuvable"))
     return int(num)
 
 
@@ -106,7 +107,7 @@ def route(raw_path):
             return html_ok(page_org_teams("", q))
         if sub.startswith("teams/"):
             return html_ok(page_team("", sub[6:], q))
-        raise NotFound("Page introuvable")
+        raise NotFound(T("Page introuvable"))
     kind, name, obj, rest = split_repo_path(path)
     if kind == "ns":
         if not rest:
@@ -120,7 +121,7 @@ def route(raw_path):
                 return html_ok(page_team(name, rest[6:], q))
             if rest == "settings":
                 return html_ok(page_org_settings(name, q))
-        raise NotFound("Page introuvable")
+        raise NotFound(T("Page introuvable"))
     repo = obj
     action, _, arg = rest.partition("/")
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
@@ -140,7 +141,7 @@ def route(raw_path):
         return 200, HTML, page_pull(name, repo, pr_number(arg), q), {}
     if action in handlers and not arg:
         return 200, HTML, handlers[action](name, repo, q), {}
-    raise NotFound("Page introuvable")
+    raise NotFound(T("Page introuvable"))
 
 
 def route_post(raw_path, form):
@@ -173,12 +174,12 @@ def route_post(raw_path, form):
             return post_admin(sub[6:], f)
         if sub == "teams" or sub.startswith("teams/"):
             return post_global_teams(sub, f)
-        raise NotFound("Page introuvable")
+        raise NotFound(T("Page introuvable"))
     kind, name, obj, rest = split_repo_path(path)
     if kind == "ns":
         if obj == "org" and rest:
             return post_org(name, rest, f)
-        raise NotFound("Page introuvable")
+        raise NotFound(T("Page introuvable"))
     repo = obj
     action, _, arg = rest.partition("/")
     if action == "pulls" and arg == "new":
@@ -193,7 +194,7 @@ def route_post(raw_path, form):
     if action == "issue" and "/" in arg:
         num, _, sub = arg.partition("/")
         return post_issue_action(name, repo, pr_number(num), sub, f)
-    raise NotFound("Page introuvable")
+    raise NotFound(T("Page introuvable"))
 
 
 def parse_cookies(header):
@@ -213,11 +214,17 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
         REQ.cookies = parse_cookies(self.headers.get("Cookie"))
         REQ.diff = REQ.cookies.get("gws_diff", "")
         REQ.user, REQ.cap, REQ.access = None, 0, None
+        accept = self.headers.get("Accept-Language", "")
+        REQ.lang, REQ.headers_lang = browser_lang(accept), accept
         try:
             REQ.user = session_user(REQ.cookies.get("gws_session"))
             REQ.cap = 3 if REQ.user else 0
             if not REQ.user and self.headers.get("Authorization") and urlsplit(self.path).path.startswith("/api/"):
                 REQ.user, REQ.cap = basic_auth(self.headers.get("Authorization"), REQ.ip)
+            if REQ.user:
+                REQ.lang = user_lang(REQ.user, accept)
+                if accept and not REQ.user.get("lang") and REQ.user.get("browser_lang") != REQ.lang:
+                    remember_browser_lang(REQ.user["id"], REQ.lang)
         except sqlite3.Error:
             traceback.print_exc()
 
@@ -227,17 +234,17 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
         try:
             status, ctype, body, headers = fn()
         except AuthRequired:
-            status, ctype, body, headers = 401, "text/plain; charset=utf-8", "gitwebsyno : authentification requise.\n", \
+            status, ctype, body, headers = 401, "text/plain; charset=utf-8", T("gitwebsyno : authentification requise.") + "\n", \
                 {"WWW-Authenticate": 'Basic realm="gitwebsyno"'}
         except NotFound as ex:
             status, ctype, body, headers = 404, HTML, page_error(404, str(ex)), {}
         except GitError as ex:
-            status, ctype, body, headers = 500, HTML, page_error(500, f"Erreur git : {ex}"), {}
+            status, ctype, body, headers = 500, HTML, page_error(500, T("Erreur git : {ex}", ex=ex)), {}
         except PermissionError as ex:
             status, ctype, body, headers = 403, HTML, page_error(403, str(ex)), {}
         except Exception:  # noqa: BLE001
             traceback.print_exc()
-            status, ctype, body, headers = 500, HTML, page_error(500, "Erreur interne (voir les logs du conteneur)."), {}
+            status, ctype, body, headers = 500, HTML, page_error(500, T("Erreur interne (voir les logs du conteneur).")), {}
         if api and ctype == HTML and status >= 400:
             msg = re.sub(r"<[^>]+>", " ", body if isinstance(body, str) else "")
             m = re.search(r"<p>(.*?)</p>", body) if isinstance(body, str) else None
@@ -280,28 +287,28 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
     def _post(self):
         length = int(self.headers.get("Content-Length") or 0)
         if length > 2_000_000:
-            raise PermissionError("Requête trop volumineuse.")
+            raise PermissionError(T("Requête trop volumineuse."))
         raw = self.rfile.read(length).decode("utf-8", "replace")
         form = parse_qs(raw, keep_blank_values=True)
         path = urlsplit(self.path).path
         if path.startswith("/api/"):
             # En-tête personnalisé : un site tiers ne peut pas l'envoyer depuis un navigateur.
             if not self.headers.get("X-Gitwebsyno"):
-                raise PermissionError("En-tête X-Gitwebsyno manquant.")
+                raise PermissionError(T("En-tête X-Gitwebsyno manquant."))
             if path in ("/api/push", "/api/install-hooks"):
                 key = self.headers.get("X-Gitwebsyno-Key", "")
                 if not (key and hmac.compare_digest(key, hook_secret())) and \
                         not (path == "/api/install-hooks" and REQ.user and REQ.user["is_admin"]):
-                    raise PermissionError("clé des hooks absente ou invalide : réinstallez les hooks "
-                                          "(Paramètres → Hooks Git, ou sudo sh install-hooks.sh).")
+                    raise PermissionError(T("clé des hooks absente ou invalide : réinstallez les hooks "
+                                            "(Paramètres → Hooks Git, ou sudo sh install-hooks.sh)."))
             elif path == "/api/pr" and REQ.user and REQ.cap < 2:
-                raise PermissionError("Ce jeton est en lecture seule.")
+                raise PermissionError(T("Ce jeton est en lecture seule."))
         else:
             # Protection CSRF : le formulaire doit venir de gitwebsyno lui-même.
             origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
             host = self.headers.get("Host", "")
             if self.headers.get("Sec-Fetch-Site") == "cross-site" or (origin and urlsplit(origin).netloc != host):
-                raise PermissionError("Requête refusée (origine différente).")
+                raise PermissionError(T("Requête refusée (origine différente)."))
         return route_post(self.path, form)
 
     def log_message(self, fmt, *args):

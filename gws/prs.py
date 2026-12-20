@@ -2,7 +2,8 @@
 import os
 import subprocess
 
-from .config import GIT_ENV, MERGE_EMAIL, NotFound, PRError, url
+from .i18n import T, user_lang
+from .config import GIT_ENV, MERGE_EMAIL, NotFound, PRError, REQ, url
 from .db import _db_write, db, now_iso, public_url
 from .gitrepo import (
     branch_sha, default_branch, find_repos, fix_ownership, git, install_hooks, is_ancestor, is_archived,
@@ -89,19 +90,19 @@ def pr_create(name, repo, source, target, title, body="", author="", draft=False
     """Crée une PR. Renvoie (pr, créée?) ; lève PRError si c'est impossible."""
     source, target, title = (source or "").strip(), (target or "").strip(), (title or "").strip()
     if is_archived(repo):
-        raise PRError("Ce dépôt est archivé.")
+        raise PRError(T("Ce dépôt est archivé."))
     ssha, tsha = branch_sha(repo, source), branch_sha(repo, target)
     if not ssha:
-        raise PRError(f"Branche source introuvable : {source}")
+        raise PRError(T("Branche source introuvable : {name}", name=source))
     if not tsha:
-        raise PRError(f"Branche cible introuvable : {target}")
+        raise PRError(T("Branche cible introuvable : {name}", name=target))
     if source == target:
-        raise PRError("La branche source et la branche cible sont identiques.")
+        raise PRError(T("La branche source et la branche cible sont identiques."))
     existing = pr_open_for(name, source, target)
     if existing:
         return existing, False
     if is_ancestor(repo, ssha, tsha):
-        raise PRError(f"{source} ne contient aucun commit absent de {target}.")
+        raise PRError(T("{source} ne contient aucun commit absent de {target}.", source=source, target=target))
     if not title:
         title = git(repo, "log", "-1", "--format=%s", ssha).strip() or source
     t = now_iso()
@@ -168,18 +169,18 @@ def merge_check(repo, tsha, ssha):
 
 def do_merge(name, repo, pr, method, who, delete_branch=False):
     if not repo_writable(repo):
-        raise PRError("Les dépôts sont montés en lecture seule.")
+        raise PRError(T("Les dépôts sont montés en lecture seule."))
     if is_archived(repo):
-        raise PRError("Ce dépôt est archivé.")
+        raise PRError(T("Ce dépôt est archivé."))
     if pr["state"] != "open":
-        raise PRError("Cette pull request n'est pas ouverte.")
+        raise PRError(T("Cette pull request n'est pas ouverte."))
     if pr["draft"]:
-        raise PRError("Cette pull request est un brouillon.")
+        raise PRError(T("Cette pull request est un brouillon."))
     who = who or "gitwebsyno"
     with repo_lock(repo):
         tsha, ssha = branch_sha(repo, pr["target"]), branch_sha(repo, pr["source"])
         if not (tsha and ssha):
-            raise PRError("Une des deux branches n'existe plus.")
+            raise PRError(T("Une des deux branches n'existe plus."))
         if is_ancestor(repo, ssha, tsha):
             mark_merged(repo, pr, who, tsha, ssha, tsha)
             pr_event(pr["id"], "merged", who, tsha)
@@ -191,23 +192,23 @@ def do_merge(name, repo, pr, method, who, delete_branch=False):
         try:
             if method == "ff":
                 if not is_ancestor(repo, tsha, ssha):
-                    raise PRError("Avance rapide impossible : la cible a divergé.")
+                    raise PRError(T("Avance rapide impossible : la cible a divergé."))
                 new = ssha
             else:
                 p = subprocess.run(["git", "--git-dir", repo, "merge-tree", "--write-tree", "--no-messages",
                                     tsha, ssha], capture_output=True, env=GIT_ENV, timeout=120)
                 if p.returncode == 1:
-                    raise PRError("Conflits : fusionnez localement puis poussez.")
+                    raise PRError(T("Conflits : fusionnez localement puis poussez."))
                 if p.returncode != 0:
-                    raise PRError(p.stderr.decode("utf-8", "replace").strip() or "merge-tree a échoué")
+                    raise PRError(p.stderr.decode("utf-8", "replace").strip() or T("merge-tree a échoué"))
                 tree = p.stdout.decode().split()[0]
                 if method == "squash":
                     commits = git(repo, "log", "--format=* %s", "--reverse", f"{tsha}..{ssha}").strip()
                     msg = f"{pr['title']} (#{pr['number']})\n\n{pr['body'].strip()}\n\n{commits}\n"
                     parents = ["-p", tsha]
                 else:
-                    msg = (f"Fusion de la PR #{pr['number']} depuis {pr['source']}\n\n{pr['title']}\n\n"
-                           f"{pr['body'].strip()}\n")
+                    msg = (T("Fusion de la PR #{n} depuis {source}", n=pr["number"], source=pr["source"])
+                           + f"\n\n{pr['title']}\n\n{pr['body'].strip()}\n")
                     parents = ["-p", tsha, "-p", ssha]
                 new = git(repo, "commit-tree", tree, *parents, "-F", "-", env=ident,
                           input=msg.encode("utf-8")).strip()
@@ -245,14 +246,18 @@ def parse_push_options(opts):
 def api_push(form):
     name, repo = repo_from_path(form.get("path", [""])[0])
     if not repo:
-        return "gitwebsyno : dépôt non reconnu, pull requests ignorées.\n"
-    pusher = form.get("pusher", [""])[0] or "inconnu"
+        return "gitwebsyno : " + T("dépôt non reconnu, pull requests ignorées.") + "\n"
+    pusher = form.get("pusher", [""])[0] or T("inconnu")
     if form.get("internal", [""])[0] != "1":
         # Push par le SSH de DSM : on retrouve le compte gitwebsyno associé au compte DSM.
         with db() as con:
             r = con.execute("SELECT username FROM users WHERE dsm_user=? AND dsm_user!=''", (pusher,)).fetchone()
         if r:
             pusher = r["username"]
+    pu = get_user(pusher)
+    if pu:
+        # Messages affichés par git dans la langue de la personne qui pousse.
+        REQ.lang = user_lang(pu)
     opts = parse_push_options(form.get("opt", []))
     default = default_branch(repo)
     out = []
@@ -265,7 +270,7 @@ def api_push(form):
             for pr in pr_list(name, "open"):
                 if pr["source"] == branch:
                     mark_closed(repo, pr, pusher, "branch_deleted", head=old)
-                    out.append(f"PR #{pr['number']} fermée (branche {branch} supprimée).")
+                    out.append(T("PR #{n} fermée (branche {branch} supprimée).", n=pr["number"], branch=branch))
             continue
         # PR dont la cible vient de recevoir la branche source : fusionnées en dehors de gitwebsyno.
         for pr in pr_list(name, "open"):
@@ -274,14 +279,14 @@ def api_push(form):
                 if ssha and is_ancestor(repo, ssha, new):
                     mark_merged(repo, pr, pusher, new, ssha, new)
                     pr_event(pr["id"], "merged", pusher, new)
-                    out.append(f"PR #{pr['number']} marquée comme fusionnée dans {branch}.")
+                    out.append(T("PR #{n} marquée comme fusionnée dans {branch}.", n=pr["number"], branch=branch))
         existing = pr_open_for(name, branch)
         if existing:
             if set(old) != {"0"}:
                 n = git(repo, "rev-list", "--count", f"{old}..{new}", check=False).strip() or "0"
                 forced = not is_ancestor(repo, old, new)
                 pr_event(existing["id"], "push", pusher, f"{n}|{old[:12]}|{new[:12]}|{1 if forced else 0}")
-            out.append(f"PR #{existing['number']} mise à jour : {pr_url(name, existing['number'], True)}")
+            out.append(T("PR #{n} mise à jour : {url}", n=existing["number"], url=pr_url(name, existing["number"], True)))
             continue
         if branch == default:
             continue
@@ -289,13 +294,13 @@ def api_push(form):
             try:
                 pr, created = pr_create(name, repo, branch, opts.get("target") or default, opts.get("title", ""),
                                         opts.get("body", ""), pusher, opts.get("draft", False))
-                verb = "créée" if created else "existe déjà"
-                out.append(f"PR #{pr['number']} {verb} ({branch} → {pr['target']}) : "
-                           f"{pr_url(name, pr['number'], True)}")
+                out.append(T("PR #{n} créée ({branch} → {target}) : {url}" if created else
+                             "PR #{n} existe déjà ({branch} → {target}) : {url}",
+                             n=pr["number"], branch=branch, target=pr["target"], url=pr_url(name, pr["number"], True)))
             except PRError as ex:
-                out.append(f"PR non créée : {ex}")
+                out.append(T("PR non créée : {err}", err=ex))
         elif default and branch_sha(repo, default) and not is_ancestor(repo, new, branch_sha(repo, default)):
-            out.append(f"Créer une pull request pour {branch} :")
+            out.append(T("Créer une pull request pour {branch} :", branch=branch))
             out.append("  " + public_url() + url(name, "pulls/new", source=branch))
     if not out:
         return ""
@@ -312,17 +317,17 @@ def api_install_hooks(form):
             install_hooks(path)
             out.append(f"OK      {name}")
         except Exception as ex:  # noqa: BLE001
-            out.append(f"ÉCHEC   {name} : {ex}")
-    return "\n".join(out) + "\n" if out else "Aucun dépôt trouvé.\n"
+            out.append(f"{T('ÉCHEC'):<7} {name} : {ex}")
+    return "\n".join(out) + "\n" if out else T("Aucun dépôt trouvé.") + "\n"
 
 
 def api_create_pr(form):
     name = form.get("repo", [""])[0]
     repos = find_repos(True)
     if name not in repos or not acc().repo(name):
-        return 404, {"error": f"Dépôt introuvable : {name}"}
+        return 404, {"error": T("Dépôt introuvable : {name}", name=name)}
     if acc().repo(name) < 2:
-        return 403, {"error": "Droits insuffisants : écriture requise."}
+        return 403, {"error": T("Droits insuffisants : écriture requise.")}
     f = {k: v[0] for k, v in form.items()}
     f["author"] = me()
     try:

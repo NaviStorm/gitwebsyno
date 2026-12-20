@@ -4,12 +4,13 @@ import re
 import sqlite3
 from urllib.parse import quote, urlsplit
 
+from .i18n import lang, lang_as, T, TDict
 from .config import (
     CLONE_PREFIX, e, HTTP_CLONE_URL, MOIS, REQ, SITE_TITLE, SSH_CLONE_URL, SSH_PORT, SSH_PUBLIC_PORT,
     url, VERSION)
 from .db import db, public_url
 from .gitrepo import find_repos, is_archived, refs
-from .accounts import acc, get_user, list_users, ns_kind, ROLE_LABEL, visible_teams
+from .accounts import acc, audit_text, get_user, list_users, ns_kind, ROLE_LABEL, visible_teams
 from .prs import pr_counts
 
 
@@ -18,9 +19,14 @@ def fdate(iso):
         return ""
     try:
         y, m, d = int(iso[:4]), int(iso[5:7]), int(iso[8:10])
+        if lang() == "en":
+            return f"{MONTHS_EN[m - 1]} {d}, {y}"
         return f"{d} {MOIS[m - 1]} {y}"
     except (ValueError, IndexError):
         return iso
+
+
+MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
 def when(iso):
@@ -35,11 +41,12 @@ def avatar(name, email=""):
 
 def human_size(n):
     n = int(n)
-    for unit in ("o", "Ko", "Mo", "Go"):
+    units = ("B", "KB", "MB", "GB", "TB") if lang() == "en" else ("o", "Ko", "Mo", "Go", "To")
+    for unit in units[:-1]:
         if n < 1024:
-            return f"{n} {unit}" if unit == "o" else f"{n:.1f} {unit}"
+            return f"{n} {unit}" if unit == units[0] else f"{n:.1f} {unit}"
         n /= 1024
-    return f"{n:.1f} To"
+    return f"{n:.1f} {units[-1]}"
 
 
 ICON_DIR = '<svg class="ico dir" viewBox="0 0 16 16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.22.78 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg>'
@@ -385,7 +392,7 @@ JS = r"""
     var t='| '+h.join(' | ')+' |\n| '+sep.join(' | ')+' |\n'+Array(rows+1).join('| '+row.join(' | ')+' |\n');
     var s=ta.selectionStart,v=ta.value,before=v.slice(0,s),pre=before===''||/\n\n$/.test(before)?'':(/\n$/.test(before)?'\n':'\n\n');
     ta.value=before+pre+t+v.slice(ta.selectionEnd);
-    var a=s+pre.length+2; ta.selectionStart=a; ta.selectionEnd=a+9; fire(ta);
+    var a=s+pre.length+2; ta.selectionStart=a; ta.selectionEnd=a+h[0].length; fire(ta);
   }
   document.addEventListener('click',function(ev){if(tblPick&&!tblPick.contains(ev.target)) closePick()});
   document.addEventListener('keydown',function(ev){if(ev.key==='Escape') closePick()});
@@ -503,15 +510,37 @@ def md_textarea(field="body", rows=5, placeholder="", value="", users=(), requir
             f' data-mentions="{e(json.dumps(list(users)))}"{" required" if required else ""}>{e(value)}</textarea>')
 
 
+# Textes affichés par le JavaScript : remplacés à l'envoi par leur traduction (voir js_for).
+JS_STRINGS = ["Copié ✓", " Lien copié ✓", "Écrire", "Aperçu", "*Rien à prévisualiser.*", "texte en gras",
+              "texte en italique", "texte du lien", "Titre", "Gras (Ctrl+B)", "Italique (Ctrl+I)", "Barré", "texte barré",
+              "Citation", "Bloc de code", "Lien (Ctrl+K)", "Liste à puces", "Liste numérotée", "Liste de tâches",
+              "Ligne de séparation", "Tableau", "Mentionner quelqu\\'un", "équipe", "Choisir la taille", " colonnes × ",
+              " lignes", " colonne", " ligne", "Colonne "]
+_JS_CACHE = {}
+
+
+def js_for(code):
+    """Le JavaScript de la page dans la langue code (chaînes 'texte' remplacées, locale des dates)."""
+    if code not in _JS_CACHE:
+        js = JS
+        if code != "fr":
+            with lang_as(code):
+                for s in JS_STRINGS:
+                    js = js.replace(f"'{s}'", "'" + T(s.replace("\\'", "'")).replace("'", "\\'") + "'")
+            js = js.replace("RelativeTimeFormat('fr'", f"RelativeTimeFormat('{code}'").replace("'fr-FR'", f"'{code}'")
+        _JS_CACHE[code] = js
+    return _JS_CACHE[code]
+
+
 def page(title, body, repo_header=""):
     return f"""<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8">
+<html lang="{lang()}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)}</title>
 <style>{CSS}</style>{CDN}
-{users_json()}<script>document.addEventListener('DOMContentLoaded',function(){{ {JS} }});</script>
+{users_json()}<script>document.addEventListener('DOMContentLoaded',function(){{ {js_for(lang())} }});</script>
 </head><body>
-<header class="top"><a class="site" href="/">{ICON_REPO} {e(SITE_TITLE)}</a>{user_menu()}</header>
+<header class="top"><a class="site" href="/">{ICON_REPO} {e(T(SITE_TITLE))}</a>{user_menu()}</header>
 {repo_header}
 <main class="wrap">{body}</main>
 <footer class="foot">gitwebsyno {VERSION}</footer>
@@ -524,12 +553,12 @@ def user_menu():
         return ""
     items = []
     if acc().create_targets():
-        items.append('<a href="/-/new" title="Nouveau dépôt">＋ Nouveau dépôt</a>')
-    items.append(f'<a href="/-/teams">{ICON_TEAM} Équipes</a>')
+        items.append(f'<a href="/-/new" title="{T("Nouveau dépôt")}">＋ {T("Nouveau dépôt")}</a>')
+    items.append(f'<a href="/-/teams">{ICON_TEAM} {T("Équipes")}</a>')
     if u["is_admin"]:
-        items.append(f'<a href="/-/admin">{ICON_GEAR} Administration</a>')
-    items.append(f'<a href="/-/profile" title="Mon compte">{avatar(u["username"])} {e(u["username"])}</a>')
-    items.append('<form method="post" action="/-/logout" class="inline"><button class="btn">Déconnexion</button></form>')
+        items.append(f'<a href="/-/admin">{ICON_GEAR} {T("Administration")}</a>')
+    items.append(f'<a href="/-/profile" title="{T("Mon compte")}">{avatar(u["username"])} {e(u["username"])}</a>')
+    items.append(f'<form method="post" action="/-/logout" class="inline"><button class="btn">{T("Déconnexion")}</button></form>')
     return '<nav class="usermenu">' + "".join(items) + "</nav>"
 
 
@@ -538,10 +567,10 @@ def repo_header(name, tab, ref=None):
             ("commits", "Commits", url(name, "commits", ref=ref), ICON_COMMIT),
             ("branches", "Branches", url(name, "branches"), ICON_BRANCH),
             ("tags", "Tags", url(name, "tags"), ICON_TAG),
-            ("compare", "Comparer", url(name, "compare", head=ref), ICON_BRANCH),
-            ("issues", "Demandes", url(name, "issues"), ICON_ISSUE),
+            ("compare", T("Comparer"), url(name, "compare", head=ref), ICON_BRANCH),
+            ("issues", T("Demandes"), url(name, "issues"), ICON_ISSUE),
             ("pulls", "Pull requests", url(name, "pulls"), ICON_PR),
-            ("settings", "Paramètres", url(name, "settings"), ICON_GEAR)]
+            ("settings", T("Paramètres"), url(name, "settings"), ICON_GEAR)]
     if acc().repo(name) < 3:
         tabs.pop()
     counts = {}
@@ -555,7 +584,7 @@ def repo_header(name, tab, ref=None):
                 + (f' <span class="count">{counts[k]}</span>' if counts.get(k) else "") + "</a>"
                 for k, lbl, h, i in tabs)
     repo = find_repos().get(name)
-    archived = ' <span class="badge">Archivé</span>' if repo and is_archived(repo) else ""
+    archived = f' <span class="badge">{T("Archivé")}</span>' if repo and is_archived(repo) else ""
     parts = name.split("/")
     title = " / ".join(f'<a href="/{quote(p)}">{e(p)}</a>' if i == 0 and ns_kind(p) else e(p) for i, p in enumerate(parts[:-1]))
     title = (title + " / " if title else "") + f'<b><a href="{url(name)}">{e(parts[-1])}</a></b>'
@@ -602,7 +631,7 @@ def clone_box(name):
         sel = ('<select data-clone="clone-url">' + "".join(f'<option value="{e(u)}">{e(k)}</option>' for k, u in urls)
                + "</select>")
     return (f'<div class="clone">{sel}<input id="clone-url" type="text" readonly value="{e(urls[0][1])}">'
-            f'<button class="btn green" data-copy="clone-url">Copier</button></div>')
+            f'<button class="btn green" data-copy="clone-url">{T("Copier")}</button></div>')
 
 
 def md_block(text, target_id):
@@ -625,7 +654,7 @@ def lang_of(filename):
 # --------------------------------------------------------------------------- pages
 
 def empty_repo(name):
-    return page(name, '<div class="box empty">Ce dépôt est vide : aucun commit n\'a encore été poussé.</div>'
+    return page(name, f'<div class="box empty">{T("Ce dépôt est vide : aucun commit n'a encore été poussé.")}</div>'
                 + f'<div style="text-align:center">{clone_box(name)}</div>', repo_header(name, "code"))
 
 
@@ -637,12 +666,12 @@ def commit_rows(name, commits):
             if day is not None:
                 out.append("</tbody></table></div>")
             day = d
-            out.append(f'<div class="day">{ICON_COMMIT} Commits du {e(fdate(c["date"]))}</div>'
+            out.append(f'<div class="day">{ICON_COMMIT} {T("Commits du {date}", date=e(fdate(c["date"])))}</div>'
                        '<div class="box"><table class="list"><tbody>')
         out.append(f'<tr class="commit-row"><td class="n"><a class="t" href="{url(name, "commit/" + c["sha"])}">{e(c["subject"])}</a>'
                    f'<span class="muted">{avatar(c["author"], c["email"])} <b>{e(c["author"])}</b> · {when(c["date"])}</span></td>'
                    f'<td class="right"><a class="sha" href="{url(name, "commit/" + c["sha"])}">{e(c["short"])}</a> '
-                   f'<a class="btn" title="Parcourir les fichiers" href="{url(name, "tree", ref=c["sha"])}">&lt;&gt;</a></td></tr>')
+                   f'<a class="btn" title="{T("Parcourir les fichiers")}" href="{url(name, "tree", ref=c["sha"])}">&lt;&gt;</a></td></tr>')
     if day is not None:
         out.append("</tbody></table></div>")
     return "".join(out)
@@ -650,19 +679,19 @@ def commit_rows(name, commits):
 
 def page_error(status, message):
     body = (f'<div class="box empty"><h2 style="margin-top:0">{status}</h2><p>{e(message)}</p>'
-            f'<a class="btn" href="/">Retour aux dépôts</a></div>')
-    return page(f"Erreur {status}", body)
+            f'<a class="btn" href="/">{T("Retour aux dépôts")}</a></div>')
+    return page(T("Erreur {status}", status=status), body)
 
 
 ICON_PR = '<svg class="ico" viewBox="0 0 16 16"><path d="M1.5 3.25a2.25 2.25 0 1 1 3 2.12v5.26a2.25 2.25 0 1 1-1.5 0V5.37a2.25 2.25 0 0 1-1.5-2.12Zm5.68-.53L9.62.28a.25.25 0 0 1 .43.18V2h1.2A2.75 2.75 0 0 1 14 4.75v5.88a2.25 2.25 0 1 1-1.5 0V4.75c0-.69-.56-1.25-1.25-1.25h-1.2v1.54a.25.25 0 0 1-.43.18L7.18 2.78a.25.25 0 0 1 0-.36ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z"/></svg>'
 ICON_GEAR = '<svg class="ico" viewBox="0 0 16 16"><rect x="1" y="2.5" width="14" height="1.5" rx=".75"/><rect x="1" y="7.25" width="14" height="1.5" rx=".75"/><rect x="1" y="12" width="14" height="1.5" rx=".75"/><circle cx="10.5" cy="3.25" r="2"/><circle cx="5" cy="8" r="2"/><circle cx="11" cy="12.75" r="2"/></svg>'
 
-STATE_LABEL = {"open": "Ouverte", "merged": "Fusionnée", "closed": "Fermée"}
+STATE_LABEL = TDict({"open": "Ouverte", "merged": "Fusionnée", "closed": "Fermée"})
 
 
 def state_badge(pr):
     st = "draft" if pr["state"] == "open" and pr["draft"] else pr["state"]
-    label = "Brouillon" if st == "draft" else STATE_LABEL.get(st, st)
+    label = T("Brouillon") if st == "draft" else STATE_LABEL.get(st, st)
     return f'<span class="state state-{st}">{ICON_PR} {label}</span>'
 
 
@@ -716,7 +745,7 @@ def user_select(field="user", exclude=()):
                    for u in list_users(True) if u["username"].lower() not in ex)
     if not opts:
         return ""
-    return f'<select name="{field}" required><option value="">— utilisateur —</option>{opts}</select>'
+    return f'<select name="{field}" required><option value="">{T("— utilisateur —")}</option>{opts}</select>'
 
 
 def mini_form(action, hidden, inner, btn, cls="btn", confirm=None):
@@ -753,18 +782,18 @@ def clone_urls(name):
     return out
 
 
-def audit_box(rows, title="Historique"):
+def audit_box(rows, title=None):
     """Journal des changements de droits : qui a fait quoi, et quand."""
     items = "".join(f'<tr><td class="muted small" style="white-space:nowrap">{when(r["created"])}</td>'
-                    f'<td><b>{e(r["actor"] or "système")}</b> {e(r["text"])}</td></tr>' for r in rows)
-    return (f'<div class="box setting"><div class="boxhead"><b>{e(title)}</b></div>'
-            + (f'<table class="list"><tbody>{items}</tbody></table>' if items else '<div class="empty">Aucun changement enregistré.</div>')
+                    f'<td><b>{e(r["actor"] or T("système"))}</b> {e(audit_text(r["text"]))}</td></tr>' for r in rows)
+    return (f'<div class="box setting"><div class="boxhead"><b>{e(title or T("Historique"))}</b></div>'
+            + (f'<table class="list"><tbody>{items}</tbody></table>' if items else f'<div class="empty">{T("Aucun changement enregistré.")}</div>')
             + "</div>")
 
 
 def admin_tabs(tab):
-    t = [("users", "Utilisateurs", "/-/admin"), ("orgs", "Organisations", "/-/admin/orgs"),
-         ("teams", "Équipes", "/-/teams"), ("mail", "E-mails", "/-/admin/mail"),
-         ("audit", "Journal", "/-/admin/audit")]
-    links = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{lbl}</a>' for k, lbl, h in t)
-    return f'<div class="repohead"><h1>{ICON_GEAR} <b>Administration</b></h1><nav class="tabs">{links}</nav></div>'
+    tabs = [("users", T("Utilisateurs"), "/-/admin"), ("orgs", T("Organisations"), "/-/admin/orgs"),
+            ("teams", T("Équipes"), "/-/teams"), ("mail", T("E-mails"), "/-/admin/mail"),
+            ("audit", T("Journal"), "/-/admin/audit")]
+    links = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{lbl}</a>' for k, lbl, h in tabs)
+    return f'<div class="repohead"><h1>{ICON_GEAR} <b>{T("Administration")}</b></h1><nav class="tabs">{links}</nav></div>'

@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+from .i18n import T, TDict
 from .config import e, GitError, MAX_DIFF, NotFound, PRError, redirect, url
 from .gitrepo import (
     branch_sha, default_branch, gconf, git, is_ancestor, is_archived, LOG_FMT, obj_exists, parse_log,
@@ -40,9 +41,10 @@ def pr_suggestions(name, repo, heads, default):
             break
         if dsha and is_ancestor(repo, b["sha"], dsha):
             continue
-        out.append(f'<div class="suggest">{ICON_BRANCH}<span>La branche <b class="mono">{e(b["name"])}</b> a été '
-                   f'poussée {when(b["date"])}.</span><span class="grow"></span>'
-                   f'<a class="btn green" href="{url(name, "pulls/new", source=b["name"])}">Ouvrir une pull request</a></div>')
+        out.append(f'<div class="suggest">{ICON_BRANCH}<span>'
+                   + T("La branche {branch} a été poussée {when}.", branch=f'<b class="mono">{e(b["name"])}</b>', when=when(b["date"]))
+                   + '</span><span class="grow"></span>'
+                   f'<a class="btn green" href="{url(name, "pulls/new", source=b["name"])}">{T("Ouvrir une pull request")}</a></div>')
         if len(out) == 3:
             break
     return "".join(out)
@@ -59,24 +61,25 @@ def page_pulls(name, repo, q):
     cc = comment_counts([p["id"] for p in prs])
     rows = []
     for p in prs:
-        info = (f'#{p["number"]} ouverte {when(p["created"])} par <b>{e(p["author"] or "?")}</b>'
+        info = (T("#{n} ouverte {when} par {who}", n=p["number"], when=when(p["created"]), who=f'<b>{e(p["author"] or "?")}</b>')
                 if p["state"] == "open" else
-                f'#{p["number"]} {"fusionnée" if p["state"] == "merged" else "fermée"} {when(p["closed_at"] or p["updated"])}')
+                T("#{n} fusionnée {when}" if p["state"] == "merged" else "#{n} fermée {when}", n=p["number"],
+                  when=when(p["closed_at"] or p["updated"])))
         com = f'<span class="muted">💬 {cc[p["id"]]}</span>' if cc.get(p["id"]) else ""
         rows.append(f'<tr data-name="{e(p["title"].lower())}"><td class="n pr-row">{state_badge(p)}'
                     f'<div><a class="t" href="{pr_url(name, p["number"])}">{e(p["title"])}</a>'
                     f'<div class="muted small">{info} · <span class="mono">{e(p["source"])}</span> → '
                     f'<span class="mono">{e(p["target"])}</span></div></div></td><td class="right">{com}</td></tr>')
-    tabs = (f'<a class="{"on" if state == "open" else ""}" href="{url(name, "pulls")}">{ICON_PR} {n_open} ouverte{"s" if n_open > 1 else ""}</a>'
-            f'<a class="{"on" if state == "closed" else ""}" href="{url(name, "pulls", state="closed")}">✓ {n_closed} fermée{"s" if n_closed > 1 else ""}</a>')
-    new_btn = "" if is_archived(repo) or acc().repo(name) < 2 else f'<a class="btn green" href="{url(name, "pulls/new")}">Nouvelle pull request</a>'
+    tabs = (f'<a class="{"on" if state == "open" else ""}" href="{url(name, "pulls")}">{ICON_PR} {T("{n} ouvertes" if n_open > 1 else "{n} ouverte", n=n_open)}</a>'
+            f'<a class="{"on" if state == "closed" else ""}" href="{url(name, "pulls", state="closed")}">✓ {T("{n} fermées" if n_closed > 1 else "{n} fermée", n=n_closed)}</a>')
+    new_btn = "" if is_archived(repo) or acc().repo(name) < 2 else f'<a class="btn green" href="{url(name, "pulls/new")}">{T("Nouvelle pull request")}</a>'
     body = (flash_from(q) + pr_suggestions(name, repo, heads, default)
-            + f'<div class="bar"><input type="search" id="filter" placeholder="Filtrer les pull requests…">'
+            + f'<div class="bar"><input type="search" id="filter" placeholder="{T("Filtrer les pull requests…")}">'
               f'<span class="grow"></span>{new_btn}</div>'
             + f'<div class="box"><div class="boxhead subtabs">{tabs}</div>'
             + (f'<table class="list"><tbody>{"".join(rows)}</tbody></table>' if rows else
-               '<div class="empty">Aucune pull request ici.<br><span class="small">Depuis le Mac : '
-               '<span class="mono">git push -o pr.title="Mon titre" origin ma-branche</span></span></div>')
+               f'<div class="empty">{T("Aucune pull request ici.")}<br><span class="small">{T("Depuis le Mac :")} '
+               f'<span class="mono">git push -o pr.title="{T("Mon titre")}" origin {T("ma-branche")}</span></span></div>')
             + "</div>")
     return page(f"Pull requests · {name}", body, repo_header(name, "pulls"))
 
@@ -88,30 +91,31 @@ def page_pull_new(name, repo, q):
     if not default:
         return empty_repo(name)
     if is_archived(repo):
-        return page(f"Nouvelle PR · {name}", '<div class="box empty">Ce dépôt est archivé.</div>', repo_header(name, "pulls"))
+        return page(f"{T('Nouvelle PR')} · {name}", f'<div class="box empty">{T("Ce dépôt est archivé.")}</div>', repo_header(name, "pulls"))
     target = q.get("target") or default
     source = q.get("source") or ""
     form = (f'<form method="get" action="{url(name, "pulls/new")}" class="bar">{ICON_BRANCH}'
-            f'<span class="muted">cible :</span>{branch_select("target", heads, target)}<span>←</span>'
-            f'<span class="muted">source :</span>{branch_select("source", heads, source, "— choisir —")}</form>')
-    body = '<h2 style="margin-top:0">Nouvelle pull request</h2>' + flash_from(q) + form
+            f'<span class="muted">{T("cible :")}</span>{branch_select("target", heads, target)}<span>←</span>'
+            f'<span class="muted">{T("source :")}</span>{branch_select("source", heads, source, T("— choisir —"))}</form>')
+    body = f'<h2 style="margin-top:0">{T("Nouvelle pull request")}</h2>' + flash_from(q) + form
     if not source:
-        body += ('<div class="box empty">Choisissez la branche qui contient vos modifications.<br>'
-                 '<span class="small">Astuce : <span class="mono">git push -o pr.title="Titre" origin ma-branche</span> '
-                 'crée la PR directement depuis le terminal.</span></div>')
-        return page(f"Nouvelle PR · {name}", body, repo_header(name, "pulls"))
+        body += (f'<div class="box empty">{T("Choisissez la branche qui contient vos modifications.")}<br>'
+                 f'<span class="small">{T("Astuce :")} <span class="mono">git push -o pr.title="{T("Titre")}" origin {T("ma-branche")}</span> '
+                 f'{T("crée la PR directement depuis le terminal.")}</span></div>')
+        return page(f"{T('Nouvelle PR')} · {name}", body, repo_header(name, "pulls"))
     tsha, ssha = branch_sha(repo, target), branch_sha(repo, source)
     if not (tsha and ssha):
-        raise NotFound("Branche introuvable")
+        raise NotFound(T("Branche introuvable"))
     existing = pr_open_for(name, source, target)
     if existing:
-        body += (f'<div class="flash">Une pull request est déjà ouverte pour ces branches : '
+        body += (f'<div class="flash">{T("Une pull request est déjà ouverte pour ces branches :")} '
                  f'<a href="{pr_url(name, existing["number"])}">#{existing["number"]} {e(existing["title"])}</a></div>')
-        return page(f"Nouvelle PR · {name}", body, repo_header(name, "pulls"))
+        return page(f"{T('Nouvelle PR')} · {name}", body, repo_header(name, "pulls"))
     if source == target or is_ancestor(repo, ssha, tsha):
-        body += (f'<div class="box empty"><span class="mono">{e(source)}</span> ne contient aucun commit absent de '
-                 f'<span class="mono">{e(target)}</span>.</div>')
-        return page(f"Nouvelle PR · {name}", body, repo_header(name, "pulls"))
+        body += ('<div class="box empty">' + T("{source} ne contient aucun commit absent de {target}.",
+                                                source=f'<span class="mono">{e(source)}</span>',
+                                                target=f'<span class="mono">{e(target)}</span>') + '</div>')
+        return page(f"{T('Nouvelle PR')} · {name}", body, repo_header(name, "pulls"))
     commits = parse_log(git(repo, "log", f"--format={LOG_FMT}", "--max-count=250", f"{tsha}..{ssha}"))
     status, _ = merge_check(repo, tsha, ssha)
     if len(commits) == 1:
@@ -120,20 +124,20 @@ def page_pull_new(name, repo, q):
     else:
         title = source.replace("-", " ").replace("_", " ").split("/")[-1].capitalize()
         desc = "\n".join(f"- {c['subject']}" for c in reversed(commits))
-    hint = ('<span class="ok">✓ Fusion automatique possible.</span>' if status in ("clean", "ff") else
-            '<span class="ko">⚠ Conflits avec la cible : la PR peut être créée, la fusion se fera en local.</span>'
+    hint = (f'<span class="ok">✓ {T("Fusion automatique possible.")}</span>' if status in ("clean", "ff") else
+            f'<span class="ko">⚠ {T("Conflits avec la cible : la PR peut être créée, la fusion se fera en local.")}</span>'
             if status == "conflict" else "")
     body += (f'<form method="post" action="{url(name, "pulls/new")}" class="box prform">'
              f'<input type="hidden" name="source" value="{e(source)}"><input type="hidden" name="target" value="{e(target)}">'
              f'<div class="pad">{hint}'
-             f'<input type="text" name="title" class="title" required maxlength="300" placeholder="Titre" value="{e(title)}">'
-             + md_textarea("body", 9, "Description (Markdown)", desc, mention_users(name)) +
-             f'<div class="bar" style="margin:0">{name_input()}<label><input type="checkbox" name="draft" value="1"> Brouillon</label>'
-             f'<span class="grow"></span><button class="btn green" type="submit">Créer la pull request</button></div></div></form>')
+             f'<input type="text" name="title" class="title" required maxlength="300" placeholder="{T("Titre")}" value="{e(title)}">'
+             + md_textarea("body", 9, T("Description (Markdown)"), desc, mention_users(name)) +
+             f'<div class="bar" style="margin:0">{name_input()}<label><input type="checkbox" name="draft" value="1"> {T("Brouillon")}</label>'
+             f'<span class="grow"></span><button class="btn green" type="submit">{T("Créer la pull request")}</button></div></div></form>')
     diff, trunc = git(repo, "diff", "-M", "--no-color", "--no-ext-diff", f"{tsha}...{ssha}", limit=MAX_DIFF)
     body += (f'<h3>{len(commits)} commit{"s" if len(commits) > 1 else ""}</h3>' + commit_rows(name, commits)
-             + "<h3>Fichiers modifiés</h3>" + render_diff(parse_diff(diff), trunc))
-    return page(f"Nouvelle PR · {name}", body, repo_header(name, "pulls"))
+             + f'<h3>{T("Fichiers modifiés")}</h3>' + render_diff(parse_diff(diff), trunc))
+    return page(f"{T('Nouvelle PR')} · {name}", body, repo_header(name, "pulls"))
 
 
 def timeline_item(ev, name):
@@ -142,9 +146,9 @@ def timeline_item(ev, name):
     k = ev["kind"]
     if k == "comment":
         return (f'<div class="comment" id="c{ev["id"]}"><div class="chead">{who_html(ev["author"])} '
-                f'<span class="muted">a commenté {t}</span></div>{md_block(ev["body"], "md" + str(ev["id"]))}</div>')
+                f'<span class="muted">{T("a commenté")} {t}</span></div>{md_block(ev["body"], "md" + str(ev["id"]))}</div>')
     if k in ("review_approved", "review_changes"):
-        verb = "a approuvé" if k == "review_approved" else "a demandé des modifications"
+        verb = T("a approuvé") if k == "review_approved" else T("a demandé des modifications")
         cls = "green" if k == "review_approved" else "red"
         if ev["body"]:
             return (f'<div class="comment" id="c{ev["id"]}"><div class="chead">{who_html(ev["author"])} '
@@ -152,16 +156,19 @@ def timeline_item(ev, name):
                     f'{md_block(ev["body"], "md" + str(ev["id"]))}</div>')
         return f'<div class="ev">{ICON_PR} {who} <span class="badge {cls}">{verb}</span> {t}</div>'
     if k == "review_requested":
-        return f'<div class="ev">{ICON_PR} {who} a demandé une revue à <b>{e(ev["body"])}</b> {t}</div>'
+        rv = ev["body"]
+        if rv.startswith("l'équipe "):  # enregistré en français : traduit à l'affichage
+            rv = T("l'équipe {team}", team=rv[len("l'équipe "):])
+        return f'<div class="ev">{ICON_PR} {who} {T("a demandé une revue à {who}", who=f"<b>{e(rv)}</b>")} {t}</div>'
     if k == "push":
         n, old, new, forced = (ev["body"].split("|") + ["", "", "", "0"])[:4]
-        txt = (f'a forcé la branche ({e(old[:7])} → {e(new[:7])})' if forced == "1"
-               else f'a poussé {e(n)} commit{"s" if n not in ("0", "1") else ""}')
+        txt = (T("a forcé la branche ({old} → {new})", old=e(old[:7]), new=e(new[:7])) if forced == "1"
+               else T("a poussé {n} commits" if n not in ("0", "1") else "a poussé {n} commit", n=e(n)))
         return f'<div class="ev">{ICON_COMMIT} {who} {txt} {t}</div>'
-    labels = {"merged": "a fusionné cette pull request", "closed": "a fermé cette pull request",
-              "reopened": "a rouvert cette pull request", "ready": "a marqué la PR prête pour la revue",
-              "draft": "a repassé la PR en brouillon", "branch_deleted": "a supprimé la branche source",
-              "edited": "a modifié la pull request", "retarget": "a changé la branche cible"}
+    labels = TDict({"merged": "a fusionné cette pull request", "closed": "a fermé cette pull request",
+                    "reopened": "a rouvert cette pull request", "ready": "a marqué la PR prête pour la revue",
+                    "draft": "a repassé la PR en brouillon", "branch_deleted": "a supprimé la branche source",
+                    "edited": "a modifié la pull request", "retarget": "a changé la branche cible"})
     extra = ""
     if k == "merged" and ev["body"]:
         extra = f' <a class="sha" href="{url(name, "commit/" + ev["body"])}">{e(ev["body"][:8])}</a>'
@@ -174,52 +181,53 @@ def merge_box(name, repo, pr):
     st = pr["state"]
     if st == "merged":
         sha = pr["merge_sha"] or ""
-        return (f'<div class="mergebox merged">{ICON_PR}<div><b>Fusionnée</b> dans <span class="mono">{e(pr["target"])}</span>'
-                + (f' par {e(pr["merged_by"])}' if pr["merged_by"] else "")
+        return (f'<div class="mergebox merged">{ICON_PR}<div>'
+                + T("{merged} dans {target}", merged=f'<b>{T("Fusionnée")}</b>', target=f'<span class="mono">{e(pr["target"])}</span>')
+                + (" " + T("par {who}", who=e(pr["merged_by"])) if pr["merged_by"] else "")
                 + (f' · <a class="sha" href="{url(name, "commit/" + sha)}">{e(sha[:8])}</a>' if sha else "") + "</div></div>")
     if st == "closed":
-        return f'<div class="mergebox closed">{ICON_PR}<div><b>Fermée</b> sans fusion.</div></div>'
+        return f'<div class="mergebox closed">{ICON_PR}<div><b>{T("Fermée")}</b> {T("sans fusion.")}</div></div>'
     tsha, ssha = branch_sha(repo, pr["target"]), branch_sha(repo, pr["source"])
     if not tsha or not ssha:
         missing = pr["target"] if not tsha else pr["source"]
-        return f'<div class="mergebox conflict"><div><b>La branche {e(missing)} n\'existe plus.</b></div></div>'
+        return f'<div class="mergebox conflict"><div><b>{T("La branche {name} n'existe plus.", name=e(missing))}</b></div></div>'
     can_write = acc().repo(name) >= 2 or pr["author"] == me()
     if pr["draft"]:
         if not can_write:
-            return f'<div class="mergebox draft">{ICON_PR}<div><b>Brouillon.</b> Elle ne peut pas encore être fusionnée.</div></div>'
+            return f'<div class="mergebox draft">{ICON_PR}<div><b>{T("Brouillon.")}</b> {T("Elle ne peut pas encore être fusionnée.")}</div></div>'
         btn = (f'<form method="post" action="{pr_url(name, pr["number"])}/state">'
                f'<input type="hidden" name="do" value="ready">{name_input()}'
-               f'<button class="btn">Prête pour la revue</button></form>')
-        return f'<div class="mergebox draft">{ICON_PR}<div><b>Brouillon.</b> Elle ne peut pas encore être fusionnée.</div>{btn}</div>'
+               f'<button class="btn">{T("Prête pour la revue")}</button></form>')
+        return f'<div class="mergebox draft">{ICON_PR}<div><b>{T("Brouillon.")}</b> {T("Elle ne peut pas encore être fusionnée.")}</div>{btn}</div>'
     status, files = merge_check(repo, tsha, ssha)
     if status == "conflict":
         lst = "".join(f"<li class=mono>{e(f)}</li>" for f in files[:30])
         cmd = (f"git switch {pr['source']}\ngit pull\ngit merge origin/{pr['target']}\n"
-               f"# résoudre les conflits, puis\ngit commit\ngit push")
-        return (f'<div class="mergebox conflict"><div><b>Conflits avec {e(pr["target"])}</b> : à résoudre en local.'
+               f"# {T('résoudre les conflits, puis')}\ngit commit\ngit push")
+        return (f'<div class="mergebox conflict"><div><b>{T("Conflits avec {target}", target=e(pr["target"]))}</b> : {T("à résoudre en local.")}'
                 f'<ul>{lst}</ul><pre class="plain">{e(cmd)}</pre></div></div>')
     if status == "error":
-        return f'<div class="mergebox conflict"><div><b>Vérification impossible :</b> {e(files[0] if files else "")}</div></div>'
+        return f'<div class="mergebox conflict"><div><b>{T("Vérification impossible :")}</b> {e(files[0] if files else "")}</div></div>'
     if not repo_writable(repo):
-        return f'<div class="mergebox mok"><div><b>✓ Fusion possible.</b></div></div>' + read_only_notice()
+        return f'<div class="mergebox mok"><div><b>✓ {T("Fusion possible.")}</b></div></div>' + read_only_notice()
     if is_archived(repo):
-        return '<div class="mergebox draft"><div>Dépôt archivé : fusion désactivée.</div></div>'
+        return f'<div class="mergebox draft"><div>{T("Dépôt archivé : fusion désactivée.")}</div></div>'
     if acc().repo(name) < 2:
-        return f'<div class="mergebox mok"><div><b>✓ Fusion possible.</b> Un membre en écriture peut la fusionner.</div></div>'
+        return f'<div class="mergebox mok"><div><b>✓ {T("Fusion possible.")}</b> {T("Un membre en écriture peut la fusionner.")}</div></div>'
     denied = merge_denied(name, repo, pr["target"], pr)
     if denied:
-        return f'<div class="mergebox draft"><div><b>✓ Aucun conflit.</b> {e(denied)}</div></div>'
-    methods = [("merge", "Commit de fusion"), ("squash", "Squash (un seul commit)")]
+        return f'<div class="mergebox draft"><div><b>✓ {T("Aucun conflit.")}</b> {e(denied)}</div></div>'
+    methods = [("merge", T("Commit de fusion")), ("squash", T("Squash (un seul commit)"))]
     if status == "ff":
-        methods.append(("ff", "Avance rapide (sans commit de fusion)"))
+        methods.append(("ff", T("Avance rapide (sans commit de fusion)")))
     opts = "".join(f'<option value="{k}">{e(v)}</option>' for k, v in methods)
     protected = [p.strip() for p in gconf(repo, "gitwebsyno.protected").split(",") if p.strip()]
     keep = pr["source"] in protected or pr["source"] == default_branch(repo)
     return (f'<form class="mergebox mok" method="post" action="{pr_url(name, pr["number"])}/merge">'
-            f'<div><b>✓ Aucun conflit avec {e(pr["target"])}.</b><div class="bar" style="margin:8px 0 0">'
+            f'<div><b>✓ {T("Aucun conflit avec {target}.", target=e(pr["target"]))}</b><div class="bar" style="margin:8px 0 0">'
             f'<select name="method">{opts}</select>{name_input()}'
-            + ("" if keep else '<label><input type="checkbox" name="delete_branch" value="1" checked> Supprimer la branche source</label>')
-            + f'<button class="btn green" type="submit">Fusionner</button></div></div></form>')
+            + ("" if keep else f'<label><input type="checkbox" name="delete_branch" value="1" checked> {T("Supprimer la branche source")}</label>')
+            + f'<button class="btn green" type="submit">{T("Fusionner")}</button></div></div></form>')
 
 
 def mention_users(name):
@@ -227,7 +235,7 @@ def mention_users(name):
             + [{"v": team_label(t), "t": 1} for t in teams_with_access(name)])
 
 
-REVIEW_STATE = {"pending": ("en attente", ""), "approved": ("approuvée", "green"), "changes": ("modifications demandées", "red")}
+REVIEW_STATE = {"pending": ("en attente", ""), "approved": ("approuvée", "green"), "changes": ("modifications demandées", "red")}  # libellés passés par T()
 
 
 def review_box(name, repo, pr):
@@ -240,37 +248,38 @@ def review_box(name, repo, pr):
     rows = ""
     for r in revs:
         lbl, cls = REVIEW_STATE.get(r["state"], (r["state"], ""))
+        lbl = T(lbl)
         icon = ICON_TEAM if r["team_id"] else ""
-        by = f' par <b>{e(r["reviewer"])}</b>' if r["reviewer"] and (r["team_id"] or r["reviewer"] != r["label"]) else ""
+        by = " " + T("par {who}", who=f'<b>{e(r["reviewer"])}</b>') if r["reviewer"] and (r["team_id"] or r["reviewer"] != r["label"]) else ""
         rows += (f'<tr><td class="n">{icon}<b>{e(r["label"])}</b></td>'
                  f'<td><span class="badge {cls}">{lbl}</span><span class="muted small">{by} {when(r["updated"])}</span></td>'
                  f'<td class="right">'
-                 + (mini_form(pu + "/reviewers", {"do": "remove", "id": r["id"]}, "", "Retirer", "btn") if can_ask else "")
+                 + (mini_form(pu + "/reviewers", {"do": "remove", "id": r["id"]}, "", T("Retirer"), "btn") if can_ask else "")
                  + "</td></tr>")
-    body = ('<div class="box"><div class="boxhead"><b>Revues</b>'
-            + (' <span class="muted small">(une revue approuvée est exigée pour fusionner dans une branche protégée)</span>'
+    body = (f'<div class="box"><div class="boxhead"><b>{T("Revues")}</b>'
+            + (f' <span class="muted small">{T("(une revue approuvée est exigée pour fusionner dans une branche protégée)")}</span>'
                if review_required(repo) else "") + "</div>"
-            + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else '<div class="empty">Aucune revue demandée.</div>'))
+            + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else f'<div class="empty">{T("Aucune revue demandée.")}</div>'))
     if can_ask:
         asked_u = {r["username"] for r in revs if r["user_id"]}
         asked_t = {r["team_id"] for r in revs if r["team_id"]}
         uopts = "".join(f'<option value="u:{e(p["username"])}">{e(p["username"])}</option>' for p in repo_access_list(name)
                         if p["username"] != pr["author"] and p["username"] not in asked_u)
-        topts = "".join(f'<option value="t:{t["id"]}">Équipe {e(team_label(t))}</option>' for t in teams_for_repo(name)
-                        if t["id"] not in asked_t)
+        topts = "".join(f'<option value="t:{tm["id"]}">{e(T("Équipe {team}", team=team_label(tm)))}</option>'
+                        for tm in teams_for_repo(name) if tm["id"] not in asked_t)
         if uopts or topts:
             body += ('<div class="pad" style="border-top:1px solid var(--border)">'
                      + mini_form(pu + "/reviewers", {"do": "add"},
-                                 f'<select name="who" required><option value="">— relecteur —</option>'
-                                 + (f'<optgroup label="Équipes">{topts}</optgroup>' if topts else "")
-                                 + (f'<optgroup label="Personnes">{uopts}</optgroup>' if uopts else "") + "</select>",
-                                 "Demander une revue", "btn") + "</div>")
+                                 f'<select name="who" required><option value="">{T("— relecteur —")}</option>'
+                                 + (f'<optgroup label="{T("Équipes")}">{topts}</optgroup>' if topts else "")
+                                 + (f'<optgroup label="{T("Personnes")}">{uopts}</optgroup>' if uopts else "") + "</select>",
+                                 T("Demander une revue"), "btn") + "</div>")
     if is_open and a.user and a.repo(name) >= 1 and who != pr["author"]:
         body += (f'<form method="post" action="{pu}/review" class="pad" style="border-top:1px solid var(--border)">'
-                 + md_textarea("body", 2, "Votre avis (facultatif, Markdown)", users=mention_users(name)) +
+                 + md_textarea("body", 2, T("Votre avis (facultatif, Markdown)"), users=mention_users(name)) +
                  f'<div class="bar" style="margin:0">{name_input()}<span class="grow"></span>'
-                 '<button class="btn red" name="do" value="changes">Demander des modifications</button>'
-                 '<button class="btn green" name="do" value="approve">Approuver</button></div></form>')
+                 f'<button class="btn red" name="do" value="changes">{T("Demander des modifications")}</button>'
+                 f'<button class="btn green" name="do" value="approve">{T("Approuver")}</button></div></form>')
     return body + "</div>"
 
 
@@ -291,7 +300,7 @@ def post_review(name, pr, action, f):
             if kind == "u":
                 u = get_user(val)
                 if not u or Access(u).repo(name) < 1:
-                    return redirect(back + "?" + urlencode({"err": "Cette personne n'a pas accès au dépôt."}))
+                    return redirect(back + "?" + urlencode({"err": T("Cette personne n'a pas accès au dépôt.")}))
                 if not con.execute("SELECT 1 FROM pr_reviews WHERE pr_id=? AND user_id=?", (pr["id"], u["id"])).fetchone():
                     con.execute("INSERT INTO pr_reviews(pr_id,user_id,requested_by,updated) VALUES(?,?,?,?)",
                                 (pr["id"], u["id"], who, now_iso()))
@@ -305,13 +314,13 @@ def post_review(name, pr, action, f):
                 to = [r["username"] for r in con.execute("SELECT u.username FROM team_members m JOIN users u ON u.id=m.user_id "
                                                          "WHERE m.team_id=?", (tid,))]
             else:
-                return redirect(back + "?" + urlencode({"err": "Relecteur invalide."}))
+                return redirect(back + "?" + urlencode({"err": T("Relecteur invalide.")}))
         pr_event(pr["id"], "review_requested", who, label, notify_to=to)
         return redirect(back)
     # action == "review"
     need_repo(name, 1)
     if who == pr["author"]:
-        raise PermissionError("Vous ne pouvez pas relire votre propre pull request.")
+        raise PermissionError(T("Vous ne pouvez pas relire votre propre pull request."))
     state = {"approve": "approved", "changes": "changes"}.get(f.get("do"))
     if not state:
         return redirect(back)
@@ -344,42 +353,49 @@ def page_pull(name, repo, number, q):
     events = pr_events(pr["id"])
     ncom = sum(1 for ev in events if ev["kind"] == "comment")
     nfiles = len(git(repo, "diff", "--name-only", f"{base}...{head}", check=False).splitlines()) if commits else 0
-    verb = {"open": "veut fusionner", "merged": "a fusionné", "closed": "voulait fusionner"}[pr["state"]]
+    many = len(commits) > 1
+    verb = {"open": ("{who} veut fusionner {n} commits de {source} dans {target}" if many else
+                     "{who} veut fusionner {n} commit de {source} dans {target}"),
+            "merged": ("{who} a fusionné {n} commits de {source} dans {target}" if many else
+                       "{who} a fusionné {n} commit de {source} dans {target}"),
+            "closed": ("{who} voulait fusionner {n} commits de {source} dans {target}" if many else
+                       "{who} voulait fusionner {n} commit de {source} dans {target}")}[pr["state"]]
     can_edit = acc().repo(name) >= 2 or (pr["author"] and pr["author"] == me())
     head_html = (f'<div class="prhead"><h1>{e(pr["title"])} <span class="muted">#{pr["number"]}</span></h1>'
-                 f'<div class="bar">{state_badge(pr)}<span><b>{e(pr["author"] or "?")}</b> {verb} '
-                 f'{len(commits)} commit{"s" if len(commits) > 1 else ""} de <a class="mono br" href="{url(name, "tree", ref=pr["source"])}">'
-                 f'{e(pr["source"])}</a> dans <a class="mono br" href="{url(name, "tree", ref=pr["target"])}">{e(pr["target"])}</a></span>'
-                 f'<span class="grow"></span>'
-                 + (f'<a class="btn" href="{pr_url(name, number)}?edit=1">Modifier</a>' if pr["state"] == "open" and can_edit else "")
+                 f'<div class="bar">{state_badge(pr)}<span>'
+                 + T(verb, who=f'<b>{e(pr["author"] or "?")}</b>', n=len(commits),
+                     source=f'<a class="mono br" href="{url(name, "tree", ref=pr["source"])}">{e(pr["source"])}</a>',
+                     target=f'<a class="mono br" href="{url(name, "tree", ref=pr["target"])}">{e(pr["target"])}</a>')
+                 + '</span><span class="grow"></span>'
+                 + (f'<a class="btn" href="{pr_url(name, number)}?edit=1">{T("Modifier")}</a>' if pr["state"] == "open" and can_edit else "")
                  + "</div></div>")
     pu = pr_url(name, number)
-    tabs = (f'<nav class="tabs prtabs"><a class="{"on" if tab == "conversation" else ""}" href="{pu}">Conversation <span class="count">{ncom}</span></a>'
+    tabs = (f'<nav class="tabs prtabs"><a class="{"on" if tab == "conversation" else ""}" href="{pu}">{T("Conversation")} <span class="count">{ncom}</span></a>'
             f'<a class="{"on" if tab == "commits" else ""}" href="{pu}?tab=commits">Commits <span class="count">{len(commits)}</span></a>'
-            f'<a class="{"on" if tab == "files" else ""}" href="{pu}?tab=files">Fichiers modifiés <span class="count">{nfiles}</span></a></nav>')
+            f'<a class="{"on" if tab == "files" else ""}" href="{pu}?tab=files">{T("Fichiers modifiés")} <span class="count">{nfiles}</span></a></nav>')
     body = head_html + flash_from(q) + tabs
     if q.get("edit") and pr["state"] == "open" and can_edit:
         heads = refs(repo)
         body += (f'<form method="post" action="{pu}/edit" class="box prform"><div class="pad">'
                  f'<input type="text" name="title" class="title" required maxlength="300" value="{e(pr["title"])}">'
                  + md_textarea("body", 10, value=pr["body"], users=mention_users(name)) +
-                 f'<div class="bar" style="margin:0"><span class="muted">Cible :</span>'
+                 f'<div class="bar" style="margin:0"><span class="muted">{T("Cible :")}</span>'
                  f'{branch_select("target", heads, pr["target"], submit=False)}'
-                 f'{name_input()}<span class="grow"></span><a class="btn" href="{pu}">Annuler</a>'
-                 f'<button class="btn green">Enregistrer</button></div></div></form>')
+                 f'{name_input()}<span class="grow"></span><a class="btn" href="{pu}">{T("Annuler")}</a>'
+                 f'<button class="btn green">{T("Enregistrer")}</button></div></div></form>')
     elif tab == "commits":
-        body += commit_rows(name, commits) or '<div class="box empty">Aucun commit.</div>'
+        body += commit_rows(name, commits) or f'<div class="box empty">{T("Aucun commit.")}</div>'
     elif tab == "files":
         if base and head and obj_exists(repo, head):
             diff, trunc = git(repo, "diff", "-M", "--no-color", "--no-ext-diff", f"{base}...{head}", limit=MAX_DIFF)
             body += render_diff(parse_diff(diff), trunc)
         else:
-            body += '<div class="box empty">Les commits de cette pull request ne sont plus disponibles.</div>'
+            body += f'<div class="box empty">{T("Les commits de cette pull request ne sont plus disponibles.")}</div>'
     else:
         desc = pr["body"].strip()
         body += (f'<div class="comment"><div class="chead">{who_html(pr["author"])} '
-                 f'<span class="muted">a ouvert la PR {when(pr["created"])}</span></div>'
-                 + (md_block(desc, "prbody") if desc else '<div class="pad muted"><i>Pas de description.</i></div>') + "</div>")
+                 f'<span class="muted">{T("a ouvert la PR")} {when(pr["created"])}</span></div>'
+                 + (md_block(desc, "prbody") if desc else f'<div class="pad muted"><i>{T("Pas de description.")}</i></div>') + "</div>")
         body += '<div class="timeline">' + "".join(timeline_item(ev, name) for ev in events) + "</div>"
         body += review_box(name, repo, pr)
         body += merge_box(name, repo, pr)
@@ -387,15 +403,15 @@ def page_pull(name, repo, number, q):
         if not can_edit:
             pass
         elif pr["state"] == "open":
-            actions = '<button class="btn" name="do" value="close" formnovalidate>Fermer la PR</button>'
+            actions = f'<button class="btn" name="do" value="close" formnovalidate>{T("Fermer la PR")}</button>'
             if not pr["draft"]:
-                actions += '<button class="btn" name="do" value="draft" formnovalidate>Repasser en brouillon</button>'
+                actions += f'<button class="btn" name="do" value="draft" formnovalidate>{T("Repasser en brouillon")}</button>'
         elif pr["state"] == "closed" and branch_sha(repo, pr["source"]) and branch_sha(repo, pr["target"]):
-            actions = '<button class="btn" name="do" value="reopen" formnovalidate>Rouvrir</button>'
+            actions = f'<button class="btn" name="do" value="reopen" formnovalidate>{T("Rouvrir")}</button>'
         body += (f'<form method="post" action="{pu}/comment" class="box prform"><div class="pad">'
-                 + md_textarea("body", 5, "Laisser un commentaire (Markdown, @pseudo pour mentionner)", users=mention_users(name)) +
+                 + md_textarea("body", 5, T("Laisser un commentaire (Markdown, @pseudo pour mentionner)"), users=mention_users(name)) +
                  f'<div class="bar" style="margin:0">{name_input()}<span class="grow"></span>{actions}'
-                 f'<button class="btn green" name="do" value="comment">Commenter</button></div></div></form>')
+                 f'<button class="btn green" name="do" value="comment">{T("Commenter")}</button></div></div></form>')
     return page(f"{pr['title']} · PR #{number} · {name}", body, repo_header(name, "pulls"))
 
 
@@ -418,7 +434,7 @@ def post_pull_action(name, repo, number, action, f):
         return post_review(name, pr, action, f)
     can_edit = acc().repo(name) >= 2 or (pr["author"] and pr["author"] == who)
     if action != "comment" and not can_edit or action == "comment" and f.get("do", "comment") != "comment" and not can_edit:
-        raise PermissionError("Vos droits sur ce dépôt ne permettent pas cette action.")
+        raise PermissionError(T("Vos droits sur ce dépôt ne permettent pas cette action."))
     if action == "comment":
         do = f.get("do", "comment")
         text = f.get("body", "").strip()
@@ -427,7 +443,7 @@ def post_pull_action(name, repo, number, action, f):
         if do in ("close", "reopen", "draft"):
             action = "state"
         elif not text:
-            return redirect(back + "?" + urlencode({"err": "Le commentaire est vide."}))
+            return redirect(back + "?" + urlencode({"err": T("Le commentaire est vide.")}))
         else:
             return redirect(back)
     if action == "state":
@@ -436,7 +452,7 @@ def post_pull_action(name, repo, number, action, f):
             mark_closed(repo, pr, who)
         elif do == "reopen" and pr["state"] == "closed":
             if pr_open_for(name, pr["source"], pr["target"]):
-                return redirect(back + "?" + urlencode({"err": "Une autre PR est déjà ouverte pour ces branches."}))
+                return redirect(back + "?" + urlencode({"err": T("Une autre PR est déjà ouverte pour ces branches.")}))
             pr_update(pr["id"], state="open", closed_at=None)
             pr_event(pr["id"], "reopened", who)
         elif do == "ready" and pr["draft"]:
@@ -454,7 +470,7 @@ def post_pull_action(name, repo, number, action, f):
         fields = dict(title=title, body=f.get("body", ""))
         if target != pr["target"]:
             if not branch_sha(repo, target) or target == pr["source"]:
-                return redirect(back + "?" + urlencode({"err": "Branche cible invalide."}))
+                return redirect(back + "?" + urlencode({"err": T("Branche cible invalide.")}))
             fields["target"] = target
             pr_event(pr["id"], "retarget", who, f"{pr['target']} → {target}")
         if title != pr["title"] or fields["body"] != pr["body"]:
@@ -469,6 +485,6 @@ def post_pull_action(name, repo, number, action, f):
         try:
             do_merge(name, repo, pr, f.get("method", "merge"), who, bool(f.get("delete_branch")))
         except (PRError, GitError) as ex:
-            return redirect(back + "?" + urlencode({"err": f"Fusion impossible : {ex}"}))
-        return redirect(back + "?" + urlencode({"msg": "Pull request fusionnée."}))
-    raise NotFound("Action inconnue")
+            return redirect(back + "?" + urlencode({"err": T("Fusion impossible : {err}", err=ex)}))
+        return redirect(back + "?" + urlencode({"msg": T("Pull request fusionnée.")}))
+    raise NotFound(T("Action inconnue"))
