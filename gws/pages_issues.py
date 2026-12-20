@@ -14,7 +14,7 @@ from .accounts import (
     acc, audit, ISSUES, me, need_repo, repo_access_list, ROLE_LABEL, ROLE_NAMES, team_label, team_url,
     teams_with_access)
 from .mail import notify_issue
-from .web import avatar, flash_from, ICON_ISSUE, ICON_TEAM, md_block, md_textarea, mini_form, page, repo_header, when, who_html
+from .web import avatar, flash_from, ICON_COMMIT, ICON_ISSUE, ICON_TEAM, md_block, md_textarea, mini_form, page, repo_header, when, who_html
 
 ICON_DONE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M11.28 6.78a.75.75 0 0 0-1.06-1.06L7.25 8.69 5.78 7.22a.75.75 0 0 0'
              '-1.06 1.06l2 2a.75.75 0 0 0 1.06 0l3.5-3.5Z"/><path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0Zm-1.5 0a6.5 6.5 0 1 0'
@@ -296,6 +296,19 @@ def issue_timeline_item(name, ev, replies=(), reply_form="", can_reply=False):
     elif k == "labels":
         icon = ICON_TAGS
         txt = T("a changé les étiquettes : {labels}", labels=label_chips(name, ev["body"].split(",")) if ev["body"] else T("aucune"))
+    elif k in ("referenced", "commit_closed", "pr_referenced", "pr_closed"):
+        sha, _, subject = ev["body"].partition("|")
+        icon = ICON_DONE if k.endswith("closed") else ICON_COMMIT
+        if k.startswith("pr_"):
+            num = subject.split(" ", 1)[0].lstrip("#")
+            link = f'<a href="{url(name, "pull/" + num)}"><b>{e(subject)}</b></a>' if num.isdigit() else f"<b>{e(subject)}</b>"
+            txt = (T("a fermé la demande en fusionnant la pull request {pr}", pr=link) if k == "pr_closed"
+                   else T("a mentionné cette demande dans la pull request {pr}", pr=link))
+        else:
+            link = (f'<a class="sha" href="{url(name, "commit/" + sha)}">{e(sha[:8])}</a> '
+                    f'<span class="muted">{e(subject)}</span>')
+            txt = (T("a fermé la demande avec le commit {commit}", commit=link) if k == "commit_closed"
+                   else T("a mentionné cette demande dans le commit {commit}", commit=link))
     elif k == "retitled":
         icon = ICON_PENCIL
         txt = T("a changé le titre : {title}", title=f'<span class="muted">{e(ev["body"])}</span>')
@@ -531,15 +544,22 @@ def post_issue_new(name, repo, f):
     assignee = f.get("assignee", "")
     if private or assignee not in {v for v, _ in assignable(name)}:
         assignee = ""
+    n = issue_create(name, title, f.get("body", ""), me(), assignee, f.get("labels"), private)
+    return redirect(issue_url(name, n))
+
+
+def issue_create(name, title, body, author, assignee="", labels="", private=0):
+    """Crée la demande et prévient les personnes concernées ; renvoie son numéro."""
     t = now_iso()
+    body = (body or "")[:65000]
     with _db_write, db() as con:
         n = con.execute("SELECT COALESCE(MAX(number),0)+1 FROM issues WHERE repo=?", (name,)).fetchone()[0]
         con.execute("INSERT INTO issues(repo,number,title,body,author,assignee,labels,created,updated,private)"
                     " VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    (name, n, title, f.get("body", "")[:65000], me(), assignee, clean_labels(f.get("labels")), t, t, private))
+                    (name, n, title, body, author, assignee, clean_labels(labels), t, t, private))
         iid = con.execute("SELECT id FROM issues WHERE repo=? AND number=?", (name, n)).fetchone()[0]
-    notify_issue(iid, "opened", me(), f.get("body", "")[:65000])
-    return redirect(issue_url(name, n))
+    notify_issue(iid, "opened", author, body)
+    return n
 
 
 def post_issue_action(name, repo, number, action, f):

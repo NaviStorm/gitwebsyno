@@ -338,6 +338,37 @@ Mentionner une équipe envoie un e-mail à **tous ses membres** (s'ils ont une a
 | Créer, modifier, assigner, étiqueter, jalon, fermer, rouvrir | | ✓ | ✓ | ✓ |
 | Supprimer | | | | ✓ |
 
+### Fermer une demande depuis un commit
+Écris le numéro de la demande dans le message de commit, précédé d'un mot-clé :
+
+```
+git commit -m "Corrige l'affichage du menu (fixes #12)"
+git commit -m "Nouveau formulaire, closes #3, #4"
+```
+
+- Mots-clés reconnus (majuscules ou non) : `fix`, `fixes`, `fixed`, `close`, `closes`, `closed`, `resolve`, `resolves`, `resolved`, `corrige`, `ferme`, `résout`, `résolu`. Plusieurs numéros : `fixes #3, #4` ou `fixes #3 et #4`.
+- La demande est **fermée quand le commit arrive sur la branche par défaut** (push direct, ou fusion d'une PR). Son fil indique « a fermé la demande avec le commit … », avec un lien vers le commit, et les personnes qui suivent la demande reçoivent l'e-mail habituel.
+- Sur une autre branche, la demande reçoit seulement une mention (« a mentionné cette demande dans le commit … ») ; elle sera fermée à la fusion.
+- Un simple `#12` sans mot-clé ajoute aussi cette mention.
+- Le titre et la description d'une PR fonctionnent de la même façon : `Fixes #12` dans la description ferme la demande quand la PR est fusionnée dans la branche par défaut.
+
+### Créer ou assigner une demande au push
+```
+git push -o issue.title="Vérifier les traductions" -o issue.assignee=marie -o issue.labels=doc origin main
+git push -o issue=12 -o issue.assignee=marie origin ma-branche
+```
+
+| Option | Effet |
+|---|---|
+| `issue.title=…` | crée une demande avec ce titre |
+| `issue.description=…` | sa description (`\n` pour un retour à la ligne) ; sur une demande existante, ajoute un commentaire |
+| `issue.labels=bug,urgent` | ses étiquettes |
+| `issue.assignee=pseudo` | l'assigne (une personne qui a au moins le rôle Demandes) |
+| `issue.milestone=v1.0` | son jalon |
+| `issue=12` | agit sur la demande #12 au lieu d'en créer une |
+
+Il faut le rôle Demandes (ou plus) sur le dépôt. Le résultat s'affiche dans le terminal (`Demande #5 créée : http://…`). Les options `pr.…` et `issue.…` peuvent être combinées dans le même push.
+
 ---
 
 ## 8. Le cycle d'une pull request

@@ -1,6 +1,7 @@
 """Pull requests : base, fusion, API appelée par les hooks."""
 import os
 import subprocess
+import traceback
 
 from .i18n import T, user_lang
 from .config import GIT_ENV, MERGE_EMAIL, NotFound, PRError, REQ, url
@@ -10,6 +11,7 @@ from .gitrepo import (
     obj_exists, repo_from_path, repo_lock, repo_writable)
 from .accounts import acc, get_user, me
 from .mail import notify_pr
+from .keywords import push_issue, scan_merge, scan_push
 
 
 def pr_list(repo_name, state="open"):
@@ -222,7 +224,11 @@ def do_merge(name, repo, pr, method, who, delete_branch=False):
         pr_event(pr["id"], "merged", who, new)
         if delete_branch:
             pr_event(pr["id"], "branch_deleted", who, pr["source"])
-        return new
+    try:
+        scan_merge(name, repo, pr, tsha, new, who, default_branch(repo))
+    except Exception:  # noqa: BLE001 : la fusion est faite, les demandes ne doivent pas la faire échouer
+        traceback.print_exc()
+    return new
 
 
 def parse_push_options(opts):
@@ -280,6 +286,14 @@ def api_push(form):
                     mark_merged(repo, pr, pusher, new, ssha, new)
                     pr_event(pr["id"], "merged", pusher, new)
                     out.append(T("PR #{n} marquée comme fusionnée dans {branch}.", n=pr["number"], branch=branch))
+                    try:
+                        out += scan_merge(name, repo, pr, new, new, pusher, default)
+                    except Exception:  # noqa: BLE001
+                        traceback.print_exc()
+        try:
+            out += scan_push(name, repo, branch, old, new, pusher, default)
+        except Exception:  # noqa: BLE001 : les mots-clés ne doivent jamais bloquer le reste
+            traceback.print_exc()
         existing = pr_open_for(name, branch)
         if existing:
             if set(old) != {"0"}:
@@ -302,6 +316,10 @@ def api_push(form):
         elif default and branch_sha(repo, default) and not is_ancestor(repo, new, branch_sha(repo, default)):
             out.append(T("Créer une pull request pour {branch} :", branch=branch))
             out.append("  " + public_url() + url(name, "pulls/new", source=branch))
+    try:
+        out += push_issue(name, form.get("opt", []), pusher)
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
     if not out:
         return ""
     return "\ngitwebsyno\n" + "\n".join("  " + x for x in out) + "\n\n"
