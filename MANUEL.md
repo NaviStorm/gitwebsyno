@@ -173,6 +173,12 @@ Clique sur ton nom en haut à droite :
 - **clés SSH** ;
 - **jetons d'accès** (lecture seule ou lecture et écriture), à utiliser comme mot de passe pour git en HTTPS et pour l'API. Un jeton n'est affiché qu'une fois, à sa création. Il **expire** au bout de 30, 90 (par défaut) ou 365 jours, ou jamais : la liste montre son échéance (« expire dans 2 mois », « expiré »). Un jeton expiré est refusé ; crée-en un nouveau et révoque l'ancien.
 
+### Notifications dans l'interface (la cloche)
+La **cloche** de l'en-tête indique le nombre de notifications non lues ; elle ouvre la page **Notifications** (onglets **Non lues** / **Toutes**, **✓** pour marquer une ligne comme lue, **Tout marquer comme lu**).
+- Elles concernent les mêmes personnes que les e-mails : mentions, assignation, demandes de revue (y compris CODEOWNERS), participants, abonnements. L'auteur de l'action n'est pas notifié, ni une personne sans accès (un invité ne reçoit rien sur les pull requests).
+- Elles fonctionnent **même sans serveur SMTP** et sans adresse e-mail.
+- Ouvrir la demande ou la pull request marque ses notifications comme lues. Les notifications lues sont effacées après 90 jours.
+
 ### E-mails et notifications (serveur SMTP externe)
 Le NAS ne sait pas envoyer d'e-mails : gitwebsyno se branche sur un serveur SMTP externe. Administration → **E-mails** :
 
@@ -755,5 +761,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |

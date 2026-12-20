@@ -1079,4 +1079,11 @@ EN = {
     "Demandée automatiquement : propriétaire du code des fichiers modifiés": "Requested automatically: code owner of the changed files",
     "Exiger l’approbation d’un propriétaire du code (fichier CODEOWNERS) pour fusionner dans une branche protégée": "Require approval from a code owner (CODEOWNERS file) to merge into a protected branch",
     "a rendu l'approbation des propriétaires du code {state} sur {repo}": "made code owner approval {state} on {repo}",
+    "{n} notifications non lues": "{n} unread notifications",
+    "Non lues": "Unread",
+    "Toutes": "All",
+    "Tout marquer comme lu": "Mark all as read",
+    "Notification introuvable": "Notification not found",
+    "Aucune notification.": "No notifications.",
+    "Aucune notification non lue.": "No unread notifications.",
 }
