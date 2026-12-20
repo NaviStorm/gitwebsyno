@@ -18,7 +18,7 @@ from .accounts import (
 from .backup import (
     BACKUP_DIR, check_dir as bk_check_dir, dest_ok as bk_dest_ok, listing as bk_listing, run as bk_run, save_settings as bk_save,
     settings as bk_settings, status as bk_status)
-from . import magiclink, passkeys, twofa
+from . import extauth, magiclink, passkeys, twofa
 from .mail import explain, last_status, mail_ready, save_smtp_settings, SECURITY, send_now, smtp_settings, status_text
 from .web import (
     admin_tabs, audit_box, auth_page, avatar, flash_from, human_size, ICON_KEY, ICON_ORG, ICON_REPO, ICON_TEAM, mini_form, page,
@@ -35,6 +35,7 @@ def page_login(q, err=""):
              f'<input type="password" name="password" class="wide" required autocomplete="current-password">'
              f'<input type="hidden" name="next" value="{e(nxt)}">'
              f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn green">{T("Se connecter")}</button></div></div></form>'
+             + extauth.login_buttons(nxt)
              + passkeys.login_button(nxt)
              + (f'<p style="text-align:center"><a class="btn" href="/-/login/link?{urlencode({"next": nxt})}">'
                 f'✉ {T("Recevoir un lien de connexion par e-mail")}</a></p>' if magiclink.enabled() else "")
@@ -53,6 +54,8 @@ def post_login(f):
     if throttled(ip):
         return 429, HTML, page_login({"next": f.get("next", "/")}, T("Trop d'essais : réessayez dans quelques minutes.")), {}
     u = password_login(f.get("username", ""), f.get("password", ""))
+    if not u and extauth.ldap_on():
+        u = extauth.ldap_login(f.get("username", ""), f.get("password", ""))
     if not u:
         note_fail(ip)
         time.sleep(0.5)
@@ -600,6 +603,7 @@ def page_profile(q, new_token=None, setup=None, codes=None):
              f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn">{T("Changer le mot de passe")}</button></div></div></form>')
     body += twofa_box(u, setup, codes)
     body += passkeys.profile_box(u)
+    body += extauth.profile_box(u)
     rows = "".join(f'<tr><td class="n">{ICON_KEY}<div><b>{e(k["title"])}</b><div class="mono muted">{e(k["fingerprint"])}</div></div></td>'
                    f'<td class="right muted small">{T("ajoutée {when}", when=when(k["created"]))}'
                    + (" · " + T("utilisée {when}", when=when(k["last_used"])) if k["last_used"] else " · " + T("jamais utilisée"))
@@ -657,6 +661,9 @@ def post_profile(f):
     def done(msg=None, err=None):
         return redirect(back + "?" + urlencode({"err": err} if err else {"msg": msg}))
 
+    if do == "unlink":
+        n = extauth.unlink(u["id"], f.get("provider", ""))
+        return done(T("Compte délié.")) if n else done(err=T("Aucun lien à supprimer."))
     if do == "passkey":
         if f.get("sub") == "delete":
             ok = passkeys.delete_key(u["id"], int(f.get("id") or 0))

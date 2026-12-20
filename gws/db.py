@@ -189,6 +189,13 @@ CREATE TABLE IF NOT EXISTS webhooks(
   last_time TEXT,
   last_status TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS webhooks_repo ON webhooks(repo);
+CREATE TABLE IF NOT EXISTS external_ids(
+  provider TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  login TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  PRIMARY KEY(provider, subject));
 CREATE TABLE IF NOT EXISTS mirrors(
   id INTEGER PRIMARY KEY,
   repo TEXT NOT NULL,

@@ -200,6 +200,16 @@ A passkey signs you in without a password, using your device's fingerprint, face
 - ⚠ Browsers only accept passkeys on a secure page: gitwebsyno must be opened over **HTTPS** (for example behind the DSM reverse proxy with a certificate), not `http://192.168.…`.
 - Git over HTTPS is not affected.
 
+### Sign-in with a directory or identity provider (LDAP, OpenID Connect, GitHub)
+The administrator can add other ways to sign in under **Administration → Sign in**. Local passwords, passkeys and 2FA remain available; git over HTTPS is not affected (tokens, SSH keys or git browser sign-in).
+
+- **LDAP (directory)**: tick **Accept the directory password**, enter the server (`ldap://nas.local:389` or `ldaps://…:636`) and the **DN template**, where `{username}` is replaced by the username entered: `uid={username},cn=users,dc=…` for Synology Directory Server, `{username}@domain.local` for Active Directory. The **Test** button checks a username and password. The sign-in page does not change: type your username and directory password. The gitwebsyno account with the same username is used.
+- **OpenID Connect** (Synology SSO Server, Authentik, Keycloak, Google, Microsoft…): register gitwebsyno with the provider using the redirect URL shown, then fill in the issuer, client ID and client secret. A **Sign in with …** button appears on the sign-in page.
+- **GitHub**: create an “OAuth App” in GitHub → Settings → Developer settings with the callback URL shown, then paste the client ID and secret. The **Sign in with GitHub** button appears.
+- **Which account?** An identity already linked opens the linked account; otherwise the account with the same verified e-mail (if there is exactly one). Otherwise sign-in is refused, unless **Automatically create an account** is ticked (avoid it with GitHub, which would open gitwebsyno to any GitHub account).
+- **Link or unlink**: **My account → Linked accounts**, **Link** next to the provider (you go through its sign-in page), or **Unlink**.
+- If the account has 2FA, the code is asked after the provider.
+
 ### In-app notifications (the bell)
 The **bell** in the header shows the number of unread notifications; it opens the **Notifications** page (**Unread** / **All** tabs, **✓** to mark a line as read, **Mark all as read**).
 - They go to the same people as emails: mentions, assignment, review requests (including CODEOWNERS), participants, subscriptions. The person who acted isn't notified, nor anyone without access (a guest gets nothing about pull requests).
@@ -870,5 +880,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

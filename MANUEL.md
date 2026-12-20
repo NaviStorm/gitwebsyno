@@ -198,6 +198,16 @@ Une clé d'accès te connecte sans mot de passe, avec l'empreinte, le visage ou 
 - ⚠ Les navigateurs n'acceptent les clés d'accès que sur une page sécurisée : gitwebsyno doit être ouvert en **HTTPS** (par exemple derrière le proxy inversé de DSM avec un certificat), pas en `http://192.168.…`.
 - git en HTTPS n'est pas concerné.
 
+### Connexion par annuaire ou fournisseur d'identité (LDAP, OpenID Connect, GitHub)
+L'administrateur peut ajouter d'autres façons de se connecter dans **Administration → Connexion**. Le mot de passe local, les clés d'accès et la 2FA restent disponibles ; git en HTTPS n'est pas concerné (jetons, clés SSH ou connexion de git par le navigateur).
+
+- **LDAP (annuaire)** : coche **Accepter le mot de passe de l'annuaire**, indique le serveur (`ldap://nas.local:389` ou `ldaps://…:636`) et le **modèle de DN**, où `{username}` est remplacé par l'identifiant saisi : `uid={username},cn=users,dc=…` pour Synology Directory Server, `{username}@domaine.local` pour Active Directory. Le bouton **Tester** vérifie un identifiant et un mot de passe. Sur la page de connexion, rien ne change : on tape son identifiant et le mot de passe de l'annuaire. Un compte gitwebsyno de même identifiant est utilisé.
+- **OpenID Connect** (Synology SSO Server, Authentik, Keycloak, Google, Microsoft…) : déclare gitwebsyno chez le fournisseur avec l'URL de redirection affichée, puis renseigne l'émetteur (issuer), l'identifiant et le secret client. Un bouton **Se connecter avec …** apparaît sur la page de connexion.
+- **GitHub** : crée une « OAuth App » dans GitHub → Settings → Developer settings, avec l'URL de rappel affichée, puis colle l'identifiant et le secret. Le bouton **Se connecter avec GitHub** apparaît.
+- **Quel compte ?** Une identité déjà liée ouvre le compte lié ; sinon, un compte dont l'e-mail vérifié est le même (s'il n'y en a qu'un). Sinon la connexion est refusée, sauf si **Créer automatiquement un compte** est coché (à éviter avec GitHub, qui ouvrirait gitwebsyno à tout compte GitHub).
+- **Lier ou délier** : **Mon compte → Comptes liés**, bouton **Lier** en face du fournisseur (tu passes par sa page de connexion), ou **Délier**.
+- Si le compte a la 2FA, le code est demandé après le fournisseur.
+
 ### Notifications dans l'interface (la cloche)
 La **cloche** de l'en-tête indique le nombre de notifications non lues ; elle ouvre la page **Notifications** (onglets **Non lues** / **Toutes**, **✓** pour marquer une ligne comme lue, **Tout marquer comme lu**).
 - Elles concernent les mêmes personnes que les e-mails : mentions, assignation, demandes de revue (y compris CODEOWNERS), participants, abonnements. L'auteur de l'action n'est pas notifié, ni une personne sans accès (un invité ne reçoit rien sur les pull requests).
@@ -868,5 +878,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
