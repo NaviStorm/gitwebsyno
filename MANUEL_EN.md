@@ -660,11 +660,18 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 
 ---
 
-## 17. Browsing code
+## 17. Browsing and editing code
 
 - **Historique** (History, on a file): the commits that changed it.
 - **Blame** (on a file): for each line, the last commit that changed it, with its author and date. Consecutive lines from the same commit are grouped; clicking the commit opens it. No blame for a binary or too large file.
 - **Brut** (Raw): the file as is.
+
+### Editing in the browser (Developer role or higher)
+- **✎ Modifier** (Edit, on a file): text editor (Tab inserts 4 spaces). The path can be changed to **rename or move** the file. Commit message (a default is suggested), optional description, then **Commit changes**.
+- **＋ Nouveau fichier** (New file, in a folder): path (missing folders are created, e.g. `docs/guide.md`) and content.
+- **Supprimer** (Delete, on a file): a commit that removes the file, after confirmation.
+- **Commit directly** to the branch, or **create a new branch** (suggested name `username-patch-…`): the new pull request page then opens. On a **protected branch**, only the second way is possible, except for those allowed by the "who may push directly" rule.
+- The commit is in your name and handled like a push: PRs updated, `Fixes #12` closes the issue, webhooks and CI. If the branch moved in the meantime, saving is refused (reload the page). Binary or too large files can't be edited here.
 
 ---
 
@@ -726,5 +733,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
