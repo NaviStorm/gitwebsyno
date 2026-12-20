@@ -538,7 +538,20 @@ The searched text is highlighted. At most 100 results per tab; narrow the search
 
 ---
 
-## 13. Troubleshooting
+## 13. Releases
+A repository's **Releases** tab (and the “N releases” link above the code). A release adds a **title**, Markdown **release notes** and code **archives** to a tag.
+
+- **New release** (Write role): pick an existing tag, or type a new name (`v1.2.0`) and the branch to tag; gitwebsyno then creates the annotated tag, in your name.
+- **Generated notes**: leave the notes empty and gitwebsyno writes them for you, from the pull requests merged and the commits since the previous tag. You can edit them afterwards (**✎ Edit**).
+- **Pre-release**: checkbox for a beta or release candidate. The most recent release that is not a pre-release gets the **Latest** badge.
+- **Assets**: each release offers the **source code** as `zip` and `tar.gz`, built on demand with `git archive` (folder `repo-1.2.0/`). Tags without a release are listed below, with the same archives and a **Create a release** button.
+- **Compare with v1.1.0** opens the comparison with the previous tag.
+- **Delete** removes the release but keeps the tag.
+- Archive of any branch or commit: `…/-/archive?ref=main&format=zip`.
+
+---
+
+## 14. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -567,7 +580,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 14. Security
+## 15. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -576,7 +589,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 15. Code layout
+## 16. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -592,5 +605,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

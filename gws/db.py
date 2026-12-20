@@ -164,6 +164,17 @@ CREATE TABLE IF NOT EXISTS issue_events(
   edited TEXT,
   deleted TEXT);
 CREATE INDEX IF NOT EXISTS issue_events_issue ON issue_events(issue_id);
+CREATE TABLE IF NOT EXISTS releases(
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  tag TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  prerelease INTEGER NOT NULL DEFAULT 0,
+  author TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL,
+  UNIQUE(repo, tag));
 """
 
 _db_write = threading.Lock()
