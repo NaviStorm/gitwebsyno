@@ -460,6 +460,8 @@ def post_issue_action(name, repo, number, action, f):
         if assignee != i["assignee"]:
             issue_update(i["id"], assignee=assignee)
             issue_event(i["id"], "assigned", who, assignee)
+            if i["assignee"]:
+                notify_issue(i["id"], "unassigned", who, i["assignee"])  # l'ancien assigné (personne ou équipe) est prévenu
         return redirect(back)
     if action == "labels":
         labels = clean_labels(f.get("labels"))

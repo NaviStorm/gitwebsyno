@@ -321,7 +321,7 @@ Toutes les zones de saisie (demandes, commentaires, réponses, pull requests) on
 
 Tape **@** : la liste s'affiche et se filtre au fil de la frappe. D'abord les **équipes** qui ont accès au dépôt (en violet), puis un séparateur, puis les **personnes**. Clic, ou flèches puis Entrée ou Tab, pour insérer ; Échap pour fermer. Dans le texte affiché, chaque `@pseudo` devient un lien vers son espace, et chaque `@équipe` (ou `@organisation/équipe`) un lien violet vers la page de l'équipe.
 
-Mentionner une équipe envoie un e-mail à **tous ses membres** (s'ils ont une adresse et les notifications activées). Une demande peut aussi être **assignée à une équipe** qui a accès au dépôt (liste « Assignée à ») : tous ses membres sont alors prévenus.
+Mentionner une équipe envoie un e-mail à **tous ses membres** (s'ils ont une adresse et les notifications activées). Une demande peut aussi être **assignée à une équipe** qui a accès au dépôt (liste « Assignée à ») : tous ses membres sont alors prévenus. Quand l'assignation change ou est retirée, l'ancien assigné (la personne, ou chaque membre de l'équipe) reçoit aussi un e-mail.
 
 | Action | Lecture | Demandes | Écriture | Propriétaire |
 |---|---|---|---|---|

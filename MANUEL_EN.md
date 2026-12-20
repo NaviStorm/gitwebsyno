@@ -323,7 +323,7 @@ Every text box (issues, comments, replies, pull requests) has an icon toolbar: h
 
 Type **@**: the list appears and narrows as you type. First the **teams** with access to the repository (in purple), then a separator, then the **people**. Click, or arrows then Enter or Tab, to insert; Esc to close. In displayed text, each `@username` becomes a link to their space, and each `@team` (or `@organization/team`) a purple link to the team page.
 
-Mentioning a team emails **all its members** (if they have an address and notifications on). An issue can also be **assigned to a team** with access to the repository (the "Assignée à" list): all its members are then notified.
+Mentioning a team emails **all its members** (if they have an address and notifications on). An issue can also be **assigned to a team** with access to the repository (the "Assignée à" list): all its members are then notified. When the assignment changes or is removed, the previous assignee (the person, or each member of the team) is emailed too.
 
 | Action | Lecture (read) | Demandes (issues) | Écriture (write) | Propriétaire (owner) |
 |---|---|---|---|---|

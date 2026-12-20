@@ -228,7 +228,9 @@ def _expand_teams(repo, people, reasons):
             out.add(p)
             continue
         label, why = team_label(t), reasons.get(pl, "")
-        if "assign" in why:
+        if "était assign" in why:
+            why = f"cette demande était assignée à votre équipe {label}"
+        elif "assign" in why:
             why = f"cette demande est assignée à votre équipe {label}"
         elif "mentionn" in why:
             why = f"votre équipe {label} est mentionnée"
@@ -270,7 +272,8 @@ def _later(fn, *args):
 # Demandes (issues)
 
 ISSUE_VERB = {"comment": "a commenté", "closed": "a fermé la demande", "reopened": "a rouvert la demande",
-              "assigned": "vous a assigné la demande", "opened": "a ouvert la demande"}
+              "assigned": "vous a assigné la demande", "unassigned": "vous a retiré l'assignation de la demande",
+              "opened": "a ouvert la demande"}
 
 
 def notify_issue(issue_id, kind, actor, body=""):
@@ -292,6 +295,8 @@ def _notify_issue(issue_id, kind, actor, body):
         if not body:
             return
         people, reasons = {body}, {body: "cette demande vous est assignée"}
+    elif kind == "unassigned":
+        people, reasons = {body}, {body: "cette demande vous était assignée"}
     elif kind == "opened":
         people = ment | {i["assignee"]}
         reasons.setdefault(i["assignee"].lower(), "cette demande vous est assignée")
