@@ -293,16 +293,18 @@ def post_review(name, pr, action, f):
                 if not con.execute("SELECT 1 FROM pr_reviews WHERE pr_id=? AND user_id=?", (pr["id"], u["id"])).fetchone():
                     con.execute("INSERT INTO pr_reviews(pr_id,user_id,requested_by,updated) VALUES(?,?,?,?)",
                                 (pr["id"], u["id"], who, now_iso()))
-                label = u["username"]
+                label, to = u["username"], [u["username"]]
             elif kind == "t" and val.isdigit() and int(val) in {t["id"] for t in teams_for_repo(name)}:
                 tid = int(val)
                 if not con.execute("SELECT 1 FROM pr_reviews WHERE pr_id=? AND team_id=?", (pr["id"], tid)).fetchone():
                     con.execute("INSERT INTO pr_reviews(pr_id,team_id,requested_by,updated) VALUES(?,?,?,?)",
                                 (pr["id"], tid, who, now_iso()))
                 label = "l'équipe " + team_label(con.execute("SELECT org, name FROM teams WHERE id=?", (tid,)).fetchone())
+                to = [r["username"] for r in con.execute("SELECT u.username FROM team_members m JOIN users u ON u.id=m.user_id "
+                                                         "WHERE m.team_id=?", (tid,))]
             else:
                 return redirect(back + "?" + urlencode({"err": "Relecteur invalide."}))
-        pr_event(pr["id"], "review_requested", who, label)
+        pr_event(pr["id"], "review_requested", who, label, notify_to=to)
         return redirect(back)
     # action == "review"
     need_repo(name, 1)

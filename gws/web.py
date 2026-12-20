@@ -707,6 +707,7 @@ def audit_box(rows, title="Historique"):
 
 def admin_tabs(tab):
     t = [("users", "Utilisateurs", "/-/admin"), ("orgs", "Organisations", "/-/admin/orgs"),
-         ("teams", "Équipes", "/-/teams"), ("audit", "Journal", "/-/admin/audit")]
+         ("teams", "Équipes", "/-/teams"), ("mail", "E-mails", "/-/admin/mail"),
+         ("audit", "Journal", "/-/admin/audit")]
     links = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{lbl}</a>' for k, lbl, h in t)
     return f'<div class="repohead"><h1>{ICON_GEAR} <b>Administration</b></h1><nav class="tabs">{links}</nav></div>'

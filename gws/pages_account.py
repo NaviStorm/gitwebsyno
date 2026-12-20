@@ -14,6 +14,7 @@ from .accounts import (
     list_users, me, namespaces, need_admin, note_fail, org_members, org_teams, password_login,
     ROLE_LABEL, ROLE_NAMES, session_cookie, session_create, session_delete, set_password, throttled,
     token_create, user_count)
+from .mail import explain, last_status, mail_ready, save_smtp_settings, SECURITY, send_now, smtp_settings
 from .web import (
     admin_tabs, audit_box, auth_page, avatar, flash_from, ICON_KEY, ICON_ORG, ICON_REPO, mini_form, page,
     page_error, safe_next, user_select, when)
@@ -216,6 +217,26 @@ def post_admin(rest, f):
             write_authorized_keys()
             return redirect("/-/admin?" + urlencode({"msg": f"Compte {u['username']} supprimé."}))
         raise NotFound("Action inconnue")
+    if rest == "mail":
+        back = "/-/admin/mail?"
+        if f.get("do") == "test":
+            to = f.get("to", "").strip() or REQ.user["email"]
+            if "@" not in to:
+                return redirect(back + urlencode({"err": "Indiquez l'adresse qui doit recevoir l'e-mail de test."}))
+            try:
+                send_now([to], f"[{SITE_TITLE}] E-mail de test",
+                         f"Bonjour,\n\nCet e-mail de test a été envoyé par gitwebsyno ({public_url()}) "
+                         f"à la demande de {REQ.user['username']}.\nLa configuration SMTP fonctionne.\n")
+            except Exception as ex:  # noqa: BLE001
+                return redirect(back + urlencode({"err": "Échec de l'envoi : " + explain(ex), "to": to}))
+            return redirect(back + urlencode({"msg": f"E-mail de test envoyé à {to}. Vérifiez aussi les indésirables.",
+                                              "to": to}))
+        err = save_smtp_settings(f)
+        if err:
+            return redirect(back + urlencode({"err": err}))
+        with _db_write, db() as con:
+            audit(con, "a modifié la configuration des e-mails (SMTP)")
+        return redirect(back + urlencode({"msg": "Configuration des e-mails enregistrée."}))
     if rest == "orgs":
         owner = get_user(f.get("owner", "")) if f.get("owner") else None
         try:
@@ -224,6 +245,56 @@ def post_admin(rest, f):
             return redirect("/-/admin/orgs?" + urlencode({"err": str(ex)}))
         return redirect(f"/{quote(name)}?" + urlencode({"msg": f"Organisation {name} créée."}))
     raise NotFound("Page introuvable")
+
+
+def page_admin_mail(q):
+    need_admin()
+    s = smtp_settings()
+    st = last_status()
+    chk = lambda k: " checked" if s[k] else ""  # noqa: E731
+    sec = "".join(f'<option value="{k}"{" selected" if k == s["security"] else ""}>{e(v)}</option>' for k, v in SECURITY.items())
+    state = ('<span class="badge green">Envoi activé</span>' if mail_ready()
+             else '<span class="badge">Envoi désactivé</span>')
+    last = ""
+    if st:
+        last = (f'<p class="small {"muted" if st.get("ok") else "ko"}">Dernier envoi de notifications {when(st.get("at"))} : '
+                f'{e(st.get("text", ""))}</p>')
+    body = flash_from(q) + (
+        '<p class="muted">Le NAS ne sait pas envoyer d\'e-mails : gitwebsyno passe par un serveur SMTP externe '
+        '(celui de votre fournisseur d\'accès, Gmail, Outlook, OVH, Brevo, le relais SMTP de DSM…). '
+        'Les e-mails préviennent des @mentions, des commentaires et réponses, des demandes de revue, '
+        'des assignations et des fusions. Chacun peut les couper dans Mon compte.</p>'
+        '<form method="post" action="/-/admin/mail" class="box setting"><input type="hidden" name="do" value="save">'
+        f'<div class="boxhead"><b>Serveur SMTP</b> {state}</div><div class="pad">'
+        '<div class="grid2">'
+        f'<div><label class="lbl">Serveur</label><input type="text" name="host" class="wide" value="{e(s["host"])}" '
+        'placeholder="smtp.gmail.com" autocomplete="off"></div>'
+        f'<div class="grid2"><div><label class="lbl">Chiffrement</label><select name="security" id="smtp-sec">{sec}</select></div>'
+        f'<div><label class="lbl">Port</label><input type="number" name="port" id="smtp-port" min="1" max="65535" class="wide" value="{s["port"]}"></div></div>'
+        f'<div><label class="lbl">Identifiant <span class="muted">(vide : pas d\'authentification)</span></label>'
+        f'<input type="text" name="user" class="wide" value="{e(s["user"])}" autocomplete="off"></div>'
+        '<div><label class="lbl">Mot de passe '
+        + ('<span class="muted">(enregistré ; laissez vide pour le garder)</span>' if s["password"] else
+           '<span class="muted">(Gmail, Outlook… : mot de passe d\'application)</span>')
+        + '</label><input type="password" name="password" class="wide" autocomplete="new-password"></div>'
+        f'<div><label class="lbl">Adresse d\'expédition</label><input type="email" name="sender" class="wide" value="{e(s["sender"])}" '
+        'placeholder="git@mon-domaine.fr"></div>'
+        f'<div><label class="lbl">Nom de l\'expéditeur</label><input type="text" name="sender_name" class="wide" value="{e(s["sender_name"])}"></div>'
+        '</div><div class="bar">'
+        f'<label><input type="checkbox" name="enabled" value="1"{chk("enabled")}> Envoyer les notifications par e-mail</label>'
+        f'<label><input type="checkbox" name="verify" value="1"{chk("verify")}> Vérifier le certificat du serveur</label>'
+        + ('<label><input type="checkbox" name="clear_password" value="1"> Effacer le mot de passe</label>' if s["password"] else "")
+        + '<span class="grow"></span><button class="btn green">Enregistrer</button></div>'
+        + last + '</div></form>'
+        '<script>(function(){var s=document.getElementById("smtp-sec"),p=document.getElementById("smtp-port"),'
+        'd={starttls:587,ssl:465,none:25};s.addEventListener("change",function(){if(!p.value||[587,465,25].indexOf(+p.value)>=0)'
+        'p.value=d[s.value]})})()</script>')
+    body += ('<form method="post" action="/-/admin/mail" class="box setting"><input type="hidden" name="do" value="test">'
+             '<div class="boxhead"><b>E-mail de test</b> <span class="muted small">(avec la configuration enregistrée)</span></div>'
+             '<div class="pad bar" style="margin:0">'
+             f'<input type="email" name="to" class="grow" value="{e(q.get("to") or REQ.user["email"])}" placeholder="vous@exemple.fr" required>'
+             '<button class="btn">Envoyer un e-mail de test</button></div></form>')
+    return page("Administration · E-mails", body, admin_tabs("mail"))
 
 
 def page_admin_audit(q):
@@ -275,9 +346,13 @@ def page_profile(q, new_token=None):
     body += ('<form method="post" action="/-/profile" class="box setting"><input type="hidden" name="do" value="info">'
              '<div class="boxhead"><b>Profil</b></div><div class="pad"><div class="grid2">'
              f'<div><label class="lbl">Nom complet</label><input type="text" name="full_name" class="wide" value="{e(u["full_name"])}"></div>'
-             f'<div><label class="lbl">E-mail <span class="muted">(commits de fusion et README initiaux)</span></label>'
+             f'<div><label class="lbl">E-mail <span class="muted">(commits de fusion, README initiaux et notifications)</span></label>'
              f'<input type="email" name="email" class="wide" value="{e(u["email"])}"></div></div>'
-             '<div class="bar" style="margin:0"><span class="grow"></span><button class="btn green">Enregistrer</button></div></div></form>')
+             '<div class="bar" style="margin:0">'
+             f'<label><input type="checkbox" name="notify" value="1"{" checked" if u["notify"] else ""}> '
+             'Me prévenir par e-mail (mentions, réponses, revues demandées, assignations, fusions)</label>'
+             + ("" if mail_ready() else '<span class="muted small">L\'envoi d\'e-mails n\'est pas encore configuré par un administrateur.</span>')
+             + '<span class="grow"></span><button class="btn green">Enregistrer</button></div></div></form>')
     body += ('<form method="post" action="/-/profile" class="box setting"><input type="hidden" name="do" value="password">'
              '<div class="boxhead"><b>Mot de passe</b></div><div class="pad"><div class="grid2">'
              '<div><label class="lbl">Mot de passe actuel</label><input type="password" name="current" class="wide" required autocomplete="current-password"></div>'
@@ -329,8 +404,9 @@ def post_profile(f):
     try:
         if do == "info":
             with _db_write, db() as con:
-                con.execute("UPDATE users SET full_name=?, email=? WHERE id=?",
-                            (f.get("full_name", "").strip()[:100], f.get("email", "").strip()[:200], u["id"]))
+                con.execute("UPDATE users SET full_name=?, email=?, notify=? WHERE id=?",
+                            (f.get("full_name", "").strip()[:100], f.get("email", "").strip()[:200],
+                             1 if f.get("notify") else 0, u["id"]))
             return done("Profil enregistré.")
         if do == "password":
             if not check_pw(f.get("current", ""), u["pw_hash"]):

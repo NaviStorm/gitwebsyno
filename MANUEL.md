@@ -164,10 +164,34 @@ Dans la fiche d'un compte, l'administrateur peut aussi le désactiver, changer s
 
 ### Mon compte
 Clique sur ton nom en haut à droite :
-- nom complet et e-mail (utilisés pour les commits de fusion et les README initiaux) ;
+- nom complet et e-mail (utilisés pour les commits de fusion, les README initiaux et les notifications) ;
+- **Me prévenir par e-mail** : à décocher pour ne plus recevoir de notifications ;
 - mot de passe ;
 - **clés SSH** ;
 - **jetons d'accès** (lecture seule ou lecture et écriture), à utiliser comme mot de passe pour git en HTTPS et pour l'API. Un jeton n'est affiché qu'une fois, à sa création.
+
+### E-mails et notifications (serveur SMTP externe)
+Le NAS ne sait pas envoyer d'e-mails : gitwebsyno se branche sur un serveur SMTP externe. Administration → **E-mails** :
+
+| Champ | Exemple |
+|---|---|
+| Serveur | `smtp.gmail.com`, `smtp-mail.outlook.com`, `ssl0.ovh.net`, `smtp-relay.brevo.com`, celui de ta box… |
+| Chiffrement et port | **STARTTLS / 587** (le plus courant), **SSL/TLS / 465**, ou aucun / 25 pour un relais du réseau local |
+| Identifiant, mot de passe | Le compte de messagerie. Gmail, Outlook, iCloud : crée un **mot de passe d'application** (le mot de passe habituel est refusé) |
+| Adresse d'expédition | Souvent obligatoirement celle du compte SMTP |
+| Nom de l'expéditeur | Affiché dans la boîte de réception (par défaut `SITE_TITLE`) |
+
+Coche **Envoyer les notifications par e-mail**, enregistre, puis **Envoyer un e-mail de test** : en cas d'échec, la raison s'affiche (serveur injoignable, mauvais port, mot de passe refusé, certificat…). Le mot de passe est gardé dans `data/gitwebsyno.db` ; laisse le champ vide pour le conserver.
+
+Qui reçoit quoi (jamais la personne qui fait l'action, seulement les comptes actifs qui ont un e-mail, la case « Me prévenir par e-mail » cochée et accès au dépôt) :
+- **@mention** dans une demande, une PR, un commentaire ou un avis de revue : la personne mentionnée ;
+- **commentaire ou réponse** sur une demande : son auteur, la personne assignée et ceux qui y ont déjà commenté ;
+- **assignation** d'une demande : la personne assignée ;
+- **commentaire, fusion, fermeture, réouverture, PR prête pour la revue** : l'auteur de la PR, les relecteurs demandés et ceux qui y ont commenté ;
+- **revue demandée** : la personne, ou tous les membres de l'équipe ;
+- **approbation ou modifications demandées** : l'auteur de la PR.
+
+Les e-mails partent en arrière-plan (une page n'attend jamais le serveur de mail) et ceux d'une même demande ou PR se regroupent en un seul fil dans la messagerie. Les liens utilisent `PUBLIC_URL` (sinon la dernière adresse utilisée dans le navigateur) : règle-la si gitwebsyno est derrière le reverse proxy. Le résultat du dernier envoi est affiché sous le formulaire, et les erreurs dans les logs (« E-mail non envoyé : … »).
 
 ---
 
@@ -462,6 +486,9 @@ La version installée est affichée en bas à droite de chaque page (`gitwebsyno
 | Aucune ligne `remote: gitwebsyno` au push | Push sans nouveau commit, `curl` absent du NAS (push DSM), ou gitwebsyno arrêté |
 | « Échec : Permission denied » dans Paramètres ou à la fusion | ACL Synology : le conteneur doit tourner en `user: "0:0"` |
 | Push DSM refusé après un push HTTPS/SSH gitwebsyno (`insufficient permission … objects`) | Des fichiers appartiennent à root : `sudo chown -R UTILISATEUR:users /volume1/git/depot.git` (normalement gitwebsyno s'en charge après chaque push) |
+| Aucun e-mail reçu | Administration → E-mails → Envoyer un e-mail de test. Vérifie les indésirables, la case « Me prévenir par e-mail » et l'adresse dans Mon compte, et que la personne a accès au dépôt |
+| E-mail de test : « Serveur injoignable » | Mauvais serveur ou port, ou le NAS ne peut pas sortir sur ce port (certaines box bloquent le 25 : utilise 587 ou 465) |
+| E-mail de test : « Identifiant ou mot de passe refusé » | Gmail, Outlook, iCloud : il faut un mot de passe d'application |
 | Push refusé : « branche protégée » ou « dépôt archivé » alors que gitwebsyno est arrêté | `git config --unset gitwebsyno.protected` / `gitwebsyno.archived` dans le dépôt |
 
 Logs : `sudo docker logs --tail 100 gitwebsyno` (DSM sans Docker : `gitwebsyno.log` ; VM : `sudo journalctl -u gitwebsyno -n 100`)
@@ -490,6 +517,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `keys.py` | Clés SSH et lancement du sshd intégré |
 | `transport.py` | git en SSH (commande forcée) et en HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
+| `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
 | `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py` | Les pages |

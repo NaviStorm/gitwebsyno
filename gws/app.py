@@ -29,7 +29,7 @@ from .pages_settings import page_settings, post_settings
 from .pages_orgs import (
     page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_global_teams, post_org)
 from .pages_account import (
-    page_admin_audit, page_admin_orgs, page_admin_user, page_admin_users, page_login, page_new_repo, page_profile,
+    page_admin_audit, page_admin_mail, page_admin_orgs, page_admin_user, page_admin_users, page_login, page_new_repo, page_profile,
     page_setup, post_admin, post_login, post_logout, post_new_repo, post_profile, post_setup)
 from .transport import GitHTTP, ssh_serve
 
@@ -97,7 +97,7 @@ def route(raw_path):
     if path.startswith("/-/"):
         sub = path[3:].strip("/")
         pages = {"new": page_new_repo, "profile": page_profile, "admin": page_admin_users, "admin/orgs": page_admin_orgs,
-                 "admin/audit": page_admin_audit}
+                 "admin/audit": page_admin_audit, "admin/mail": page_admin_mail}
         if sub in pages:
             return html_ok(pages[sub](q))
         if sub.startswith("admin/users/"):

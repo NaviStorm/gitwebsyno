@@ -8,6 +8,7 @@ from .gitrepo import (
     branch_sha, default_branch, find_repos, fix_ownership, git, install_hooks, is_ancestor, is_archived,
     obj_exists, repo_from_path, repo_lock, repo_writable)
 from .accounts import acc, get_user, me
+from .mail import notify_pr
 
 
 def pr_list(repo_name, state="open"):
@@ -67,12 +68,14 @@ def pr_events(pr_id):
         return [dict(r) for r in con.execute("SELECT * FROM events WHERE pr_id=? ORDER BY id", (pr_id,))]
 
 
-def pr_event(pr_id, kind, author="", body=""):
+def pr_event(pr_id, kind, author="", body="", notify_to=()):
+    """Ajoute un événement à la PR et prévient par e-mail les personnes concernées (si l'envoi est configuré)."""
     t = now_iso()
     with _db_write, db() as con:
         con.execute("INSERT INTO events(pr_id,kind,author,body,created) VALUES(?,?,?,?,?)",
                     (pr_id, kind, author, body, t))
         con.execute("UPDATE prs SET updated=? WHERE id=?", (t, pr_id))
+    notify_pr(pr_id, kind, author, body, notify_to)
 
 
 def pr_update(pr_id, **fields):
@@ -107,7 +110,9 @@ def pr_create(name, repo, source, target, title, body="", author="", draft=False
         con.execute("INSERT INTO prs(repo,number,title,body,source,target,draft,author,created,updated) "
                     "VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (name, n, title[:300], body or "", source, target, 1 if draft else 0, author or "", t, t))
-    return pr_get(name, n), True
+    pr = pr_get(name, n)
+    notify_pr(pr["id"], "opened", author or "", body or "")
+    return pr, True
 
 
 def pr_url(name, number, absolute=False):
