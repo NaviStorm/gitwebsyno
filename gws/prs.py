@@ -268,6 +268,8 @@ def do_merge(name, repo, pr, method, who, delete_branch=False):
         scan_merge(name, repo, pr, tsha, new, who, default_branch(repo))
     except Exception:  # noqa: BLE001 : la fusion est faite, les demandes ne doivent pas la faire échouer
         traceback.print_exc()
+    from .mirrors import after_push as mirrors_after_push
+    mirrors_after_push(name)
     return new
 
 
@@ -381,6 +383,8 @@ def api_push(form):
         elif not synced and default and branch_sha(repo, default) and not is_ancestor(repo, new, branch_sha(repo, default)):
             out.append(T("Créer une pull request pour {branch} :", branch=branch))
             out.append("  " + public_url() + url(name, "pulls/new", source=branch))
+    from .mirrors import after_push as mirrors_after_push
+    mirrors_after_push(name)
     try:
         out += push_issue(name, form.get("opt", []), pusher)
     except Exception:  # noqa: BLE001
