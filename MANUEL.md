@@ -477,6 +477,18 @@ git pr "Mon titre"
 ### Demander une revue (à une personne ou à une équipe)
 Encadré **Revues** de la PR : un membre en écriture choisit un relecteur (une personne qui a accès au dépôt, ou **une équipe**) puis **Demander une revue**. Toute personne qui a accès au dépôt, sauf l'auteur, peut ensuite **Approuver** ou **Demander des modifications**, avec un commentaire facultatif. Quand c'est un membre de l'équipe demandée qui répond, son avis vaut pour l'équipe. L'état de chaque demande (en attente, approuvée, modifications demandées) s'affiche dans l'encadré et dans la conversation. Si le dépôt exige une revue approuvée, le bouton Fusionner n'apparaît qu'une fois la PR approuvée.
 
+### CODEOWNERS : relecteurs automatiques
+Un fichier `CODEOWNERS` sur la branche cible (à la racine, ou dans `.github/`, `.gitlab/`, `docs/` ou `.gitwebsyno/`) désigne les propriétaires du code, comme sur GitHub :
+```
+# motif            propriétaires
+*                  @theo
+/docs/             @documentation        # équipe globale (ou @organisation/équipe)
+*.py               @alice bob@exemple.fr # pseudo ou e-mail d'un compte
+```
+- La **dernière** règle qui correspond à un fichier l'emporte. Les motifs suivent `.gitignore` : `*`, `**`, `/` en tête = depuis la racine, `/` en fin = un dossier.
+- À l'ouverture d'une PR (hors brouillon), quand elle passe « prête », et à chaque push, les propriétaires des fichiers modifiés reçoivent une **demande de revue** (badge **CODEOWNERS**, e-mail). L'auteur de la PR n'est jamais sollicité.
+- **Paramètres → Branches** : « Exiger l'approbation d'un propriétaire du code » bloque la fusion dans une branche protégée tant qu'aucun propriétaire concerné (une personne citée, ou un membre d'une équipe citée) n'a approuvé.
+
 ### Fusionner
 Rôle écriture requis (et, pour une branche protégée, la règle « Qui peut fusionner » du dépôt, plus une revue approuvée si le dépôt l'exige).
 | Méthode | Résultat sur la cible |
@@ -743,5 +755,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |

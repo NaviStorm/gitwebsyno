@@ -1075,4 +1075,8 @@ EN = {
     "Suggérer une modification": "Suggest a change",
     "a commenté le code de la pull request": "commented on the code of the pull request",
     "Commenter cette ligne": "Comment on this line",
+    "L'approbation d'un propriétaire du code (CODEOWNERS : {who}) est nécessaire pour fusionner dans {target}.": "Approval from a code owner (CODEOWNERS: {who}) is required to merge into {target}.",
+    "Demandée automatiquement : propriétaire du code des fichiers modifiés": "Requested automatically: code owner of the changed files",
+    "Exiger l’approbation d’un propriétaire du code (fichier CODEOWNERS) pour fusionner dans une branche protégée": "Require approval from a code owner (CODEOWNERS file) to merge into a protected branch",
+    "a rendu l'approbation des propriétaires du code {state} sur {repo}": "made code owner approval {state} on {repo}",
 }
