@@ -189,6 +189,11 @@ CREATE TABLE IF NOT EXISTS webhooks(
   last_time TEXT,
   last_status TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS webhooks_repo ON webhooks(repo);
+CREATE TABLE IF NOT EXISTS login_links(
+  hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires TEXT NOT NULL,
+  next TEXT NOT NULL DEFAULT '/');
 CREATE TABLE IF NOT EXISTS forks(
   repo TEXT PRIMARY KEY,
   parent TEXT NOT NULL,
