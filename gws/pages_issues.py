@@ -14,6 +14,7 @@ from .accounts import (
     acc, audit, ISSUES, me, need_repo, repo_access_list, ROLE_LABEL, ROLE_NAMES, team_label, team_url,
     teams_with_access)
 from .mail import notify_issue
+from .templates import template_get, templates_for
 from .web import avatar, flash_from, ICON_COMMIT, ICON_ISSUE, ICON_TEAM, md_block, md_textarea, mini_form, page, repo_header, when, who_html
 
 ICON_DONE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M11.28 6.78a.75.75 0 0 0-1.06-1.06L7.25 8.69 5.78 7.22a.75.75 0 0 0'
@@ -210,12 +211,29 @@ def page_issues(name, repo, q):
 def page_issue_new(name, repo, q):
     if not can_manage(name, repo):
         raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour créer une demande."))
+    tpls = templates_for(name, repo)
+    tpl = template_get(name, repo, q["template"]) if q.get("template") else None
+    if tpls and not tpl and not q.get("blank") and not q.get("title"):
+        # Choix du modèle, comme sur GitHub.
+        cards = "".join(
+            f'<tr><td><b>{e(t["name"])}</b><div class="muted small">{e(t["about"])}</div></td><td class="right">'
+            f'<a class="btn green" href="{url(name, "issues/new", template=t["key"])}">{T("Commencer")}</a></td></tr>' for t in tpls)
+        body = (flash_from(q) + f'<h2 style="margin-top:0">{T("Nouvelle demande")}</h2>'
+                f'<div class="box"><div class="boxhead"><b>{T("Choisissez un modèle")}</b></div>'
+                f'<table class="list"><tbody>{cards}</tbody></table></div>'
+                f'<p class="muted">{T("Rien ne correspond ?")} <a href="{url(name, "issues/new", blank=1)}">{T("Ouvrir une demande vierge")}</a>'
+                + (f' · <a href="{url(name, "settings")}#templates">{T("Gérer les modèles")}</a>' if acc().repo(name) >= 3 else "")
+                + "</p>")
+        return page(f"{T('Nouvelle demande')} · {name}", body, repo_header(name, "issues"))
+    tpl = tpl or {}
     body = (flash_from(q) + f'<form method="post" action="{url(name, "issues/new")}" class="box prform"><div class="pad">'
-            f'<h2 style="margin-top:0">{T("Nouvelle demande")}</h2>'
-            f'<input type="text" name="title" class="title" required maxlength="300" placeholder="{T("Titre")}" value="{e(q.get("title", ""))}">'
-            + md_textarea("body", 12, T("Description (Markdown)"), users=mentionable(name)) +
+            f'<h2 style="margin-top:0">{T("Nouvelle demande")}'
+            + (f' <span class="badge">{e(tpl["name"])}</span>' if tpl else "") + '</h2>'
+            f'<input type="text" name="title" class="title" required maxlength="300" placeholder="{T("Titre")}" '
+            f'value="{e(q.get("title") or tpl.get("title", ""))}">'
+            + md_textarea("body", 12, T("Description (Markdown)"), tpl.get("body", ""), users=mentionable(name)) +
             f'<label class="lbl">{T("Étiquettes")} <span class="muted">{T("(séparées par des virgules : bug, idée, urgent…)")}</span></label>'
-            '<input type="text" name="labels" class="wide">'
+            f'<input type="text" name="labels" class="wide" value="{e(tpl.get("labels", ""))}">'
             f'<label class="lbl">{T("Assignée à")}</label>{assignee_select(name)}'
             '<label class="chk" style="display:block;margin-top:12px"><input type="checkbox" name="private" value="1"> '
             f'{ICON_LOCK} <b>{T("Note privée")}</b> <span class="muted">{T(": visible seulement par moi (et les administrateurs). Pas d’e-mail, pas d’assignation. Elle pourra être rendue publique plus tard.")}</span></label>'
@@ -232,6 +250,46 @@ def reply_button(thread_id, author=""):
     """Bouton « Répondre » : ouvre le formulaire de réponse du fil (et prépare @auteur pour une réponse à une réponse)."""
     return (f'<button type="button" class="btn small replybtn" data-reply="r{thread_id}" data-mention="{e(author)}">'
             f'↩ {T("Répondre")}</button>')
+
+
+REACTIONS = ["👍", "👎", "😄", "🎉", "😕", "❤️", "🚀", "👀"]
+
+
+def reactions_of(issue_id):
+    """{event_id: {emoji: [pseudos]}} (event_id 0 = description de la demande)."""
+    out = {}
+    with db() as con:
+        for r in con.execute("SELECT r.event_id, r.emoji, u.username FROM reactions r JOIN users u ON u.id=r.user_id "
+                             "WHERE r.issue_id=? ORDER BY r.id", (issue_id,)):
+            out.setdefault(r["event_id"], {}).setdefault(r["emoji"], []).append(r["username"])
+    return out
+
+
+def reactions_html(eid):
+    """Réactions d'un message, et le sélecteur pour en ajouter (posé par page_issue dans REQ.issue_edit)."""
+    EDIT = getattr(REQ, "issue_edit", None) or {}
+    mine = EDIT.get("me") or ""
+    have = (EDIT.get("reactions") or {}).get(eid, {})
+    act = f'{EDIT.get("url", "")}/react'
+    can = bool(EDIT.get("react"))
+    chips = ""
+    for emo in REACTIONS:
+        users = have.get(emo)
+        if not users:
+            continue
+        on = mine in users
+        label = f'{emo} <span>{len(users)}</span>'
+        tip = e(", ".join(users))
+        chips += (mini_form(act, {"eid": eid, "emoji": emo}, "", label, "react" + (" on" if on else ""))
+                  .replace("<button ", f'<button title="{tip}" ', 1) if can else
+                  f'<span class="react{" on" if on else ""}" title="{tip}">{label}</span>')
+    pick = ""
+    if can:
+        pick = ('<details class="reactpick"><summary title="' + T("Ajouter une réaction") + '">☺<sup>+</sup></summary><div>'
+                + "".join(mini_form(act, {"eid": eid, "emoji": emo}, "", emo, "react") for emo in REACTIONS) + "</div></details>")
+    if not chips and not pick:
+        return ""
+    return f'<div class="reactions">{chips}{pick}</div>'
 
 
 def comment_html(ev, verb="a commenté", inner="", reply_to=None):
@@ -262,7 +320,7 @@ def comment_html(ev, verb="a commenté", inner="", reply_to=None):
     return (f'<div class="{cls}" id="c{cid}"><div class="chead">{who_html(ev["author"])} '
             f'<span class="muted">{T(verb)} {when(ev["created"])}</span>{edited}'
             f'<span class="grow"></span>{badge}{edit_btn}{del_btn}{btn}<a class="muted small" href="#c{cid}">#</a></div>'
-            f'<div class="cbody" id="b{cid}">{md_block(ev["body"], "md" + str(cid))}</div>{edit_form}{inner}</div>')
+            f'<div class="cbody" id="b{cid}">{md_block(ev["body"], "md" + str(cid))}</div>{reactions_html(cid)}{edit_form}{inner}</div>')
 
 
 def thread_html(replies, form, thread_id, can_reply):
@@ -416,7 +474,7 @@ def page_issue(name, repo, number, q):
     roles = {p["username"]: ROLE_LABEL[ROLE_NAMES[p["level"]]] for p in access}
     users = [] if private else mentionable(name)  # note privée : personne à mentionner
     REQ.issue_edit = dict(url=iu, users=users, who=None if archived else who, admin=a.admin, roles=roles,
-                          author=i["author"])
+                          author=i["author"], me=who, react=bool(who) and not archived, reactions=reactions_of(i["id"]))
     # En-tête : titre, crayon (modifier), Nouvelle demande ; état et résumé.
     pencil = (f'<a class="iconbtn" href="{iu}?edit=1" title="{T("Modifier le titre et la description")}">{ICON_PENCIL}</a>'
               if manage and not archived else "")
@@ -461,6 +519,7 @@ def page_issue(name, repo, number, q):
             f'<span class="muted">{T("a ouvert la demande")} {when(i["created"])}</span><span class="grow"></span>'
             + (f'<span class="badge">{e(role)}</span>' if role else "") + f'{head_btn}</div>'
             + (md_block(desc, "issuebody") if desc else f'<div class="pad muted"><i>{T("Pas de description.")}</i></div>')
+            + reactions_html(0)
             + thread_html(replies.get(0, ()), reply_form(0, i["author"]), 0, can_reply) + "</div>")
     main += '<div class="timeline">' + "".join(
         issue_timeline_item(name, ev, replies.get(ev["id"], ()),
@@ -544,7 +603,7 @@ def post_issue_new(name, repo, f):
         raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour créer une demande."))
     title = " ".join(f.get("title", "").split())[:300]
     if not title:
-        return redirect(url(name, "issues/new", err=T("Le titre est obligatoire.")))
+        return redirect(url(name, "issues/new", blank=1, err=T("Le titre est obligatoire.")))
     private = 1 if f.get("private") == "1" else 0
     assignee = f.get("assignee", "")
     if private or assignee not in {v for v, _ in assignable(name)}:
@@ -623,6 +682,24 @@ def post_issue_action(name, repo, number, action, f):
             issue_update(i["id"], state="open", closed_at=None, closed_by=None)
             issue_event(i["id"], "reopened", who)
         return redirect(back)
+    if action == "react":
+        emoji = f.get("emoji", "")
+        try:
+            eid = int(f.get("eid") or 0)
+        except ValueError:
+            eid = -1
+        if emoji not in REACTIONS:
+            raise NotFound(T("Réaction inconnue"))
+        with _db_write, db() as con:
+            if eid and not con.execute("SELECT 1 FROM issue_events WHERE id=? AND issue_id=? AND kind='comment' AND deleted IS NULL",
+                                       (eid, i["id"])).fetchone():
+                raise NotFound(T("Commentaire introuvable"))
+            args = (i["id"], eid, REQ.user["id"], emoji)
+            if con.execute("SELECT 1 FROM reactions WHERE issue_id=? AND event_id=? AND user_id=? AND emoji=?", args).fetchone():
+                con.execute("DELETE FROM reactions WHERE issue_id=? AND event_id=? AND user_id=? AND emoji=?", args)
+            else:
+                con.execute("INSERT INTO reactions(issue_id,event_id,user_id,emoji,created) VALUES(?,?,?,?,?)", (*args, now_iso()))
+        return redirect(f"{back}#c{eid}")
     if action == "comment_delete":
         # L'auteur du commentaire ou un administrateur. Un commentaire qui a des réponses est remplacé par une mention,
         # pour garder le fil ; sinon il disparaît (et son fil parent aussi s'il n'était plus qu'une mention).

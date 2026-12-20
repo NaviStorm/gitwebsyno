@@ -10,6 +10,8 @@ from .db import _db_write, db, now_iso
 from .gitrepo import (
     branch_sha, default_branch, find_repos, fix_ownership, gconf, git, hook_status, install_hooks,
     is_archived, merge_rule, push_rule, read_only_notice, review_required, refs, repo_description, repo_lock, repo_writable)
+from .templates import db_templates, defaults_disabled, file_templates
+from .pages_issues import clean_labels
 from .webhooks import EVENTS as WH_EVENTS, hooks_of, KINDS as WH_KINDS, test_hook, URL_RE as WH_URL, valid_lang as wh_lang
 from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
@@ -146,6 +148,7 @@ def page_settings(name, repo, q):
                f'<label class="lbl">{T("Clé publique")}</label><textarea name="key" rows="2" required placeholder="ssh-ed25519 AAAA…"></textarea>'
                f'<div class="bar" style="margin:0"><label><input type="checkbox" name="write" value="1"> {T("Autoriser le push")}</label>'
                f'<span class="grow"></span><button class="btn green">{T("Ajouter la clé")}</button></div></form></div>')
+    body += templates_box(name, repo, act)
     body += webhooks_box(name, act)
     body += section("hooks", T("Hooks Git"),
                     f'<p>{hook_line}</p><p class="muted small">'
@@ -174,6 +177,77 @@ def page_settings(name, repo, q):
                     f'<input type="text" name="confirm" class="wide" autocomplete="off" required{dis}>'
                     f'<div class="bar"><span class="grow"></span><button class="btn red"{dis}>{T("Supprimer le dépôt")}</button></div>', True)
     return page(f"{T('Paramètres')} · {name}", body, repo_header(name, "settings"))
+
+
+def templates_box(name, repo, act):
+    own = db_templates(name)
+    files = file_templates(repo)
+
+    def form(t=None):
+        t = t or {}
+        hid = f'<input type="hidden" name="id" value="{t["id"]}">' if t else ""
+        return (f'<form method="post" action="{act}" class="pad"><input type="hidden" name="section" value="templates">'
+                f'<input type="hidden" name="do" value="{"edit" if t else "add"}">{hid}<div class="grid2">'
+                f'<div><label class="lbl">{T("Nom")}</label><input type="text" name="name" class="wide" required maxlength="80" value="{e(t.get("name", ""))}"></div>'
+                f'<div><label class="lbl">{T("Description courte")}</label><input type="text" name="about" class="wide" maxlength="200" value="{e(t.get("about", ""))}"></div>'
+                f'<div><label class="lbl">{T("Début du titre")}</label><input type="text" name="title" class="wide" maxlength="100" value="{e(t.get("title", ""))}" placeholder="[Bug] "></div>'
+                f'<div><label class="lbl">{T("Étiquettes")}</label><input type="text" name="labels" class="wide" value="{e(t.get("labels", ""))}" placeholder="bug"></div></div>'
+                f'<label class="lbl">{T("Texte proposé (Markdown)")}</label><textarea name="body" rows="6">{e(t.get("body", ""))}</textarea>'
+                f'<div class="bar" style="margin:8px 0 0"><span class="grow"></span><button class="btn green">'
+                f'{T("Enregistrer") if t else T("Ajouter le modèle")}</button></div></form>')
+    rows = ""
+    for t in own:
+        rows += (f'<tr><td><details><summary><b>{e(t["name"])}</b> <span class="muted small">{e(t["about"])}</span></summary>{form(t)}</details></td>'
+                 f'<td class="right">' + mini_form(act, {"section": "templates", "do": "del", "id": t["id"]}, "", T("Supprimer"),
+                                                    "btn small red", T("Supprimer ce modèle ?")) + "</td></tr>")
+    for t in files:
+        rows += (f'<tr><td><b>{e(t["name"])}</b> <span class="muted small">{e(t["about"])}</span></td>'
+                 f'<td class="right muted small mono">{e(t["key"][5:])}</td></tr>')
+    note = ""
+    if not own and not files:
+        note = (f'<p class="muted small" style="margin-top:0">' + (T("Aucun modèle : la nouvelle demande s'ouvre directement.")
+                if defaults_disabled(repo) else T("Ce dépôt n'a pas encore ses propres modèles : les modèles par défaut « Signaler un bug » et « Proposer une évolution » sont proposés.")) + "</p>")
+    toggle = mini_form(act, {"section": "templates", "do": "defaults", "on": "1" if defaults_disabled(repo) else "0"}, "",
+                       T("Proposer les modèles par défaut") if defaults_disabled(repo) else T("Ne pas proposer les modèles par défaut"), "btn small")
+    return (f'<div class="box setting" id="templates"><div class="boxhead"><b>{T("Modèles de demande")}</b> <span class="muted small">'
+            + T("(aussi lus dans {path} du dépôt)", path='<span class="mono">.github/ISSUE_TEMPLATE/*.md</span>') + "</span></div>"
+            + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else "")
+            + f'<div class="pad" style="border-top:1px solid var(--border)">{note}<div class="bar" style="margin:0">'
+              f'<span class="grow"></span>{toggle if not own and not files else ""}</div></div>'
+            + f'<details class="pad" style="border-top:1px solid var(--border)"><summary><b>＋ {T("Nouveau modèle")}</b></summary>{form()}</details></div>')
+
+
+def post_templates(name, repo, f, done):
+    do = f.get("do", "")
+    try:
+        tid = int(f.get("id") or 0)
+    except ValueError:
+        tid = 0
+    if do == "defaults":
+        if f.get("on") == "1":
+            git(repo, "config", "--unset", "gitwebsyno.notemplates", check=False)
+        else:
+            git(repo, "config", "gitwebsyno.notemplates", "true", check=False)
+        fix_ownership(repo)
+        return done(T("Réglage enregistré."))
+    if do == "del":
+        with _db_write, db() as con:
+            con.execute("DELETE FROM issue_templates WHERE id=? AND repo=?", (tid, name))
+        return done(T("Modèle supprimé."))
+    tname = " ".join((f.get("name") or "").split())[:80]
+    if not tname:
+        return done(err=T("Le nom du modèle est obligatoire."))
+    vals = (tname, " ".join((f.get("about") or "").split())[:200], (f.get("title") or "")[:100],
+            (f.get("body") or "").replace("\r\n", "\n")[:65000], clean_labels(f.get("labels")))
+    with _db_write, db() as con:
+        if do == "edit":
+            con.execute("UPDATE issue_templates SET name=?, about=?, title=?, body=?, labels=? WHERE id=? AND repo=?",
+                        (*vals, tid, name))
+            return done(T("Modèle enregistré."))
+        n = con.execute("SELECT COALESCE(MAX(position),0)+1 FROM issue_templates WHERE repo=?", (name,)).fetchone()[0]
+        con.execute("INSERT INTO issue_templates(repo,name,about,title,body,labels,position) VALUES(?,?,?,?,?,?,?)",
+                    (name, *vals, n))
+    return done(T("Modèle ajouté."))
 
 
 def webhooks_box(name, act):
@@ -301,6 +375,8 @@ def post_settings(name, repo, f):
                       team=team_label(t), role=role_tr(role))
                 return done(T("Équipe {team} : {role}.", team=team_label(t), role=ROLE_LABEL[role]))
         return done(err=T("Action inconnue."))
+    if sec == "templates":
+        return post_templates(name, repo, f, done)
     if sec == "webhooks":
         return post_webhooks(name, f, done)
     if sec == "deploy":

@@ -338,6 +338,26 @@ Mentionner une équipe envoie un e-mail à **tous ses membres** (s'ils ont une a
 | Créer, modifier, assigner, étiqueter, jalon, fermer, rouvrir | | ✓ | ✓ | ✓ |
 | Supprimer | | | | ✓ |
 
+### Modèles de demande
+**Nouvelle demande** propose d'abord de choisir un modèle (comme sur GitHub) : il pré-remplit le titre, la description et les étiquettes. **Ouvrir une demande vierge** passe outre.
+
+- Sans réglage, deux modèles par défaut : **Signaler un bug** (étiquette `bug`, sections « Ce qui se passe », « Ce qui devrait se passer », « Pour reproduire »…) et **Proposer une évolution** (étiquette `évolution`).
+- **Paramètres → Modèles de demande** (propriétaires) : ajoute tes modèles (nom, description courte, début du titre comme `[Bug] `, étiquettes, texte proposé), modifie-les ou supprime-les. Dès qu'un dépôt a ses propres modèles, ceux par défaut ne sont plus proposés. **Ne pas proposer les modèles par défaut** ouvre directement le formulaire vierge.
+- Les fichiers `.github/ISSUE_TEMPLATE/*.md` (ou `.gitwebsyno/ISSUE_TEMPLATE/*.md`) de la branche par défaut sont aussi lus, avec leur en-tête habituel :
+
+```
+---
+name: Question
+about: Poser une question
+title: "[Q] "
+labels: question, aide
+---
+Votre question :
+```
+
+### Réactions
+Sous la description et sous chaque commentaire, le bouton **☺⁺** ajoute une réaction : 👍 👎 😄 🎉 😕 ❤️ 🚀 👀. Un clic sur une réaction existante l'ajoute ou la retire ; le survol montre qui a réagi. Il suffit du rôle Lecture. Les réactions n'envoient pas d'e-mail.
+
 ### Tableau Kanban
 Bouton **▦ Tableau Kanban** dans la liste des demandes (adresse `…/-/board`). Trois colonnes :
 
@@ -479,6 +499,7 @@ Dépôt → onglet **Paramètres** (propriétaires du dépôt seulement).
 | Qui a accès | Rôle effectif de chaque personne et d'où il vient |
 | Historique des accès | Qui a donné ou retiré quels droits sur ce dépôt, et quand |
 | Clés de déploiement | Clés SSH limitées à ce dépôt (lecture seule ou push) |
+| Modèles de demande | Modèles proposés à la création d'une demande (voir Les demandes) |
 | Webhooks | Messages vers Slack, Discord ou une URL (voir la section Webhooks) |
 | Hooks Git | État des hooks, bouton pour (ré)installer |
 | Transférer | Déplace le dépôt vers une autre organisation, ton espace personnel ou la racine (admin). Les équipes de l'ancienne organisation perdent leur accès (les équipes globales le gardent) |
@@ -622,6 +643,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `transport.py` | git en SSH (commande forcée) et en HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
+| `templates.py` | Modèles de demande (par défaut, enregistrés, fichiers du dépôt) |
 | `webhooks.py` | Webhooks vers Slack, Discord ou une URL |
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |

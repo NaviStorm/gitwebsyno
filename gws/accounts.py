@@ -446,7 +446,7 @@ def ensure_ns_dir(ns):
 
 
 # Tables dont la colonne repo suit un renommage ou un transfert de dépôt.
-REPO_TABLES = ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit", "releases", "webhooks")
+REPO_TABLES = ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit", "releases", "webhooks", "issue_templates")
 
 
 def db_rename_repo(old, new):
