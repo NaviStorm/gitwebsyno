@@ -637,6 +637,8 @@ def page_profile(q, new_token=None, setup=None, codes=None):
                          + (T("Expire dans {n} jours", n=d) if d else T("N’expire jamais")) + "</option>" for d in TOKEN_DAYS)
                + "</select>"
                + f'<span class="grow"></span><button class="btn green">{T("Créer un jeton")}</button></form></div>')
+    from .devicelogin import setup_box
+    body += setup_box()
     host = urlsplit(public_url()).hostname or "IP_DU_NAS"
     ex = [f"git clone {(HTTP_CLONE_URL or public_url())}/{T('organisation/depot.git')}   # {T('identifiant + mot de passe ou jeton')}"]
     if SSH_PORT > 0:
