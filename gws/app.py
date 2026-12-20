@@ -22,6 +22,7 @@ from .accounts import (
 from .i18n import browser_lang, T, user_lang
 from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
+from .pages_edit import page_edit, post_edit
 from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_action, post_issue_new
 from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action, post_pull_new
 from .pages_code import (
@@ -153,6 +154,8 @@ def route(raw_path):
         return html_ok(page_search(q, name))
     if action == "raw":
         return page_raw(name, repo, q)
+    if action in ("edit", "new-file") and not arg:
+        return html_ok(page_edit(name, repo, q, action == "new-file"))
     if action == "commit" and arg:
         return 200, HTML, page_commit(name, repo, arg), {}
     if action == "pulls" and arg == "new":
@@ -229,6 +232,8 @@ def route_post(raw_path, form):
         return post_pull_action(name, repo, pr_number(num), sub, f)
     if action == "settings" and not arg:
         return post_settings(name, repo, f)
+    if action == "edit" and not arg:
+        return post_edit(name, repo, f)
     if action == "ci" and "/" in arg and arg.split("/")[0].isdigit():
         num, _, sub = arg.partition("/")
         return post_ci(name, repo, int(num), sub)

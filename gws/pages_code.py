@@ -3,12 +3,13 @@ import mimetypes
 
 from .i18n import T
 from .config import e, MAX_BLOB, MAX_DIFF, NotFound, PER_PAGE, url
-from .gitrepo import clean_path, default_branch, git, log, LOG_FMT, ls_tree, parse_log, refs, resolve
+from .gitrepo import branch_sha, clean_path, default_branch, git, log, LOG_FMT, ls_tree, parse_log, refs, resolve
 from .diff import parse_diff, render_diff
 from .web import (
     avatar, clone_box, commit_rows, crumbs, empty_repo, human_size, ICON_BRANCH, ICON_COMMIT, ICON_DIR,
-    ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, lang_of, md_block, page, ref_selector, repo_header, when)
+    ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, lang_of, md_block, mini_form, page, ref_selector, repo_header, when)
 from .pages_pulls import pr_suggestions
+from .pages_edit import can_edit
 from .pages_releases import release_count
 from .ci import badge as ci_badge, latest as ci_latest, latest_many as ci_latest_many
 
@@ -32,7 +33,10 @@ def page_tree(name, repo, q):
            f'<a class="muted" href="{url(name, "tags")}">{ICON_TAG} <b>{ntags}</b> tag{"s" if ntags > 1 else ""}</a>'
            + (f'<a class="muted" href="{url(name, "releases")}">{ICON_RELEASE} <b>{nrel}</b> release{"s" if nrel > 1 else ""}</a>'
               if nrel else "")
-           + f'<span class="grow"></span>{clone_box(name)}</div>')
+           + f'<span class="grow"></span>'
+           + (f'<a class="btn" href="{url(name, "new-file", ref=ref, path=path)}">＋ {T("Nouveau fichier")}</a>'
+              if can_edit(name, repo) and branch_sha(repo, ref) else "")
+           + f'{clone_box(name)}</div>')
     head = ""
     if last:
         c = last[0]
@@ -89,7 +93,12 @@ def page_blob(name, repo, q):
                  f'<span class="muted">{when(c["date"])}</span>')
     head += (f'<a class="btn" href="{url(name, "commits", ref=ref, path=path)}">{T("Historique")}</a>'
              f'<a class="btn" href="{url(name, "blame", ref=ref, path=path)}">Blame</a>'
-             f'<a class="btn" href="{raw}">{T("Brut")}</a></div>')
+             f'<a class="btn" href="{raw}">{T("Brut")}</a>')
+    if can_edit(name, repo) and branch_sha(repo, ref):  # modifiable seulement sur une branche
+        head += (f'<a class="btn" href="{url(name, "edit", ref=ref, path=path)}">✎ {T("Modifier")}</a>'
+                 + mini_form(url(name, "edit"), {"do": "delete", "ref": ref, "base": branch_sha(repo, ref), "old_path": path},
+                             "", T("Supprimer"), "btn red", T("Supprimer {path} (commit sur {branch}) ?", path=path, branch=ref)))
+    head += "</div>"
     mime = mimetypes.guess_type(fname)[0] or ""
     if mime.startswith("image/"):
         content = f'<div class="blob"><img src="{raw}" alt="{e(fname)}"></div>'

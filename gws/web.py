@@ -145,6 +145,7 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .blob .nums a{color:inherit;display:block}
 .blob code{display:block;padding:0 16px;background:none!important}
 .blob img{max-width:100%;margin:16px auto;display:block}
+textarea.editor{font-size:12px;line-height:18px;tab-size:4;white-space:pre;overflow:auto;margin-top:8px}
 .blame{overflow:auto}.blame table{border-collapse:collapse;width:100%}.blame td{vertical-align:top;padding:0}
 .blame tr.bfirst td{border-top:1px solid var(--border)}
 .blame .bmeta{width:1%;max-width:380px;min-width:260px;padding:0 10px;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
