@@ -759,13 +759,14 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 | `data/hook-secret`, `data/ssh/` | hook key and SSH host keys |
 | `repos/NAME.bundle` | the repository, all branches and tags (`git bundle`) |
 | `repos/NAME.lfs/` | its Git LFS files (an unchanged file is a link to the previous backup: no extra space) |
+| `repos/NAME.packages/` | its packages (same principle) |
 | `repos/NAME.config`, `repos/NAME.description` | its settings (protected branches, CI…) and description |
 | `LISEZMOI.txt` | how to restore (in French) |
 
 - **Changing the folder**: edit the **Destination folder** field then **Save**. It is the path as seen by gitwebsyno: with Docker, the path *inside the container* (right of the `:` in `volumes:`), for example add `- /volumeUSB1/usbshare/gitwebsyno:/backup-usb` then enter `/backup-usb`. Empty = `/backup` (or `BACKUP_DIR`). Backups already made stay in the old folder.
 - Beyond the number kept, the oldest ones are deleted. The page lists the existing backups with their size, and the last result.
 - On failure, administrators with an email address are notified (if email sending is configured).
-- **Restoring a repository**: `git clone --mirror repos/NAME.bundle /volume1/git/NAME.git`, copy `NAME.config` to `config` and `NAME.description` to `description` in that folder, then Settings → Git hooks → Reinstall hooks. With Git LFS: `cp -R repos/NAME.lfs /volume1/git/NAME.git/lfs/objects`.
+- **Restoring a repository**: `git clone --mirror repos/NAME.bundle /volume1/git/NAME.git`, copy `NAME.config` to `config` and `NAME.description` to `description` in that folder, then Settings → Git hooks → Reinstall hooks. With Git LFS: `cp -R repos/NAME.lfs /volume1/git/NAME.git/lfs/objects`. With packages: `cp -R repos/NAME.packages /volume1/git/NAME.git/packages` (their list is in the database).
 - **Restoring the database**: stop the container, put `data/gitwebsyno.db` (and `data/hook-secret`) back into gitwebsyno's `data/` folder, restart.
 - A backup on the same volume does not protect against that volume failing: prefer another volume, a USB disk, or sync this folder elsewhere afterwards (Hyper Backup).
 
@@ -849,7 +850,24 @@ A repository can publish a static site, like GitHub Pages: documentation, a proj
 
 ---
 
-## 23. Troubleshooting
+## 23. Packages
+Each repository can publish **generic packages**: versioned files (compiled binaries, archives, installers…), like GitLab's “Generic packages”. A package has a name, versions, and files in each version.
+
+- **Publish** (Developer role, write token):
+  ```sh
+  curl --user theo:TOKEN --upload-file tool-linux.tar.gz \
+    https://NAS/api/packages/organization/repo/generic/tool/1.0.0/tool-linux.tar.gz
+  ```
+  Names accept letters, digits, `.` `_` `+` `-`. A published version cannot change: sending a file that already exists is refused (409); publish a new version.
+- **Download** (Reporter role): the same URL with GET, for example `curl --user theo:TOKEN -O URL`, or the link on the package page.
+- **List**: `GET /api/packages/organization/repo/generic` (JSON: version, file, size, SHA-256, uploader, date), or `…/generic/tool/1.0.0` for one version.
+- **Packages page**: the **📦 N packages** link on the code page (`/organization/repo/-/packages`); it reminds you of the commands.
+- **Delete** (Maintainer role): the **Delete** button of a version on the Packages page, or `curl -X DELETE` on the URL of a file or a version.
+- Files are kept in the repository folder (`packages/`): they follow renames and are copied into backups. Maximum size: `MAX_PUSH_MB`.
+
+---
+
+## 24. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -878,7 +896,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 24. Security
+## 25. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -887,7 +905,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 25. Code layout
+## 26. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -907,5 +925,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

@@ -757,13 +757,14 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 | `data/hook-secret`, `data/ssh/` | clé des hooks et clés d'hôte SSH |
 | `repos/NOM.bundle` | le dépôt, toutes branches et tags (`git bundle`) |
 | `repos/NOM.lfs/` | ses fichiers Git LFS (un fichier inchangé est un lien vers la sauvegarde précédente : pas de place en plus) |
+| `repos/NOM.packages/` | ses paquets (même principe) |
 | `repos/NOM.config`, `repos/NOM.description` | ses réglages (branches protégées, CI…) et sa description |
 | `LISEZMOI.txt` | comment restaurer |
 
 - **Changer de dossier** : modifie le champ **Dossier de destination** puis **Enregistrer**. C'est le chemin vu par gitwebsyno : avec Docker, c'est le chemin *dans le conteneur* (à droite du `:` dans `volumes:`), par exemple ajoute `- /volumeUSB1/usbshare/gitwebsyno:/backup-usb` puis indique `/backup-usb`. Vide = `/backup` (ou `BACKUP_DIR`). Les sauvegardes déjà faites restent dans l'ancien dossier.
 - Au-delà du nombre gardé, les plus anciennes sont supprimées. La page liste les sauvegardes présentes avec leur taille, et le résultat de la dernière.
 - En cas d'échec, les administrateurs qui ont un e-mail sont prévenus (si l'envoi d'e-mails est configuré).
-- **Restaurer un dépôt** : `git clone --mirror repos/NOM.bundle /volume1/git/NOM.git`, recopier `NOM.config` en `config` et `NOM.description` en `description` dans ce dossier, puis Paramètres → Hooks Git → Réinstaller les hooks. Avec Git LFS : `cp -R repos/NOM.lfs /volume1/git/NOM.git/lfs/objects`.
+- **Restaurer un dépôt** : `git clone --mirror repos/NOM.bundle /volume1/git/NOM.git`, recopier `NOM.config` en `config` et `NOM.description` en `description` dans ce dossier, puis Paramètres → Hooks Git → Réinstaller les hooks. Avec Git LFS : `cp -R repos/NOM.lfs /volume1/git/NOM.git/lfs/objects`. Avec des paquets : `cp -R repos/NOM.packages /volume1/git/NOM.git/packages` (leur liste est dans la base).
 - **Restaurer la base** : arrêter le conteneur, remettre `data/gitwebsyno.db` (et `data/hook-secret`) dans le dossier `data/` de gitwebsyno, redémarrer.
 - Une sauvegarde sur le même volume ne protège pas d'une panne de ce volume : préfère un autre volume, un disque USB, ou synchronise ensuite ce dossier ailleurs (Hyper Backup).
 
@@ -847,7 +848,24 @@ Un dépôt peut publier un site statique, comme GitHub Pages : documentation, pa
 
 ---
 
-## 23. Dépannage
+## 23. Paquets
+Chaque dépôt peut publier des **paquets génériques** : des fichiers versionnés (binaires compilés, archives, installeurs…), comme les « Generic packages » de GitLab. Un paquet a un nom, des versions, et des fichiers dans chaque version.
+
+- **Publier** (rôle Développeur, jeton en écriture) :
+  ```sh
+  curl --user theo:JETON --upload-file outil-linux.tar.gz \
+    https://NAS/api/packages/organisation/depot/generic/outil/1.0.0/outil-linux.tar.gz
+  ```
+  Les noms acceptent lettres, chiffres, `.` `_` `+` `-`. Une version publiée ne se modifie pas : envoyer un fichier déjà présent est refusé (409), publie une nouvelle version.
+- **Télécharger** (rôle Rapporteur) : la même URL en GET, par exemple `curl --user theo:JETON -O URL`, ou le lien sur la page du paquet.
+- **Lister** : `GET /api/packages/organisation/depot/generic` (JSON : version, fichier, taille, SHA-256, auteur, date), ou `…/generic/outil/1.0.0` pour une version.
+- **Page Paquets** : lien **📦 N paquets** sur la page du code (`/organisation/depot/-/packages`) ; elle rappelle les commandes.
+- **Supprimer** (rôle Mainteneur) : bouton **Supprimer** d'une version sur la page Paquets, ou `curl -X DELETE` sur l'URL d'un fichier ou d'une version.
+- Les fichiers sont rangés dans le dossier du dépôt (`packages/`) : ils suivent ses renommages et sont copiés dans les sauvegardes. Taille maximale : `MAX_PUSH_MB`.
+
+---
+
+## 24. Dépannage
 La version installée est affichée en bas à droite de chaque page (`gitwebsyno 2026.12.20`). Si elle ne correspond pas à la dernière version, l'image n'a pas été reconstruite : `sudo docker compose up -d --build`.
 
 
@@ -876,7 +894,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 24. Sécurité
+## 25. Sécurité
 - Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
@@ -885,7 +903,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 25. Organisation du code
+## 26. Organisation du code
 `server.py` lance l'application, qui vit dans `gws/` :
 
 | Module | Contenu |
@@ -905,5 +923,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
