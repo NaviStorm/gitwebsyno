@@ -1005,4 +1005,8 @@ EN = {
     "Sauvegarde automatique": "Automatic backup",
     "Destination :": "Destination:",
     "Sauvegarde": "Backup",
+    "Le dossier de sauvegarde doit être un chemin absolu (commençant par /).": "The backup folder must be an absolute path (starting with /).",
+    "Choisissez un dossier, pas la racine /.": "Choose a folder, not the root /.",
+    "Dossier de destination": "Destination folder",
+    "Chemin vu par gitwebsyno ({default} par défaut). Avec Docker, ce dossier doit être monté depuis le NAS dans docker-compose.yml (voir le manuel) ; laisser vide revient à {default}.": "Path as seen by gitwebsyno ({default} by default). With Docker, this folder must be mounted from the NAS in docker-compose.yml (see the manual); leaving it empty means {default}.",
 }

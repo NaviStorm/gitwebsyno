@@ -16,7 +16,7 @@ from .accounts import (
     ROLE_LABEL, ROLE_NAMES, session_cookie, session_create, session_delete, set_password, throttled,
     token_create, TOKEN_DAYS, user_count)
 from .backup import (
-    BACKUP_DIR, dest_ok as bk_dest_ok, listing as bk_listing, run as bk_run, save_settings as bk_save,
+    BACKUP_DIR, check_dir as bk_check_dir, dest_ok as bk_dest_ok, listing as bk_listing, run as bk_run, save_settings as bk_save,
     settings as bk_settings, status as bk_status)
 from .mail import explain, last_status, mail_ready, save_smtp_settings, SECURITY, send_now, smtp_settings, status_text
 from .web import (
@@ -228,7 +228,10 @@ def post_admin(rest, f):
             hour, keep = int(f.get("hour", "3")), int(f.get("keep", "7"))
         except ValueError:
             hour, keep = 3, 7
-        bk_save(bool(f.get("enabled")), hour, keep)
+        dest, err = bk_check_dir(f.get("dir", ""))
+        if err:
+            return redirect("/-/admin/backup?" + urlencode({"err": err}))
+        bk_save(bool(f.get("enabled")), hour, keep, dest)
         if f.get("do") == "now":
             ok, msg = bk_run("manual")
             return redirect("/-/admin/backup?" + urlencode({"msg" if ok else "err": msg}))
@@ -290,9 +293,12 @@ def page_admin_backup(q):
                    f'<td class="right muted">{when(w) if w else ""}</td></tr>' for n, size, w in backups)
     body = (flash_from(q) + f'<div class="box setting"><div class="boxhead"><b>{T("Sauvegarde automatique")}</b></div><div class="pad">'
             + (f'<div class="flash warn">{e(why)}</div>' if why else
-               f'<p class="muted">{T("Destination :")} <span class="mono">{e(BACKUP_DIR)}</span></p>')
+               f'<p class="muted">{T("Destination :")} <span class="mono">{e(s["dir"])}</span></p>')
             + last
             + '<form method="post" action="/-/admin/backup">'
+              f'<label class="lbl">{T("Dossier de destination")}</label>'
+              f'<input type="text" name="dir" class="mono" value="{e(s["dir"])}" placeholder="{e(BACKUP_DIR)}">'
+              f'<p class="muted small">{T("Chemin vu par gitwebsyno ({default} par défaut). Avec Docker, ce dossier doit être monté depuis le NAS dans docker-compose.yml (voir le manuel) ; laisser vide revient à {default}.", default=e(BACKUP_DIR))}</p>'
               f'<label><input type="checkbox" name="enabled" value="1"{" checked" if s["enabled"] else ""}> '
               f'{T("Sauvegarder chaque jour les dépôts et la base")}</label>'
               f'<div class="grid2"><div><label class="lbl">{T("Heure")} <span class="muted">{T("(heure du conteneur, variable TZ)")}</span></label>'

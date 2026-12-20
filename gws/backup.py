@@ -1,6 +1,6 @@
 """Sauvegarde automatique des dépôts et de la base vers un autre volume du NAS.
 
-Le dossier de destination est le volume monté sur BACKUP_DIR (défaut /backup), par exemple
+Le dossier de destination se règle dans Administration → Sauvegarde ; par défaut BACKUP_DIR (/backup), par exemple
 /volume2/sauvegardes/gitwebsyno:/backup dans docker-compose.yml. Chaque sauvegarde est un dossier
 gitwebsyno-AAAAMMJJ-HHMMSS/ qui contient :
   data/gitwebsyno.db          copie cohérente de la base (API de sauvegarde de SQLite)
@@ -48,11 +48,31 @@ def settings():
         s = json.loads(kv_get("backup", "{}") or "{}")
     except ValueError:
         s = {}
-    return {"enabled": bool(s.get("enabled")), "hour": int(s.get("hour", 3)), "keep": int(s.get("keep", 7))}
+    return {"enabled": bool(s.get("enabled")), "hour": int(s.get("hour", 3)), "keep": int(s.get("keep", 7)),
+            "dir": s.get("dir") or BACKUP_DIR}
 
 
-def save_settings(enabled, hour, keep):
-    kv_set("backup", json.dumps({"enabled": bool(enabled), "hour": max(0, min(23, hour)), "keep": max(1, min(90, keep))}))
+def backup_dir():
+    """Dossier de destination choisi dans Administration → Sauvegarde (BACKUP_DIR par défaut)."""
+    return settings()["dir"]
+
+
+def check_dir(path):
+    """Vérifie le chemin saisi ; renvoie (chemin normalisé, None) ou (None, erreur). Vide = BACKUP_DIR."""
+    path = (path or "").strip()
+    if not path:
+        return BACKUP_DIR, None
+    if not path.startswith("/") or "\0" in path:
+        return None, T("Le dossier de sauvegarde doit être un chemin absolu (commençant par /).")
+    path = os.path.normpath(path)
+    if path == "/":
+        return None, T("Choisissez un dossier, pas la racine /.")
+    return path, None
+
+
+def save_settings(enabled, hour, keep, dest=None):
+    kv_set("backup", json.dumps({"enabled": bool(enabled), "hour": max(0, min(23, hour)), "keep": max(1, min(90, keep)),
+                                 "dir": dest or BACKUP_DIR}))
 
 
 def status():
@@ -64,12 +84,13 @@ def status():
 
 def dest_ok():
     """None si le dossier de sauvegarde est utilisable, sinon la raison."""
-    if not os.path.isdir(BACKUP_DIR):
-        return T("Le dossier {dir} n'existe pas : montez un dossier d'un autre volume dessus (voir le manuel).", dir=BACKUP_DIR)
-    if not os.access(BACKUP_DIR, os.W_OK):
-        return T("Le dossier {dir} n'est pas accessible en écriture.", dir=BACKUP_DIR)
+    bdir = backup_dir()
+    if not os.path.isdir(bdir):
+        return T("Le dossier {dir} n'existe pas : montez un dossier d'un autre volume dessus (voir le manuel).", dir=bdir)
+    if not os.access(bdir, os.W_OK):
+        return T("Le dossier {dir} n'est pas accessible en écriture.", dir=bdir)
     try:
-        if os.stat(BACKUP_DIR).st_dev == os.stat(DATA_DIR).st_dev and os.path.realpath(BACKUP_DIR).startswith(os.path.realpath(DATA_DIR)):
+        if os.stat(bdir).st_dev == os.stat(DATA_DIR).st_dev and os.path.realpath(bdir).startswith(os.path.realpath(DATA_DIR)):
             return T("Le dossier de sauvegarde est dans le dossier data : choisissez un autre volume.")
     except OSError:
         pass
@@ -79,12 +100,13 @@ def dest_ok():
 def listing():
     """[(nom, taille en octets, date iso)] des sauvegardes, la plus récente d'abord."""
     out = []
+    bdir = backup_dir()
     try:
-        names = sorted((n for n in os.listdir(BACKUP_DIR) if n.startswith(PREFIX) and not n.endswith(".tmp")), reverse=True)
+        names = sorted((n for n in os.listdir(bdir) if n.startswith(PREFIX) and not n.endswith(".tmp")), reverse=True)
     except OSError:
         return []
     for n in names:
-        p = os.path.join(BACKUP_DIR, n)
+        p = os.path.join(bdir, n)
         size = 0
         for root, _dirs, files in os.walk(p):
             for f in files:
@@ -117,7 +139,8 @@ def run(trigger="auto"):
         return False, T("Une sauvegarde est déjà en cours.")
     t0 = time.time()
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    final = os.path.join(BACKUP_DIR, PREFIX + stamp)
+    bdir = backup_dir()
+    final = os.path.join(bdir, PREFIX + stamp)
     tmp = final + ".tmp"
     errors = []
     try:
@@ -168,13 +191,14 @@ def run(trigger="auto"):
 
 
 def _prune(keep):
+    bdir = backup_dir()
     for n, _size, _when in listing()[keep:]:
-        shutil.rmtree(os.path.join(BACKUP_DIR, n), ignore_errors=True)
+        shutil.rmtree(os.path.join(bdir, n), ignore_errors=True)
     # Restes d'une sauvegarde interrompue.
     try:
-        for n in os.listdir(BACKUP_DIR):
+        for n in os.listdir(bdir):
             if n.startswith(PREFIX) and n.endswith(".tmp"):
-                shutil.rmtree(os.path.join(BACKUP_DIR, n), ignore_errors=True)
+                shutil.rmtree(os.path.join(bdir, n), ignore_errors=True)
     except OSError:
         pass
 
