@@ -466,6 +466,9 @@ def sidebar_section(sid, title, content, editor="", manage=False):
 def page_issue(name, repo, number, q):
     need_repo(name, GUEST)
     i = issue_get(name, number)
+    if REQ.user:
+        from .notifications import mark_read
+        mark_read(REQ.user["id"], name, "issue", number)
     a = acc()
     who = me()
     manage = can_manage(name, repo, i)

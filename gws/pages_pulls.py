@@ -344,6 +344,9 @@ def post_review(name, pr, action, f):
 
 def page_pull(name, repo, number, q):
     pr = pr_get(name, number)
+    if REQ.user:
+        from .notifications import mark_read
+        mark_read(REQ.user["id"], name, "pr", number)
     if pr["state"] == "open":
         tsha, ssha = branch_sha(repo, pr["target"]), branch_sha(repo, pr["source"])
         if tsha and ssha and is_ancestor(repo, ssha, tsha):
