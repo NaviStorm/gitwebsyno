@@ -196,6 +196,13 @@ CREATE TABLE IF NOT EXISTS external_ids(
   login TEXT NOT NULL DEFAULT '',
   created TEXT NOT NULL,
   PRIMARY KEY(provider, subject));
+CREATE TABLE IF NOT EXISTS lfs_locks(
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  path TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  locked_at TEXT NOT NULL,
+  UNIQUE(repo, path));
 CREATE TABLE IF NOT EXISTS mirrors(
   id INTEGER PRIMARY KEY,
   repo TEXT NOT NULL,
