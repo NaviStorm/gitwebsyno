@@ -14,7 +14,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import quote
 
-from .i18n import T, TDict
+from .i18n import lang, T, TDict
 from .config import (
     ADMIN_PASSWORD, ADMIN_USER, FormError, GIT_ENV, MERGE_EMAIL, NotFound, REPOS_DIR, REQ,
     SECURE_COOKIES, url)
@@ -623,10 +623,80 @@ def _audit_value(v):
     return v
 
 
+
+# Lignes du journal écrites avant la traduction (texte français brut) : on les reconnaît d'après les modèles
+# utilisés par audit() pour les afficher dans la langue de la page. Les paramètres connus (rôles, règles…)
+# sont traduits aussi. Une ligne non reconnue reste telle quelle.
+LEGACY_AUDIT = (
+    "a ajouté une clé de déploiement en lecture « {title} » sur {repo}",
+    "a ajouté une clé de déploiement en écriture « {title} » sur {repo}",
+    "a ajouté {user} à l'équipe {team}",
+    "a changé les branches protégées de {repo} : « {branches} », fusion : {merge}, push direct : {push}, revue approuvée {review}",
+    "a créé l'équipe {team}",
+    "a créé l'équipe {team} ({role} sur toute l'organisation)",
+    "a créé le compte {name}",
+    "a créé le compte {name} (administrateur)",
+    "a donné les droits d'administrateur à {name}",
+    "a donné à l'équipe {team} le rôle {role} sur {repo}",
+    "a donné à {user} le rôle {role} sur l'organisation {org}",
+    "a donné à {user} le rôle {role} sur {repo}",
+    "a désactivé le compte {name}",
+    "a modifié l'équipe {team} : {changes}",
+    "a modifié la configuration des e-mails (SMTP)",
+    "a nommé {user} mainteneur de l'équipe {team}",
+    "a retiré l'accès de l'équipe {team} à {repo}",
+    "a retiré l'accès direct de {user} à {repo}",
+    "a retiré les droits d'administrateur de {name}",
+    "a retiré {user} de l'organisation {org}",
+    "a retiré {user} de l'équipe {team}",
+    "a retiré {user} des mainteneurs de l'équipe {team}",
+    "a réactivé le compte {name}",
+    "a supprimé l'équipe {team}",
+    "a supprimé la clé de déploiement « {title} » de {repo}",
+    "a supprimé la demande #{n} « {title} » de {repo}",
+    "a supprimé le compte {name}",
+    "a supprimé un commentaire de {user} dans la demande #{n} de {repo}",
+)
+LEGACY_PARTS = ("L'équipe {team}", "renommée en {name}", "rôle sur l'organisation : {role}")
+_legacy_re = {}
+
+
+def _tpl_re(tpl):
+    if tpl not in _legacy_re:
+        parts = re.split(r"\{(\w+)\}", tpl)
+        rx = "".join(re.escape(p) if i % 2 == 0 else f"(?P<{p}>.+?)" for i, p in enumerate(parts))
+        _legacy_re[tpl] = re.compile(rx + r"\Z", re.S)
+    return _legacy_re[tpl]
+
+
+def _legacy_part(s, depth=0):
+    """Un paramètre d'une ancienne ligne : traduit s'il est connu (rôle, « aucun »…), sinon inchangé."""
+    if T(s) != s or depth > 2:
+        return T(s)
+    for tpl in LEGACY_PARTS:
+        m = _tpl_re(tpl).match(s)
+        if m:
+            return T(tpl, **{k: _legacy_part(v, depth + 1) for k, v in m.groupdict().items()})
+    if ", " in s:
+        return ", ".join(_legacy_part(x, depth + 1) for x in s.split(", "))
+    return s
+
+
+def _legacy_audit(text):
+    if lang() == "fr":
+        return text
+    # Les modèles les plus précis (le plus de texte fixe) d'abord.
+    for tpl in sorted(LEGACY_AUDIT, key=lambda t: -len(re.sub(r"\{\w+\}", "", t))):
+        m = _tpl_re(tpl).match(text)
+        if m:
+            return T(tpl, **{k: _legacy_part(v) for k, v in m.groupdict().items()})
+    return text
+
+
 def audit_text(stored):
-    """Texte d'une ligne du journal dans la langue de la page (les anciennes lignes restent telles quelles)."""
+    """Texte d'une ligne du journal dans la langue de la page (les anciennes lignes sont reconnues si possible)."""
     if not stored.startswith(AUDIT_MARK):
-        return stored
+        return _legacy_audit(stored)
     try:
         return _audit_value(json.loads(stored[1:]))
     except (ValueError, KeyError, IndexError):

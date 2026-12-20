@@ -128,6 +128,7 @@ Avec Docker, dans `docker-compose.yml` (`environment:`). Sans Docker, en variabl
 | Variable | Rôle |
 |---|---|
 | `SITE_TITLE` | Titre affiché |
+| `SITE_TITLE_EN` | Titre affiché en anglais. Par défaut, « Dépôts NovaOS » devient « NovaOS repositories » |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | Compte administrateur créé au démarrage s'il n'existe pas. Sans mot de passe, un mot de passe aléatoire est écrit dans les logs |
 | `SSH_PORT` | Port du SSH intégré dans le conteneur (`2222`). `0` le désactive |
 | `SSH_CLONE_URL` | Début des adresses SSH affichées, ex. `ssh://git@mon-nas.example:2222` |

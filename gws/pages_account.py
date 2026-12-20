@@ -3,9 +3,9 @@ import subprocess
 import time
 from urllib.parse import quote, urlencode, urlsplit
 
-from .i18n import browser_lang, LANGS, T
+from .i18n import browser_lang, LANGS, site_title, T
 from .config import (
-    e, FormError, GitError, HTML, HTTP_CLONE_URL, NotFound, redirect, REQ, SITE_TITLE, SSH_CLONE_URL,
+    e, FormError, GitError, HTML, HTTP_CLONE_URL, NotFound, redirect, REQ, SSH_CLONE_URL,
     SSH_PORT, SSH_PUBLIC_PORT, url)
 from .db import _db_write, db, public_url
 from .gitrepo import find_repos
@@ -23,7 +23,7 @@ from .web import (
 
 def page_login(q, err=""):
     nxt = safe_next(q.get("next", "/"))
-    inner = (f'<form method="post" action="/-/login" class="box"><div class="boxhead"><b>{T("Connexion à {site}", site=e(T(SITE_TITLE)))}</b></div>'
+    inner = (f'<form method="post" action="/-/login" class="box"><div class="boxhead"><b>{T("Connexion à {site}", site=e(site_title()))}</b></div>'
              f'<div class="pad"><label class="lbl">{T("Identifiant")}</label>'
              f'<input type="text" name="username" class="wide" required autofocus autocomplete="username" value="{e(q.get("username", ""))}">'
              f'<label class="lbl">{T("Mot de passe")}</label>'
@@ -239,7 +239,7 @@ def post_admin(rest, f):
                                                   T("Configuration enregistrée, mais il manque l'adresse d'expédition pour envoyer le test."),
                                                   "to": to}))
             try:
-                send_now([to], f"[{T(SITE_TITLE)}] " + T("E-mail de test"),
+                send_now([to], f"[{site_title()}] " + T("E-mail de test"),
                          T("Bonjour,\n\nCet e-mail de test a été envoyé par gitwebsyno ({url}) "
                            "à la demande de {name}.\nLa configuration SMTP fonctionne.\n", url=public_url(), name=REQ.user["username"]))
             except Exception as ex:  # noqa: BLE001

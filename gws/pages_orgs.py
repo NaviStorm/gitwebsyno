@@ -5,8 +5,8 @@ import sqlite3
 from datetime import datetime
 from urllib.parse import quote, urlencode
 
-from .i18n import T
-from .config import e, FormError, NotFound, redirect, REPOS_DIR, SITE_TITLE, url
+from .i18n import site_title, T
+from .config import e, FormError, NotFound, redirect, REPOS_DIR, url
 from .db import _db_write, db
 from .gitrepo import find_repos, is_archived, refs, repo_description
 from .keys import write_authorized_keys
@@ -73,7 +73,7 @@ def page_index(q):
     new_btn = f'<a class="btn green" href="/-/new">{T("Nouveau dépôt")}</a>' if a.create_targets() else ""
     body = (f'{org_html}<div class="bar"><h2 style="margin:0" class="grow">{T("Dépôts")} <span class="count">{len(items)}</span></h2>'
             f'<input type="search" id="filter" placeholder="{T("Rechercher…")}">{new_btn}</div>{cards}')
-    return page(T(SITE_TITLE), flash_from(q) + body)
+    return page(site_title(), flash_from(q) + body)
 
 
 def ns_header(ns, kind, tab):

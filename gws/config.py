@@ -4,6 +4,7 @@ Variables d'environnement :
   REPOS_DIR         dossier des dépôts (défaut /repos)
   PORT              port d'écoute (défaut 8080)
   SITE_TITLE        titre affiché (défaut « Dépôts Git »)
+  SITE_TITLE_EN     titre affiché en anglais (défaut : « Dépôts X » devient « X repositories »)
   CLONE_URL_PREFIX  préfixe des URL de clonage, ex. ssh://user@nas/volume1/git/
   DATA_DIR          dossier de la base SQLite des pull requests (défaut /data)
   PUBLIC_URL        URL de l'interface affichée par les hooks (défaut : dernière adresse vue)
@@ -25,10 +26,11 @@ import threading
 from urllib.parse import quote, urlencode
 
 
-VERSION = "2026.12.20.11"  # affiché en bas de chaque page : permet de vérifier la version déployée
+VERSION = "2026.12.20.12"  # affiché en bas de chaque page : permet de vérifier la version déployée
 REPOS_DIR = os.path.abspath(os.environ.get("REPOS_DIR", "/repos"))
 PORT = int(os.environ.get("PORT", "8080"))
 SITE_TITLE = os.environ.get("SITE_TITLE", "Dépôts Git")
+SITE_TITLE_EN = os.environ.get("SITE_TITLE_EN", "")
 CLONE_PREFIX = os.environ.get("CLONE_URL_PREFIX", "")
 DATA_DIR = os.path.abspath(os.environ.get("DATA_DIR", "/data"))
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")

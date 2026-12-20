@@ -7,9 +7,10 @@ T("Bonjour {name}", name=x). En anglais, la traduction est cherchée dans lang_e
 Langue d'une requête : celle choisie dans « Mon compte », sinon celle du navigateur
 (en-tête Accept-Language), sinon l'anglais si le navigateur ne demande pas le français.
 """
+import re
 from contextlib import contextmanager
 
-from .config import REQ
+from .config import REQ, SITE_TITLE, SITE_TITLE_EN
 from .lang_en import EN
 
 LANGS = {"fr": "Français", "en": "English"}
@@ -90,3 +91,18 @@ def lang_as(code):
         yield
     finally:
         REQ.lang = old
+
+
+def site_title():
+    """Titre du site dans la langue de la page : SITE_TITLE_EN s'il est fixé, sinon traduction du titre
+    (« Dépôts NovaOS » devient « NovaOS repositories »)."""
+    if lang() == "fr":
+        return SITE_TITLE
+    if lang() == "en" and SITE_TITLE_EN:
+        return SITE_TITLE_EN
+    if SITE_TITLE in TABLES.get(lang(), {}):
+        return T(SITE_TITLE)
+    m = re.match(r"(?:Mes |Les )?D[ée]p[ôo]ts?\s+(de |d'|d’)?(.+)$", SITE_TITLE, re.I)
+    if m and lang() == "en":  # « Dépôts NovaOS » : NovaOS repositories ; « Dépôts de Théo » : Théo's repositories
+        return f"{m.group(2)}'s repositories" if m.group(1) else f"{m.group(2)} repositories"
+    return SITE_TITLE

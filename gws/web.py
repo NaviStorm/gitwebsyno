@@ -4,9 +4,9 @@ import re
 import sqlite3
 from urllib.parse import quote, urlsplit
 
-from .i18n import lang, lang_as, T, TDict
+from .i18n import lang, lang_as, site_title, T, TDict
 from .config import (
-    CLONE_PREFIX, e, HTTP_CLONE_URL, MOIS, REQ, SITE_TITLE, SSH_CLONE_URL, SSH_PORT, SSH_PUBLIC_PORT,
+    CLONE_PREFIX, e, HTTP_CLONE_URL, MOIS, REQ, SSH_CLONE_URL, SSH_PORT, SSH_PUBLIC_PORT,
     url, VERSION)
 from .db import db, public_url
 from .gitrepo import find_repos, is_archived, refs
@@ -541,7 +541,7 @@ def page(title, body, repo_header=""):
 <style>{CSS}</style>{CDN}
 {users_json()}<script>document.addEventListener('DOMContentLoaded',function(){{ {js_for(lang())} }});</script>
 </head><body>
-<header class="top"><a class="site" href="/">{ICON_REPO} {e(T(SITE_TITLE))}</a>{user_menu()}</header>
+<header class="top"><a class="site" href="/">{ICON_REPO} {e(site_title())}</a>{user_menu()}</header>
 {repo_header}
 <main class="wrap">{body}</main>
 <footer class="foot">gitwebsyno {VERSION}</footer>
