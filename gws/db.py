@@ -196,6 +196,17 @@ CREATE TABLE IF NOT EXISTS external_ids(
   login TEXT NOT NULL DEFAULT '',
   created TEXT NOT NULL,
   PRIMARY KEY(provider, subject));
+CREATE TABLE IF NOT EXISTS packages(
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  name TEXT NOT NULL,
+  version TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  uploader TEXT NOT NULL,
+  created TEXT NOT NULL,
+  UNIQUE(repo, name, version, filename));
 CREATE TABLE IF NOT EXISTS lfs_locks(
   id INTEGER PRIMARY KEY,
   repo TEXT NOT NULL,
