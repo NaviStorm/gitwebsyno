@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS issues(
   closed_at TEXT,
   closed_by TEXT,
   milestone TEXT NOT NULL DEFAULT '',
+  private INTEGER NOT NULL DEFAULT 0,
   UNIQUE(repo, number));
 CREATE INDEX IF NOT EXISTS issues_repo_state ON issues(repo, state);
 CREATE TABLE IF NOT EXISTS issue_subs(
@@ -203,8 +204,11 @@ def db():
             con.execute("ALTER TABLE issue_events ADD COLUMN edited TEXT")
         if "deleted" not in cols:
             con.execute("ALTER TABLE issue_events ADD COLUMN deleted TEXT")
-        if "milestone" not in {r[1] for r in con.execute("PRAGMA table_info(issues)")}:
+        icols = {r[1] for r in con.execute("PRAGMA table_info(issues)")}
+        if "milestone" not in icols:
             con.execute("ALTER TABLE issues ADD COLUMN milestone TEXT NOT NULL DEFAULT ''")
+        if "private" not in icols:
+            con.execute("ALTER TABLE issues ADD COLUMN private INTEGER NOT NULL DEFAULT 0")
         if "notify" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:
             con.execute("ALTER TABLE users ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
         if "lang" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:

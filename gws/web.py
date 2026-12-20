@@ -105,6 +105,7 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .badge{border:1px solid var(--border);border-radius:20px;padding:0 8px;font-size:12px;color:var(--muted)}
 .badge.label{color:var(--fg);background:var(--badge);margin-left:4px;text-decoration:none}
 .badge.green{color:var(--accent);border-color:var(--accent)}.badge.red{color:var(--minus);border-color:var(--minus)}
+.badge.private{color:#9a6700;border-color:#d4a72c;background:#fff8c5;margin-left:6px;display:inline-flex;align-items:center;gap:3px}.badge.private .ico{fill:currentColor;width:12px;height:12px}
 .day{margin:20px 0 8px;color:var(--muted);display:flex;gap:8px;align-items:center}
 .commit-row td.n{flex-direction:column;align-items:flex-start;gap:2px}
 .commit-row .t{font-weight:600;color:var(--fg)}
@@ -170,7 +171,7 @@ tr.add .x,td.add .x{background:var(--add-ln);border-radius:2px}tr.rem .x,td.rem 
 .boxhead.subtabs{gap:16px}.subtabs a{color:var(--muted)}.subtabs a.on{color:var(--fg);font-weight:600}
 .issue-grid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:32px;margin-top:16px}
 .ihead{display:flex;align-items:flex-start;gap:12px}.ihead h1{flex:1;font-size:30px;font-weight:400;margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.iconbtn{color:var(--muted);display:inline-flex;padding:4px;border-radius:6px}.iconbtn:hover{background:var(--hover);color:var(--fg)}
+.ihead .ibtns{display:flex;gap:8px;flex:none}.iconbtn{color:var(--muted);display:inline-flex;padding:4px;border-radius:6px}.iconbtn:hover{background:var(--hover);color:var(--fg)}
 .isub{margin:0 0 8px;padding-bottom:16px;border-bottom:1px solid var(--border)}
 .comment.opener>.chead{background:var(--opener);border-bottom-color:var(--opener-b)}.comment.opener{border-color:var(--opener-b)}
 .chead .badge{margin:0 4px}
@@ -577,7 +578,10 @@ def repo_header(name, tab, ref=None):
     try:
         counts["pulls"] = pr_counts(name)[0]
         with db() as con:
-            counts["issues"] = con.execute("SELECT COUNT(*) FROM issues WHERE repo=? AND state='open'", (name,)).fetchone()[0]
+            u = REQ.user["username"] if getattr(REQ, "user", None) else ""
+            counts["issues"] = con.execute(  # les notes privées ne comptent que pour leur auteur et les administrateurs
+                "SELECT COUNT(*) FROM issues WHERE repo=? AND state='open' AND (private=0 OR author=? OR ?)",
+                (name, u, 1 if acc().admin else 0)).fetchone()[0]
     except sqlite3.Error:
         pass
     t = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{i}{lbl}'
