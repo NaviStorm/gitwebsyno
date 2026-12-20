@@ -189,6 +189,15 @@ CREATE TABLE IF NOT EXISTS webhooks(
   last_time TEXT,
   last_status TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS webhooks_repo ON webhooks(repo);
+CREATE TABLE IF NOT EXISTS passkeys(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  cred_id TEXT NOT NULL UNIQUE,
+  public_key TEXT NOT NULL,
+  sign_count INTEGER NOT NULL DEFAULT 0,
+  name TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  last_used TEXT);
 CREATE TABLE IF NOT EXISTS login_links(
   hash TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

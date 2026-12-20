@@ -18,7 +18,7 @@ from .accounts import (
 from .backup import (
     BACKUP_DIR, check_dir as bk_check_dir, dest_ok as bk_dest_ok, listing as bk_listing, run as bk_run, save_settings as bk_save,
     settings as bk_settings, status as bk_status)
-from . import magiclink, twofa
+from . import magiclink, passkeys, twofa
 from .mail import explain, last_status, mail_ready, save_smtp_settings, SECURITY, send_now, smtp_settings, status_text
 from .web import (
     admin_tabs, audit_box, auth_page, avatar, flash_from, human_size, ICON_KEY, ICON_ORG, ICON_REPO, ICON_TEAM, mini_form, page,
@@ -35,6 +35,7 @@ def page_login(q, err=""):
              f'<input type="password" name="password" class="wide" required autocomplete="current-password">'
              f'<input type="hidden" name="next" value="{e(nxt)}">'
              f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn green">{T("Se connecter")}</button></div></div></form>'
+             + passkeys.login_button(nxt)
              + (f'<p style="text-align:center"><a class="btn" href="/-/login/link?{urlencode({"next": nxt})}">'
                 f'✉ {T("Recevoir un lien de connexion par e-mail")}</a></p>' if magiclink.enabled() else "")
              + f'<p class="muted small" style="text-align:center">{T("Mot de passe perdu ? Demandez à un administrateur.")}</p>')
@@ -42,6 +43,10 @@ def page_login(q, err=""):
 
 
 def post_login(f):
+    if f.get("pending") and f.get("ask"):  # clé d'accès sans vérification de l'utilisateur : code 2FA demandé
+        if not twofa.pending_get(f.get("pending")):
+            return 401, HTML, page_login({"next": f.get("next", "/")}, T("Session de connexion expirée : recommencez.")), {}
+        return 200, HTML, page_login_code(f["pending"], f.get("next", "/")), {}
     if f.get("pending"):
         return post_login_code(f)
     ip = REQ.ip
@@ -594,6 +599,7 @@ def page_profile(q, new_token=None, setup=None, codes=None):
              f'<div><label class="lbl">{T("Confirmation")}</label><input type="password" name="password2" class="wide" required autocomplete="new-password"></div></div>'
              f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn">{T("Changer le mot de passe")}</button></div></div></form>')
     body += twofa_box(u, setup, codes)
+    body += passkeys.profile_box(u)
     rows = "".join(f'<tr><td class="n">{ICON_KEY}<div><b>{e(k["title"])}</b><div class="mono muted">{e(k["fingerprint"])}</div></div></td>'
                    f'<td class="right muted small">{T("ajoutée {when}", when=when(k["created"]))}'
                    + (" · " + T("utilisée {when}", when=when(k["last_used"])) if k["last_used"] else " · " + T("jamais utilisée"))
@@ -648,6 +654,14 @@ def post_profile(f):
     def done(msg=None, err=None):
         return redirect(back + "?" + urlencode({"err": err} if err else {"msg": msg}))
 
+    if do == "passkey":
+        if f.get("sub") == "delete":
+            ok = passkeys.delete_key(u["id"], int(f.get("id") or 0))
+            return done(T("Clé d’accès supprimée.")) if ok else done(err=T("Clé d’accès introuvable."))
+        r = passkeys.post_passkeys({"do": f.get("sub"), **{k: v for k, v in f.items() if k not in ("do", "sub")}})
+        if r:
+            return r
+        return done(err=T("Action inconnue."))
     try:
         if do == "info":
             code = f.get("lang", "") if f.get("lang", "") in LANGS else ""

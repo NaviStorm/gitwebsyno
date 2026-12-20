@@ -188,6 +188,16 @@ En option, la page de connexion propose **Recevoir un lien de connexion par e-ma
 - La sécurité repose sur la boîte e-mail : qui y a accès peut se connecter. La 2FA protège contre ce risque.
 - git en HTTPS n'est pas concerné : il demande toujours le mot de passe ou un jeton.
 
+### Clés d'accès (passkeys)
+Une clé d'accès te connecte sans mot de passe, avec l'empreinte, le visage ou le code de ton appareil : Touch ID, Face ID, Windows Hello, téléphone ou clé de sécurité.
+
+- **Ajouter** : **Mon compte → Clés d'accès**, donne un nom à la clé (« MacBook »), puis **Ajouter une clé d'accès** et valide sur l'appareil. Tu peux en avoir plusieurs, une par appareil. Avec iCloud ou Google, la clé est synchronisée sur tes autres appareils.
+- **Se connecter** : sur la page de connexion, **Se connecter avec une clé d'accès**, sans saisir d'identifiant.
+- Quand l'appareil vérifie qu'il s'agit bien de toi (empreinte, visage, code), la clé remplace aussi le code 2FA. Sinon, par exemple avec une clé USB sans code, le code 2FA est demandé si tu l'as activée.
+- **Supprimer** : bouton **Supprimer** en face de la clé. Le mot de passe reste toujours utilisable.
+- ⚠ Les navigateurs n'acceptent les clés d'accès que sur une page sécurisée : gitwebsyno doit être ouvert en **HTTPS** (par exemple derrière le proxy inversé de DSM avec un certificat), pas en `http://192.168.…`.
+- git en HTTPS n'est pas concerné.
+
 ### Notifications dans l'interface (la cloche)
 La **cloche** de l'en-tête indique le nombre de notifications non lues ; elle ouvre la page **Notifications** (onglets **Non lues** / **Toutes**, **✓** pour marquer une ligne comme lue, **Tout marquer comme lu**).
 - Elles concernent les mêmes personnes que les e-mails : mentions, assignation, demandes de revue (y compris CODEOWNERS), participants, abonnements. L'auteur de l'action n'est pas notifié, ni une personne sans accès (un invité ne reçoit rien sur les pull requests).
@@ -808,5 +818,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
