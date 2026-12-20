@@ -130,6 +130,7 @@ With Docker, in `docker-compose.yml` (`environment:`). Without Docker, as enviro
 | Variable | Purpose |
 |---|---|
 | `SITE_TITLE` | Title shown |
+| `SITE_TITLE_EN` | Title shown in English. By default, “Dépôts NovaOS” becomes “NovaOS repositories” |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | Administrator account created at startup if it does not exist. Without a password, a random one is written to the logs |
 | `SSH_PORT` | Port of the built-in SSH server (`2222`). `0` disables it |
 | `SSH_CLONE_URL` | Start of the SSH addresses shown, e.g. `ssh://git@my-nas.example:2222` |

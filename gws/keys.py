@@ -115,7 +115,7 @@ def ssh_start():
                     fo.write(fi.read())
                 os.chmod(dst, 0o600 if not suffix else 0o644)
         env_lines = "".join(f"export {k}={shlex.quote(v)}\n" for k, v in os.environ.items()
-                            if k in ("REPOS_DIR", "DATA_DIR", "PORT", "SITE_TITLE", "MERGE_EMAIL", "PUBLIC_URL", "HOOK_URL",
+                            if k in ("REPOS_DIR", "DATA_DIR", "PORT", "SITE_TITLE", "SITE_TITLE_EN", "MERGE_EMAIL", "PUBLIC_URL", "HOOK_URL",
                                      "SSH_PORT", "SSH_RUN_DIR", "PATH", "LANG"))
         serve = os.path.join(SSH_RUN, "serve")
         with open(serve, "w", encoding="utf-8") as fh:
