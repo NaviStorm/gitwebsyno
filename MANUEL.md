@@ -312,10 +312,11 @@ Onglet **Demandes** d'un dépôt : bugs, idées, tâches. Chaque demande a un nu
 - **Liste** : ouvertes ou fermées, filtre par texte, clic sur une étiquette pour ne voir que les demandes qui la portent.
 - **Supprimer** (zone danger en bas de la demande) : réservé aux propriétaires du dépôt. La suppression efface aussi les commentaires et reste inscrite dans l'historique des accès du dépôt.
 - Dépôt archivé : les demandes restent visibles, en lecture seule.
-- **Répondre à un commentaire** : lien **Répondre** sous chaque commentaire. Les réponses s'affichent en retrait sous le commentaire, comme un fil (une réponse à une réponse rejoint le même fil).
+- **Répondre** : bouton **↩ Répondre** dans l'en-tête de la description, de chaque commentaire et de chaque réponse (et en bas de chaque fil). Les réponses s'affichent en retrait, comme un fil. Répondre à une réponse ajoute au même fil et prépare `@auteur`. **Commenter** (en bas de page) ajoute un nouveau commentaire, hors fil.
+- **Modifier un commentaire** : bouton **✎ Modifier** sur tes propres commentaires et réponses (quel que soit ton rôle). Le texte modifié porte la mention « (modifié) ». Seul l'auteur peut modifier un commentaire. La description de la demande se modifie avec le bouton **Modifier** en haut de page (rôle Demandes ou plus).
 
 ### Écrire : barre Markdown et @mentions
-Toutes les zones de saisie (demandes, commentaires, réponses, pull requests) ont une barre d'icônes : titre, gras, italique, barré, citation, code, bloc de code, lien, liste à puces, liste numérotée, liste de tâches, séparateur, mention. Le bouton **Aperçu** affiche le rendu avant d'envoyer (**Écrire** pour revenir). Raccourcis : Cmd/Ctrl+B (gras), Cmd/Ctrl+I (italique), Cmd/Ctrl+K (lien), Cmd/Ctrl+Entrée (envoyer).
+Toutes les zones de saisie (demandes, commentaires, réponses, pull requests) ont une barre d'icônes : titre, gras, italique, barré, citation, code, bloc de code, lien, liste à puces, liste numérotée, liste de tâches, séparateur, **tableau** (une grille permet de choisir le nombre de colonnes et de lignes), mention. Le bouton **Aperçu** affiche le rendu avant d'envoyer (**Écrire** pour revenir). Raccourcis : Cmd/Ctrl+B (gras), Cmd/Ctrl+I (italique), Cmd/Ctrl+K (lien), Cmd/Ctrl+Entrée (envoyer).
 
 Tape **@** : la liste des personnes qui ont accès au dépôt s'affiche et se filtre au fil de la frappe. Flèches pour choisir, Entrée ou Tab pour insérer, Échap pour fermer. Dans le texte affiché, chaque `@pseudo` d'un compte existant devient un lien vers son espace.
 
@@ -467,6 +468,8 @@ L'en-tête `X-Gitwebsyno` est obligatoire pour les requêtes POST. Sans authenti
 ---
 
 ## 12. Dépannage
+La version installée est affichée en bas à droite de chaque page (`gitwebsyno 2026.12.20`). Si elle ne correspond pas à la dernière version, l'image n'a pas été reconstruite : `sudo docker compose up -d --build`.
+
 
 | Symptôme | Cause probable / solution |
 |---|---|

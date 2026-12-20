@@ -12,7 +12,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
-from .config import AuthRequired, DATA_DIR, GitError, HTML, NotFound, PORT, redirect, REPOS_DIR, REQ, trim_memory
+from .config import VERSION, AuthRequired, DATA_DIR, GitError, HTML, NotFound, PORT, redirect, REPOS_DIR, REQ, trim_memory
 from .db import db, hook_secret, remember_host, write_hook_secret_file
 from .gitrepo import find_repos, set_auto_hooks
 from .keys import ssh_start
@@ -206,7 +206,7 @@ def parse_cookies(header):
 
 
 class Handler(GitHTTP, BaseHTTPRequestHandler):
-    server_version = "gitwebsyno/3.0"
+    server_version = "gitwebsyno/" + VERSION
 
     def setup_req(self):
         REQ.ip = self.client_address[0]

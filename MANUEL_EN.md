@@ -314,10 +314,11 @@ A repository's **Demandes** (issues) tab: bugs, ideas, tasks. Each issue has a n
 - **List**: open or closed, text filter, click a label to show only the issues that carry it.
 - **Delete** (danger zone at the bottom of the issue): repository owners only. Deleting also removes the comments and is recorded in the repository's access history.
 - Archived repository: issues stay visible, read-only.
-- **Replying to a comment**: **Répondre** (reply) link under each comment. Replies are shown indented under the comment, as a thread (a reply to a reply joins the same thread).
+- **Replying**: **↩ Répondre** (reply) button in the header of the description, of each comment and of each reply (and at the bottom of each thread). Replies are shown indented, as a thread. Replying to a reply adds to the same thread and pre-fills `@author`. **Commenter** (comment, at the bottom of the page) adds a new comment, outside any thread.
+- **Editing a comment**: **✎ Modifier** (edit) button on your own comments and replies (whatever your role). The edited text is marked "(modifié)" (edited). Only the author can edit a comment. The issue description is edited with the **Modifier** button at the top of the page (Demandes role or higher).
 
 ### Writing: Markdown toolbar and @mentions
-Every text box (issues, comments, replies, pull requests) has an icon toolbar: heading, bold, italic, strikethrough, quote, code, code block, link, bulleted list, numbered list, task list, divider, mention. The **Aperçu** (preview) button shows the result before sending (**Écrire**, write, to go back). Shortcuts: Cmd/Ctrl+B (bold), Cmd/Ctrl+I (italic), Cmd/Ctrl+K (link), Cmd/Ctrl+Enter (send).
+Every text box (issues, comments, replies, pull requests) has an icon toolbar: heading, bold, italic, strikethrough, quote, code, code block, link, bulleted list, numbered list, task list, divider, **table** (a grid lets you pick the number of columns and rows), mention. The **Aperçu** (preview) button shows the result before sending (**Écrire**, write, to go back). Shortcuts: Cmd/Ctrl+B (bold), Cmd/Ctrl+I (italic), Cmd/Ctrl+K (link), Cmd/Ctrl+Enter (send).
 
 Type **@**: the list of people with access to the repository appears and narrows as you type. Arrows to choose, Enter or Tab to insert, Esc to close. In displayed text, each `@username` of an existing account becomes a link to their space.
 
@@ -469,6 +470,8 @@ The `X-Gitwebsyno` header is required for POST requests. Without authentication,
 ---
 
 ## 12. Troubleshooting
+The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
+
 
 | Symptom | Likely cause / fix |
 |---|---|
