@@ -364,6 +364,22 @@ Repository → Paramètres → **Clés de déploiement** (deploy keys): an SSH k
 ### Over DSM SSH (as before)
 `ssh://USER@NAS_IP/volume1/git/novaos/app.git` still works for DSM accounts. This path goes through Git Server, not gitwebsyno: protected branches and archiving apply, but gitwebsyno roles do not.
 
+### Large files: Git LFS
+gitwebsyno is a Git LFS server: large files (videos, source images, archives…) are stored separately and do not bloat the history.
+
+```sh
+git lfs install                 # once per computer
+git lfs track "*.psd" "*.mp4"   # in the repository
+git add .gitattributes
+git add mockup.psd && git commit -m "Mockup" && git push
+```
+
+- Nothing to configure on the server: pushing sends the tracked files to gitwebsyno, over HTTPS (same credentials as git) or over SSH through gitwebsyno's SSH server. Read access is enough to download them; push access is needed to upload. A read-only deploy key also downloads LFS files.
+- In the interface, an LFS file shows the **LFS** badge and its real size; **Raw** and image previews give its content.
+- **Locks**: `git lfs lock file.psd` reserves a file, `git lfs locks` lists the locks, `git lfs unlock` releases it. git-lfs enforces them on each computer: with `git lfs track --lockable` and `git config lfs.locksverify true`, the file stays read-only for others and their push is refused if they changed it. A maintainer can force an unlock (`git lfs unlock --force`, or Settings → **Git LFS**, which also shows the space used).
+- Files are kept in the repository folder (`lfs/objects`), copied into forks and into backups. DSM SSH (Git Server) does not serve LFS.
+- Maximum file size: `MAX_PUSH_MB` (2 GB by default).
+
 ### After a move or rename
 ```sh
 git remote set-url origin ssh://git@my-nas.example:2222/novaos/novaos.git
@@ -742,13 +758,14 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 | `data/gitwebsyno.db` | the database (accounts, PRs, issues, releases, webhooks…), copied without stopping gitwebsyno |
 | `data/hook-secret`, `data/ssh/` | hook key and SSH host keys |
 | `repos/NAME.bundle` | the repository, all branches and tags (`git bundle`) |
+| `repos/NAME.lfs/` | its Git LFS files (an unchanged file is a link to the previous backup: no extra space) |
 | `repos/NAME.config`, `repos/NAME.description` | its settings (protected branches, CI…) and description |
 | `LISEZMOI.txt` | how to restore (in French) |
 
 - **Changing the folder**: edit the **Destination folder** field then **Save**. It is the path as seen by gitwebsyno: with Docker, the path *inside the container* (right of the `:` in `volumes:`), for example add `- /volumeUSB1/usbshare/gitwebsyno:/backup-usb` then enter `/backup-usb`. Empty = `/backup` (or `BACKUP_DIR`). Backups already made stay in the old folder.
 - Beyond the number kept, the oldest ones are deleted. The page lists the existing backups with their size, and the last result.
 - On failure, administrators with an email address are notified (if email sending is configured).
-- **Restoring a repository**: `git clone --mirror repos/NAME.bundle /volume1/git/NAME.git`, copy `NAME.config` to `config` and `NAME.description` to `description` in that folder, then Settings → Git hooks → Reinstall hooks.
+- **Restoring a repository**: `git clone --mirror repos/NAME.bundle /volume1/git/NAME.git`, copy `NAME.config` to `config` and `NAME.description` to `description` in that folder, then Settings → Git hooks → Reinstall hooks. With Git LFS: `cp -R repos/NAME.lfs /volume1/git/NAME.git/lfs/objects`.
 - **Restoring the database**: stop the container, put `data/gitwebsyno.db` (and `data/hook-secret`) back into gitwebsyno's `data/` folder, restart.
 - A backup on the same volume does not protect against that volume failing: prefer another volume, a USB disk, or sync this folder elsewhere afterwards (Hyper Backup).
 
@@ -880,5 +897,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

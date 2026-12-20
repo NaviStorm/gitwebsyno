@@ -362,6 +362,22 @@ Dépôt → Paramètres → **Clés de déploiement** : une clé SSH qui n'ouvre
 ### En SSH DSM (comme avant)
 `ssh://UTILISATEUR@IP_DU_NAS/volume1/git/novaos/app.git` reste valable pour les comptes DSM. Ce chemin passe par Git Server et non par gitwebsyno : les branches protégées et l'archivage s'appliquent, mais pas les rôles gitwebsyno.
 
+### Gros fichiers : Git LFS
+gitwebsyno sert de serveur Git LFS : les gros fichiers (vidéos, images sources, archives…) sont stockés à part et ne gonflent pas l'historique.
+
+```sh
+git lfs install                 # une fois par poste
+git lfs track "*.psd" "*.mp4"   # dans le dépôt
+git add .gitattributes
+git add maquette.psd && git commit -m "Maquette" && git push
+```
+
+- Rien à régler côté serveur : le push envoie les fichiers suivis à gitwebsyno, en HTTPS (mêmes identifiants que git) comme en SSH par le serveur SSH de gitwebsyno. Lire suffit pour les télécharger, il faut pouvoir pousser pour en envoyer. Une clé de déploiement en lecture télécharge aussi les fichiers LFS.
+- Dans l'interface, un fichier LFS porte le badge **LFS** et affiche sa vraie taille ; **Brut** et les aperçus d'images donnent son contenu.
+- **Verrous** : `git lfs lock fichier.psd` réserve un fichier, `git lfs locks` liste les verrous, `git lfs unlock` le libère. Le contrôle est fait par git-lfs sur chaque poste : avec `git lfs track --lockable` et `git config lfs.locksverify true`, le fichier reste en lecture seule chez les autres et leur push est refusé s'ils l'ont modifié. Un mainteneur peut forcer le déverrouillage (`git lfs unlock --force`, ou Paramètres → **Git LFS**, qui montre aussi la place occupée).
+- Les fichiers sont rangés dans le dossier du dépôt (`lfs/objects`), copiés dans les forks et dans les sauvegardes. Le SSH DSM (Git Server) ne sert pas LFS.
+- Taille maximale d'un fichier : `MAX_PUSH_MB` (2 Go par défaut).
+
 ### Après un déplacement ou un renommage
 ```sh
 git remote set-url origin ssh://git@mon-nas.example:2222/novaos/novaos.git
@@ -740,13 +756,14 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 | `data/gitwebsyno.db` | la base (comptes, PR, demandes, releases, webhooks…), copiée sans arrêter gitwebsyno |
 | `data/hook-secret`, `data/ssh/` | clé des hooks et clés d'hôte SSH |
 | `repos/NOM.bundle` | le dépôt, toutes branches et tags (`git bundle`) |
+| `repos/NOM.lfs/` | ses fichiers Git LFS (un fichier inchangé est un lien vers la sauvegarde précédente : pas de place en plus) |
 | `repos/NOM.config`, `repos/NOM.description` | ses réglages (branches protégées, CI…) et sa description |
 | `LISEZMOI.txt` | comment restaurer |
 
 - **Changer de dossier** : modifie le champ **Dossier de destination** puis **Enregistrer**. C'est le chemin vu par gitwebsyno : avec Docker, c'est le chemin *dans le conteneur* (à droite du `:` dans `volumes:`), par exemple ajoute `- /volumeUSB1/usbshare/gitwebsyno:/backup-usb` puis indique `/backup-usb`. Vide = `/backup` (ou `BACKUP_DIR`). Les sauvegardes déjà faites restent dans l'ancien dossier.
 - Au-delà du nombre gardé, les plus anciennes sont supprimées. La page liste les sauvegardes présentes avec leur taille, et le résultat de la dernière.
 - En cas d'échec, les administrateurs qui ont un e-mail sont prévenus (si l'envoi d'e-mails est configuré).
-- **Restaurer un dépôt** : `git clone --mirror repos/NOM.bundle /volume1/git/NOM.git`, recopier `NOM.config` en `config` et `NOM.description` en `description` dans ce dossier, puis Paramètres → Hooks Git → Réinstaller les hooks.
+- **Restaurer un dépôt** : `git clone --mirror repos/NOM.bundle /volume1/git/NOM.git`, recopier `NOM.config` en `config` et `NOM.description` en `description` dans ce dossier, puis Paramètres → Hooks Git → Réinstaller les hooks. Avec Git LFS : `cp -R repos/NOM.lfs /volume1/git/NOM.git/lfs/objects`.
 - **Restaurer la base** : arrêter le conteneur, remettre `data/gitwebsyno.db` (et `data/hook-secret`) dans le dossier `data/` de gitwebsyno, redémarrer.
 - Une sauvegarde sur le même volume ne protège pas d'une panne de ce volume : préfère un autre volume, un disque USB, ou synchronise ensuite ce dossier ailleurs (Hyper Backup).
 
@@ -878,5 +895,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
