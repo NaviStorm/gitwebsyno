@@ -6,6 +6,7 @@ gitwebsyno-AAAAMMJJ-HHMMSS/ qui contient :
   data/gitwebsyno.db          copie cohérente de la base (API de sauvegarde de SQLite)
   data/hook-secret, data/ssh/      clé des hooks et clés d'hôte SSH
   repos/<nom>.bundle          chaque dépôt, toutes ses références (git bundle create --all)
+  repos/<nom>.lfs/            ses fichiers Git LFS (liens durs vers la sauvegarde précédente quand ils n'ont pas changé)
   repos/<nom>.config          sa configuration (branches protégées, CI…) et repos/<nom>.description
   LISEZMOI.txt                comment restaurer
 Les sauvegardes les plus anciennes au-delà du nombre gardé sont supprimées.
@@ -23,6 +24,7 @@ from datetime import datetime
 from .i18n import T
 from .config import DATA_DIR, GIT_ENV
 from .db import kv_get, kv_set, now_iso
+from .lfs import backup_objects
 
 BACKUP_DIR = os.path.abspath(os.environ.get("BACKUP_DIR", "/backup"))
 PREFIX = "gitwebsyno-"
@@ -34,6 +36,7 @@ Restaurer un dépôt :
   git clone --mirror repos/NOM.bundle /volume1/git/NOM.git
   cp repos/NOM.config /volume1/git/NOM.git/config            (réglages : branches protégées, CI…)
   cp repos/NOM.description /volume1/git/NOM.git/description
+  cp -R repos/NOM.lfs /volume1/git/NOM.git/lfs/objects        (si le dépôt utilise Git LFS)
   puis, dans gitwebsyno : Paramètres du dépôt → Hooks Git → Réinstaller les hooks.
 
 Restaurer la base (comptes, PR, demandes, releases…) : arrêter le conteneur, copier
@@ -156,6 +159,8 @@ def run(trigger="auto"):
         if os.path.isdir(os.path.join(DATA_DIR, "ssh")):
             shutil.copytree(os.path.join(DATA_DIR, "ssh"), os.path.join(tmp, "data", "ssh"))
         repos = find_repos(True)
+        prev = listing()
+        prev = os.path.join(bdir, prev[0][0], "repos") if prev else None
         for name, path in sorted(repos.items()):
             base = os.path.join(tmp, "repos", name)
             os.makedirs(os.path.dirname(base), exist_ok=True)
@@ -166,6 +171,11 @@ def run(trigger="auto"):
                                    capture_output=True, env=GIT_ENV, timeout=3600)
                 if p.returncode != 0:
                     errors.append(f"{name} : {p.stderr.decode('utf-8', 'replace').strip()[:200]}")
+            if os.path.isdir(os.path.join(path, "lfs", "objects")):
+                try:
+                    backup_objects(path, base + ".lfs", os.path.join(prev, name + ".lfs") if prev else None)
+                except OSError as ex:
+                    errors.append(f"{name} (LFS) : {ex}")
             for extra in ("config", "description"):
                 src = os.path.join(path, extra)
                 if os.path.isfile(src):

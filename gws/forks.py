@@ -13,6 +13,7 @@ import subprocess
 import traceback
 from urllib.parse import urlencode
 
+from .lfs import copy_objects
 from .i18n import T
 from .config import e, FormError, GIT_ENV, GitError, HTML, NotFound, PRError, redirect, REPOS_DIR, url
 from .db import _db_write, db, now_iso
@@ -104,6 +105,7 @@ def fork_repo(src_name, src_repo, ns, short, user):
         except OSError:
             pass
         install_hooks(path)
+        copy_objects(src_repo, path)
     finally:
         chown_new(path)
     find_repos(True)
