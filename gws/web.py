@@ -611,8 +611,11 @@ def repo_header(name, tab, ref=None):
             ("pulls", "Pull requests", url(name, "pulls"), ICON_PR),
             ("ci", "CI", url(name, "ci"), ICON_CI),
             ("settings", T("Paramètres"), url(name, "settings"), ICON_GEAR)]
-    if acc().repo(name) < 3:
+    lvl = acc().repo(name)
+    if lvl < 2.5:  # Paramètres : Mainteneur ou Propriétaire
         tabs.pop()
+    if lvl < 1:  # Invité / Planificateur : demandes et tableau seulement
+        tabs = [t for t in tabs if t[0] in ("issues", "board")]
     repo_path = find_repos().get(name)
     if not (repo_path and gconf(repo_path, "gitwebsyno.ci").lower() == "true") and tab != "ci":
         tabs = [t for t in tabs if t[0] != "ci"]
@@ -782,9 +785,11 @@ def safe_next(n):
     return n if n and n.startswith("/") and not n.startswith("//") and not n.startswith("/-/log") else "/"
 
 
-def role_select(field="role", cur="read", none_label=None, submit=False):
+def role_select(field="role", cur="reporter", none_label=None, submit=False, allowed=None):
+    """Menu des rôles (Invité … Propriétaire) ; allowed limite les choix (ex. un mainteneur ne donne pas Propriétaire)."""
     opts = (f'<option value=""{" selected" if not cur else ""}>{e(none_label)}</option>' if none_label is not None else "")
-    opts += "".join(f'<option value="{k}"{" selected" if k == cur else ""}>{v}</option>' for k, v in ROLE_LABEL.items())
+    opts += "".join(f'<option value="{k}"{" selected" if k == cur else ""}>{v}</option>' for k, v in ROLE_LABEL.items()
+                    if allowed is None or k in allowed or k == cur)
     auto = ' onchange="this.form.submit()"' if submit else ""
     return f'<select name="{field}"{auto}>{opts}</select>'
 

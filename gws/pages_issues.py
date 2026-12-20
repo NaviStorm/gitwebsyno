@@ -1,7 +1,7 @@
 """Demandes (issues) : liste, création, conversation, étiquettes, assignation, fermeture, suppression.
 
-Droits : Lecture = voir et commenter ; Demandes, Écriture = aussi créer, modifier, fermer, rouvrir ;
-Propriétaire = aussi supprimer.
+Droits : Invité = voir, créer et commenter ; Planificateur et plus = aussi modifier, fermer, rouvrir,
+étiqueter, assigner ; Propriétaire = aussi supprimer.
 """
 import re
 from urllib.parse import quote, urlencode
@@ -11,7 +11,7 @@ from .config import e, NotFound, redirect, REQ, url
 from .db import _db_write, db, now_iso
 from .gitrepo import is_archived
 from .accounts import (
-    acc, audit, ISSUES, me, need_repo, repo_access_list, ROLE_LABEL, ROLE_NAMES, team_label, team_url,
+    acc, audit, GUEST, ISSUES, MAINTAIN, me, need_repo, repo_access_list, ROLE_LABEL, ROLE_NAMES, team_label, team_url,
     teams_with_access)
 from .mail import notify_issue
 from .templates import template_get, templates_for
@@ -105,8 +105,13 @@ def issue_url(name, number):
     return url(name, f"issue/{number}")
 
 
+def can_create(name, repo):
+    """Créer une demande : dès le rôle Invité, dépôt non archivé."""
+    return not is_archived(repo) and acc().repo(name) >= GUEST
+
+
 def can_manage(name, repo, i=None):
-    """Créer, modifier, fermer, rouvrir : rôle Demandes ou plus, dépôt non archivé.
+    """Modifier, fermer, rouvrir, étiquettes, assignation, jalons, tableau : Planificateur ou plus, dépôt non archivé.
     Une note privée (i) se gère par son auteur, ou un administrateur."""
     if is_archived(repo):
         return False
@@ -122,7 +127,7 @@ def mentionable(name):
 
 
 def assignable(name):
-    """[(valeur, libellé)] : personnes avec au moins le rôle Demandes, puis équipes qui ont accès au dépôt."""
+    """[(valeur, libellé)] : personnes avec au moins le rôle Planificateur, puis équipes qui ont accès au dépôt."""
     return ([(p["username"], p["username"]) for p in repo_access_list(name) if p["level"] >= ISSUES]
             + [(f"team:{tm['id']}", T("Équipe {team}", team=team_label(tm))) for tm in teams_with_access(name)])
 
@@ -169,7 +174,7 @@ def assignee_select(name, cur=""):
 
 
 def page_issues(name, repo, q):
-    need_repo(name, 1)
+    need_repo(name, GUEST)
     state = q.get("state", "open")
     if state not in ("open", "closed", "all"):
         state = "open"
@@ -192,7 +197,7 @@ def page_issues(name, repo, q):
     lq = {k: v for k, v in (("label", label), ("milestone", milestone)) if v}
     tabs = (f'<a class="{"on" if state == "open" else ""}" href="{url(name, "issues", **lq)}">{ICON_ISSUE} {T("{n} ouvertes" if n_open > 1 else "{n} ouverte", n=n_open)}</a>'
             f'<a class="{"on" if state == "closed" else ""}" href="{url(name, "issues", state="closed", **lq)}">✓ {T("{n} fermées" if n_closed > 1 else "{n} fermée", n=n_closed)}</a>')
-    new_btn = f'<a class="btn green" href="{url(name, "issues/new")}">{T("Nouvelle demande")}</a>' if can_manage(name, repo) else ""
+    new_btn = f'<a class="btn green" href="{url(name, "issues/new")}">{T("Nouvelle demande")}</a>' if can_create(name, repo) else ""
     filt = ""
     if label or milestone:
         what = (f'{T("Étiquette :")} <span class="badge label">{e(label)}</span> ' if label else "") + (
@@ -209,8 +214,8 @@ def page_issues(name, repo, q):
 
 
 def page_issue_new(name, repo, q):
-    if not can_manage(name, repo):
-        raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour créer une demande."))
+    if not can_create(name, repo):
+        raise PermissionError(T("Ce dépôt est archivé."))
     tpls = templates_for(name, repo)
     tpl = template_get(name, repo, q["template"]) if q.get("template") else None
     if tpls and not tpl and not q.get("blank") and not q.get("title"):
@@ -222,7 +227,7 @@ def page_issue_new(name, repo, q):
                 f'<div class="box"><div class="boxhead"><b>{T("Choisissez un modèle")}</b></div>'
                 f'<table class="list"><tbody>{cards}</tbody></table></div>'
                 f'<p class="muted">{T("Rien ne correspond ?")} <a href="{url(name, "issues/new", blank=1)}">{T("Ouvrir une demande vierge")}</a>'
-                + (f' · <a href="{url(name, "settings")}#templates">{T("Gérer les modèles")}</a>' if acc().repo(name) >= 3 else "")
+                + (f' · <a href="{url(name, "settings")}#templates">{T("Gérer les modèles")}</a>' if acc().repo(name) >= MAINTAIN else "")
                 + "</p>")
         return page(f"{T('Nouvelle demande')} · {name}", body, repo_header(name, "issues"))
     tpl = tpl or {}
@@ -234,8 +239,8 @@ def page_issue_new(name, repo, q):
             + md_textarea("body", 12, T("Description (Markdown)"), tpl.get("body", ""), users=mentionable(name)) +
             f'<label class="lbl">{T("Étiquettes")} <span class="muted">{T("(séparées par des virgules : bug, idée, urgent…)")}</span></label>'
             f'<input type="text" name="labels" class="wide" value="{e(tpl.get("labels", ""))}">'
-            f'<label class="lbl">{T("Assignée à")}</label>{assignee_select(name)}'
-            '<label class="chk" style="display:block;margin-top:12px"><input type="checkbox" name="private" value="1"> '
+            + (f'<label class="lbl">{T("Assignée à")}</label>{assignee_select(name)}' if can_manage(name, repo) else "")
+            + '<label class="chk" style="display:block;margin-top:12px"><input type="checkbox" name="private" value="1"> '
             f'{ICON_LOCK} <b>{T("Note privée")}</b> <span class="muted">{T(": visible seulement par moi (et les administrateurs). Pas d’e-mail, pas d’assignation. Elle pourra être rendue publique plus tard.")}</span></label>'
             '<div class="bar" style="margin:12px 0 0"><span class="grow"></span>'
             f'<button class="btn green">{T("Créer la demande")}</button></div></div></form>')
@@ -459,7 +464,7 @@ def sidebar_section(sid, title, content, editor="", manage=False):
 
 
 def page_issue(name, repo, number, q):
-    need_repo(name, 1)
+    need_repo(name, GUEST)
     i = issue_get(name, number)
     a = acc()
     who = me()
@@ -478,7 +483,7 @@ def page_issue(name, repo, number, q):
     # En-tête : titre, crayon (modifier), Nouvelle demande ; état et résumé.
     pencil = (f'<a class="iconbtn" href="{iu}?edit=1" title="{T("Modifier le titre et la description")}">{ICON_PENCIL}</a>'
               if manage and not archived else "")
-    newbtn = f'<a class="btn green" href="{url(name, "issues/new")}">{T("Nouvelle demande")}</a>' if can_manage(name, repo) else ""
+    newbtn = f'<a class="btn green" href="{url(name, "issues/new")}">{T("Nouvelle demande")}</a>' if can_create(name, repo) else ""
     editbtn = f'<a class="btn" href="{iu}?edit=1">{T("Modifier")}</a>' if manage and not archived else ""
     head = (f'<div class="ihead"><h1>{e(i["title"])} <span class="muted">#{i["number"]}</span>{pencil}</h1>'
             f'<span class="ibtns">{editbtn}{newbtn}</span></div>'
@@ -586,7 +591,7 @@ def page_issue(name, repo, number, q):
     side += sidebar_section("people", T("Participants ({n})", n=len(people)),
                             "".join(f'<a href="/{quote(p)}" title="{e(p)}">{avatar(p)}</a> ' for p in people))
     acts = (f'<a href="#" class="act" data-copylink="{e(iu)}">{ICON_LINK} {T("Copier le lien")}</a>')
-    if can_manage(name, repo):
+    if can_create(name, repo):
         acts += f'<a href="{url(name, "issues/new")}" class="act">{ICON_ISSUE} {T("Nouvelle demande")}</a>'
     if (manage if private else a.repo(name) >= 3):
         acts += mini_form(iu + "/delete", {}, "", f"{ICON_TRASH} {T('Supprimer la demande')}", "act red",
@@ -599,16 +604,19 @@ def page_issue(name, repo, number, q):
 # --------------------------------------------------------------------------- actions
 
 def post_issue_new(name, repo, f):
-    if not can_manage(name, repo):
-        raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour créer une demande."))
+    if not can_create(name, repo):
+        raise PermissionError(T("Ce dépôt est archivé."))
     title = " ".join(f.get("title", "").split())[:300]
     if not title:
         return redirect(url(name, "issues/new", blank=1, err=T("Le titre est obligatoire.")))
     private = 1 if f.get("private") == "1" else 0
     assignee = f.get("assignee", "")
+    labels = f.get("labels")
+    if not can_manage(name, repo):  # Invité : pas d'assignation (comme GitLab)
+        assignee = ""
     if private or assignee not in {v for v, _ in assignable(name)}:
         assignee = ""
-    n = issue_create(name, title, f.get("body", ""), me(), assignee, f.get("labels"), private)
+    n = issue_create(name, title, f.get("body", ""), me(), assignee, labels, private)
     return redirect(issue_url(name, n))
 
 
@@ -644,7 +652,7 @@ def post_issue_action(name, repo, number, action, f):
             audit(con, "a supprimé la demande #{n} « {title} » de {repo}", repo=name, n=number, title=i["title"])
         return redirect(url(name, "issues") + "?" + urlencode({"msg": T("Demande #{n} supprimée.", n=number)}))
     if action == "subscribe":
-        need_repo(name, 1)
+        need_repo(name, GUEST)
         with _db_write, db() as con:
             con.execute("INSERT OR REPLACE INTO issue_subs(issue_id,user_id,sub) VALUES(?,?,?)",
                         (i["id"], REQ.user["id"], 1 if f.get("sub") == "1" else 0))
@@ -652,12 +660,12 @@ def post_issue_action(name, repo, number, action, f):
                                                 else T("Vous ne recevrez plus les notifications de cette demande.")}))
     if is_archived(repo):
         raise PermissionError(T("Ce dépôt est archivé."))
-    need_repo(name, 1)
+    need_repo(name, GUEST)
     manage = can_manage(name, repo, i)
     do = f.get("do", "comment")
     if action == "comment":
         if do in ("close", "reopen") and not manage:
-            raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour fermer ou rouvrir une demande."))
+            raise PermissionError(T("Il faut le rôle Planificateur (ou plus) pour fermer ou rouvrir une demande."))
         text = f.get("body", "").strip()
         parent = None
         if f.get("parent") == "0":
@@ -748,7 +756,7 @@ def post_issue_action(name, repo, number, action, f):
                 con.execute("UPDATE issue_events SET body=?, edited=? WHERE id=?", (text, now_iso(), cid))
         return redirect(f"{back}#c{cid}")
     if not manage:
-        raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour modifier une demande."))
+        raise PermissionError(T("Il faut le rôle Planificateur (ou plus) pour modifier une demande."))
     if action == "status":
         # Tableau : colonne « todo », « doing » ou « done » (fermée).
         col = f.get("col", "")
