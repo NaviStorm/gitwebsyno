@@ -579,6 +579,7 @@ Dépôt → onglet **Paramètres** (propriétaires du dépôt seulement).
 | Historique des accès | Qui a donné ou retiré quels droits sur ce dépôt, et quand |
 | Clés de déploiement | Clés SSH limitées à ce dépôt (lecture seule ou push) |
 | Modèles de demande | Modèles proposés à la création d'une demande (voir Les demandes) |
+| Miroirs | Copie automatique vers un autre serveur (GitHub…) ou depuis un autre serveur (voir Miroirs) |
 | Webhooks | Messages vers Slack, Discord ou une URL (voir la section Webhooks) |
 | Wiki | Activer ou désactiver le wiki (les pages sont conservées) |
 | Hooks Git | État des hooks, bouton pour (ré)installer |
@@ -756,7 +757,18 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 
 ---
 
-## 18. Statistiques
+## 18. Miroirs
+**Paramètres → Miroirs** (rôle Mainteneur) copie un dépôt automatiquement vers un autre serveur Git, ou depuis un autre serveur.
+
+- **Sortant** : après chaque push ou fusion, gitwebsyno pousse les branches et les tags vers l'URL (par exemple une copie de sauvegarde sur GitHub). La destination devient identique : les branches supprimées ici y sont supprimées aussi. Le wiki n'est pas copié.
+- **Entrant** : toutes les N minutes (5 au minimum, 60 par défaut), gitwebsyno récupère les branches et les tags de l'URL et remplace les siens. Les PR, la CI et les webhooks réagissent comme à un push. Ne pousse pas directement dans un dépôt recopié : tes changements seraient écrasés à la synchronisation suivante. Un dépôt n'a qu'un miroir entrant.
+- **URL** en `https://` (ou `http://`). Mets l'identifiant et le jeton dans leurs champs, pas dans l'URL. Ils restent dans la base de gitwebsyno et ne sont jamais affichés.
+- **Pour GitHub** : crée un jeton *fine-grained* limité au dépôt de destination, avec le droit **Contents : Read and write**. Mets ton identifiant GitHub dans **Identifiant** et le jeton dans **Jeton ou mot de passe**.
+- Chaque miroir affiche sa dernière synchronisation et l'erreur éventuelle. Il propose aussi **Synchroniser maintenant**, **Désactiver** et **Supprimer**. Un miroir en échec réessaie toutes les 15 minutes.
+
+---
+
+## 19. Statistiques
 - **Dépôt** : lien **📈 Statistiques** sur la page Code (rôle Rapporteur ou plus). On y trouve, pour la branche par défaut :
   - les chiffres clés : commits, contributeurs, PR ouvertes et fusionnées, demandes ouvertes et fermées sur 30 jours ;
   - les **commits par semaine** sur 12 mois ;
@@ -767,7 +779,7 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 
 ---
 
-## 19. Forks
+## 20. Forks
 Un fork est ta copie d'un dépôt, dans ton espace personnel ou une organisation : tu y pousses librement, puis tu proposes tes changements au dépôt d'origine par une pull request. Il suffit d'avoir le rôle Rapporteur sur le dépôt d'origine (et le droit de créer un dépôt là où tu le places).
 
 - **Créer** : bouton **Fork** en haut du dépôt, choisis le propriétaire et le nom. Le chiffre à côté du bouton ouvre la liste des forks. Le fork affiche « Fork de … » sous son nom ; tu en es propriétaire.
@@ -777,7 +789,7 @@ Un fork est ta copie d'un dépôt, dans ton espace personnel ou une organisation
 
 ---
 
-## 20. Wiki
+## 21. Wiki
 Chaque dépôt a un onglet **Wiki** : des pages de documentation en Markdown (guides, notes, décisions), avec leur historique.
 
 - **Lire** : rôle Rapporteur ou plus. **Créer, modifier, renommer, supprimer** : rôle Développeur ou plus (pas sur un dépôt archivé).
@@ -798,7 +810,7 @@ Le wiki se désactive dans **Paramètres → Wiki** : l'onglet disparaît, les p
 
 ---
 
-## 21. Dépannage
+## 22. Dépannage
 La version installée est affichée en bas à droite de chaque page (`gitwebsyno 2026.12.20`). Si elle ne correspond pas à la dernière version, l'image n'a pas été reconstruite : `sudo docker compose up -d --build`.
 
 
@@ -827,7 +839,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 22. Sécurité
+## 23. Sécurité
 - Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
@@ -836,7 +848,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 23. Organisation du code
+## 24. Organisation du code
 `server.py` lance l'application, qui vit dans `gws/` :
 
 | Module | Contenu |
@@ -856,5 +868,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
