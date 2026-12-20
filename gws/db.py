@@ -153,7 +153,8 @@ CREATE TABLE IF NOT EXISTS issue_events(
   body TEXT NOT NULL DEFAULT '',
   created TEXT NOT NULL,
   parent_id INTEGER,
-  edited TEXT);
+  edited TEXT,
+  deleted TEXT);
 CREATE INDEX IF NOT EXISTS issue_events_issue ON issue_events(issue_id);
 """
 
@@ -194,6 +195,8 @@ def db():
             con.execute("ALTER TABLE issue_events ADD COLUMN parent_id INTEGER")
         if "edited" not in cols:
             con.execute("ALTER TABLE issue_events ADD COLUMN edited TEXT")
+        if "deleted" not in cols:
+            con.execute("ALTER TABLE issue_events ADD COLUMN deleted TEXT")
         if "notify" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:
             con.execute("ALTER TABLE users ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
         con.commit()

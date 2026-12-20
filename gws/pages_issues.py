@@ -184,7 +184,13 @@ def comment_html(ev, verb="a commenté", inner="", reply_to=None):
     cid = ev["id"]
     btn = reply_button(reply_to, ev["author"] if reply_to != cid else "") if reply_to is not None else ""
     EDIT = getattr(REQ, "issue_edit", None) or {}  # posé par page_issue pour la requête en cours
-    edit_btn = edit_form = ""
+    if ev.get("deleted"):
+        # Commentaire supprimé mais gardé pour ses réponses.
+        return (f'<div class="comment deleted" id="c{cid}"><div class="pad muted"><i>{e(ev["deleted"])}</i></div>{inner}</div>')
+    edit_btn = edit_form = del_btn = ""
+    if EDIT.get("who") and (ev["author"] == EDIT["who"] or EDIT.get("admin")):
+        del_btn = mini_form(f'{EDIT["url"]}/comment_delete', {"id": cid}, "", "🗑 Supprimer", "btn small red",
+                            "Supprimer ce commentaire ?")
     if EDIT.get("who") and ev["author"] == EDIT["who"]:
         edit_btn = f'<button type="button" class="btn small" data-edit="e{cid}">✎ Modifier</button>'
         edit_form = (f'<div class="editform pad" id="e{cid}" hidden><form method="post" action="{EDIT["url"]}/comment_edit">'
@@ -196,7 +202,7 @@ def comment_html(ev, verb="a commenté", inner="", reply_to=None):
     edited = (f' <span class="muted small" title="modifié {e(ev["edited"])}">(modifié)</span>' if ev.get("edited") else "")
     return (f'<div class="comment" id="c{cid}"><div class="chead">{who_html(ev["author"])} '
             f'<span class="muted">{verb} {when(ev["created"])}</span>{edited}'
-            f'<span class="grow"></span>{edit_btn}{btn}<a class="muted small" href="#c{cid}">#</a></div>'
+            f'<span class="grow"></span>{edit_btn}{del_btn}{btn}<a class="muted small" href="#c{cid}">#</a></div>'
             f'<div class="cbody" id="b{cid}">{md_block(ev["body"], "md" + str(cid))}</div>{edit_form}{inner}</div>')
 
 
@@ -238,8 +244,8 @@ def page_issue(name, repo, number, q):
     iu = issue_url(name, number)
     with db() as con:
         events = [dict(r) for r in con.execute("SELECT * FROM issue_events WHERE issue_id=? ORDER BY id", (i["id"],))]
-    ncom = sum(1 for ev in events if ev["kind"] == "comment")
-    REQ.issue_edit = {} if is_archived(repo) else dict(url=iu, users=mentionable(name), who=me())
+    ncom = sum(1 for ev in events if ev["kind"] == "comment" and not ev.get("deleted"))
+    REQ.issue_edit = {} if is_archived(repo) else dict(url=iu, users=mentionable(name), who=me(), admin=a.admin)
     head = (f'<div class="prhead"><h1>{e(i["title"])} <span class="muted">#{i["number"]}</span></h1>'
             f'<div class="bar">{issue_badge(i)}<span><b>{e(i["author"] or "?")}</b> a ouvert cette demande {when(i["created"])} · '
             f'{ncom} commentaire{"s" if ncom > 1 else ""}</span><span class="grow"></span>'
@@ -373,6 +379,34 @@ def post_issue_action(name, repo, number, action, f):
             issue_update(i["id"], state="open", closed_at=None, closed_by=None)
             issue_event(i["id"], "reopened", who)
         return redirect(back)
+    if action == "comment_delete":
+        # L'auteur du commentaire ou un administrateur. Un commentaire qui a des réponses est remplacé par une mention,
+        # pour garder le fil ; sinon il disparaît (et son fil parent aussi s'il n'était plus qu'une mention).
+        try:
+            cid = int(f.get("id") or 0)
+        except ValueError:
+            cid = 0
+        admin = acc().admin
+        with _db_write, db() as con:
+            c = con.execute("SELECT * FROM issue_events WHERE id=? AND issue_id=? AND kind='comment'", (cid, i["id"])).fetchone()
+            if not c or c["deleted"]:
+                raise NotFound("Commentaire introuvable")
+            if c["author"] != who and not admin:
+                raise PermissionError("Seul l'auteur d'un commentaire ou un administrateur peut le supprimer.")
+            has_replies = con.execute("SELECT 1 FROM issue_events WHERE parent_id=? AND issue_id=?", (cid, i["id"])).fetchone()
+            if has_replies:
+                note = "Commentaire supprimé par son auteur." if c["author"] == who else "Commentaire supprimé par un administrateur."
+                con.execute("UPDATE issue_events SET body='', deleted=? WHERE id=?", (note, cid))
+            else:
+                con.execute("DELETE FROM issue_events WHERE id=?", (cid,))
+                pid = c["parent_id"]
+                if pid:
+                    con.execute("DELETE FROM issue_events WHERE id=? AND deleted IS NOT NULL AND NOT EXISTS "
+                                "(SELECT 1 FROM issue_events r WHERE r.parent_id=?)", (pid, pid))
+            if c["author"] != who:
+                audit(con, f"a supprimé un commentaire de {c['author']} dans la demande #{number} de {name}", repo=name)
+        anchor = f"#c{c['parent_id']}" if c["parent_id"] is not None else ""
+        return redirect(back + "?" + urlencode({"msg": "Commentaire supprimé."}) + anchor)
     if action == "comment_edit":
         # Son propre commentaire (ou réponse), quel que soit son rôle.
         text = f.get("body", "").strip()[:65000]
