@@ -25,6 +25,7 @@ from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
 from .passkeys import post_login_passkey
 from . import restapi
+from .mirrors import tick as mirrors_tick
 from .stats import page_stats
 from .devicelogin import api_code as api_device_code, api_token as api_device_token, page_device, page_tool, post_device
 from .magiclink import page_request as page_link_request, post_link
@@ -438,6 +439,7 @@ def main():
             try:
                 find_repos(True)
                 backup_tick()
+                mirrors_tick()
                 trim_memory()
                 if sshd["p"] is not None and sshd["p"].poll() is not None:
                     print("SSH intégré arrêté : redémarrage.", flush=True)

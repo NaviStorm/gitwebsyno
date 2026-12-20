@@ -20,6 +20,7 @@ from .accounts import (
     audit, audit_rows, repo_access_list, role_tr, rule_labels, rule_ref, tr, team_label, team_url, teams_for_repo)
 from .codeowners import required as codeowners_required
 from .wiki import enabled as wiki_enabled
+from .mirrors import post_settings as post_mirrors, settings_box as mirrors_box
 from .web import (
     branch_select, flash_from, ICON_KEY, ICON_TEAM, mini_form, page, repo_header, role_select,
     audit_box, user_select, when, who_html)
@@ -185,6 +186,7 @@ def page_settings(name, repo, q):
                     f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
     body += templates_box(name, repo, act)
     body += webhooks_box(name, act)
+    body += mirrors_box(name, act)
     body += section("hooks", T("Hooks Git"),
                     f'<p>{hook_line}</p><p class="muted small">'
                     + T("Les hooks sont placés dans {pre} et {post}. Un hook existant est conservé sous le nom {local} et reste appelé.",
@@ -424,6 +426,8 @@ def post_settings(name, repo, f):
         return post_templates(name, repo, f, done)
     if sec == "webhooks":
         return post_webhooks(name, f, done)
+    if sec == "mirrors":
+        return post_mirrors(name, f, done)
     if sec == "deploy":
         try:
             if do == "add":

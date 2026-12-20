@@ -580,6 +580,7 @@ Repository → **Paramètres** tab (repository owners only).
 | Qui a accès (who has access) | Each person's effective role and where it comes from |
 | Historique des accès (access history) | Who granted or removed which permissions on this repository, and when |
 | Clés de déploiement (deploy keys) | SSH keys limited to this repository (read-only or push) |
+| Mirrors | Automatic copy to another server (GitHub…) or from another server (see Mirrors) |
 | Webhooks | Messages to Slack, Discord or any URL (see the Webhooks section) |
 | Modèles de demande (issue templates) | Templates offered when creating an issue (see Issues) |
 | Wiki | Turn the wiki on or off (pages are kept) |
@@ -758,7 +759,18 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 
 ---
 
-## 18. Insights
+## 18. Mirrors
+**Settings → Mirrors** (Maintainer role) copies a repository automatically to another Git server, or from another server.
+
+- **Push**: after each push or merge, gitwebsyno pushes branches and tags to the URL (for example a backup copy on GitHub). The destination becomes identical: branches deleted here are deleted there too. The wiki is not copied.
+- **Pull**: every N minutes (5 minimum, 60 by default), gitwebsyno fetches branches and tags from the URL and replaces its own. PRs, CI and webhooks react as to a push. Do not push directly to a pulled repository: your changes would be overwritten at the next sync. A repository has at most one pull mirror.
+- **URL** over `https://` (or `http://`). Put the username and token in their fields, not in the URL. They stay in gitwebsyno's database and are never shown.
+- **For GitHub**: create a *fine-grained* token limited to the destination repository, with **Contents: Read and write**. Put your GitHub username in **Username** and the token in **Token or password**.
+- Each mirror shows its last sync and any error. It also offers **Sync now**, **Disable** and **Delete**. A failing mirror retries every 15 minutes.
+
+---
+
+## 19. Insights
 - **Repository**: **📈 Insights** link on the Code page (Reporter role or above). For the default branch, it shows:
   - key figures: commits, contributors, PRs opened and merged, issues opened and closed over 30 days;
   - **commits per week** over 12 months;
@@ -769,7 +781,7 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 
 ---
 
-## 19. Forks
+## 20. Forks
 A fork is your own copy of a repository, in your personal space or an organization: push to it freely, then offer your changes to the upstream repository with a pull request. The Reporter role on the upstream repository is enough (plus the right to create a repository where you put the fork).
 
 - **Create**: **Fork** button at the top of the repository, pick the owner and the name. The number next to the button opens the list of forks. The fork shows "Forked from …" under its name; you own it.
@@ -779,7 +791,7 @@ A fork is your own copy of a repository, in your personal space or an organizati
 
 ---
 
-## 20. Wiki
+## 21. Wiki
 Each repository has a **Wiki** tab: documentation pages in Markdown (guides, notes, decisions), with their history.
 
 - **Read**: Reporter role or above. **Create, edit, rename, delete**: Developer role or above (not on an archived repository).
@@ -800,7 +812,7 @@ The wiki can be turned off in **Settings → Wiki**: the tab disappears, the pag
 
 ---
 
-## 21. Troubleshooting
+## 22. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -829,7 +841,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 22. Security
+## 23. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -838,7 +850,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 23. Code layout
+## 24. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -858,5 +870,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
