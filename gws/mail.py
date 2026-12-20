@@ -17,7 +17,7 @@ from email.utils import formataddr, formatdate, make_msgid
 
 from .i18n import LANGS, lang_as, T, TDict, user_lang
 from .config import SITE_TITLE, url
-from .db import db, kv_get, kv_set, now_iso, public_url
+from .db import _db_write, db, kv_get, kv_set, now_iso, public_url
 
 SECURITY = TDict({"starttls": "STARTTLS (port 587)", "ssl": "SSL/TLS (port 465)", "none": "Aucun chiffrement (port 25)"})
 DEFAULT_PORT = {"starttls": 587, "ssl": 465, "none": 25}
@@ -283,11 +283,40 @@ def _excerpt(text, n=1500):
     return text if len(text) <= n else text[:n].rstrip() + "…"
 
 
-def _notify(repo, default_why, number, title, link, thread, lines, people, actor, reasons=None, exclude=()):
-    """lines : fonction qui renvoie les lignes du message, appelée dans la langue de chaque destinataire."""
+def _inapp(repo, typ, number, title, verb, people, actor, exclude, min_level):
+    """Notifications dans l'interface (la cloche) : pour chaque compte actif qui a accès, sauf l'auteur de l'action.
+    verb : texte français (traduit à l'affichage). Indépendant de l'envoi d'e-mails."""
+    from .accounts import repo_access_list
+    allowed = {p["username"].lower() for p in repo_access_list(repo) if p["level"] >= min_level}
+    wanted = {u.lower() for u in people if u} - {(actor or "").lower()} - set(exclude)
+    wanted &= allowed
+    if not wanted:
+        return
+    t = now_iso()
+    with _db_write, db() as con:
+        for r in con.execute("SELECT id, username FROM users WHERE active=1").fetchall():
+            if r["username"].lower() in wanted:
+                con.execute("INSERT INTO notifications(user_id,repo,type,number,title,verb,actor,created) VALUES(?,?,?,?,?,?,?,?)",
+                            (r["id"], repo, typ, number, title[:300], verb, actor or "", t))
+        # Ménage : notifications lues de plus de 90 jours.
+        con.execute("DELETE FROM notifications WHERE read=1 AND created < datetime('now','-90 days')")
+
+
+def _notify(repo, default_why, number, title, link, thread, lines, people, actor, reasons=None, exclude=(), verb=""):
+    """lines : fonction qui renvoie les lignes du message, appelée dans la langue de chaque destinataire.
+    verb : texte français de l'action, pour la notification dans l'interface."""
     kind_label = "demande" if "demande" in default_why else "pull request"
     reasons = {k.lower(): v for k, v in (reasons or {}).items()}
     people = _expand_teams(repo, people, reasons)
+    try:
+        _inapp(repo, "issue" if kind_label == "demande" else "pr", number, title, verb, people, actor,
+               {x.lower() for x in exclude}, 0.5 if kind_label == "demande" else 1)
+    except Exception:  # noqa: BLE001 : la cloche ne doit pas empêcher les e-mails
+        traceback.print_exc()
+    if not mail_ready():
+        if smtp_settings()["host"]:
+            _note_status(None, lambda: T("notification non envoyée : la case « Envoyer les notifications par e-mail » n'est pas cochée"))
+        return
     # Demandes : visibles dès le rôle Invité ; pull requests : Rapporteur ou plus.
     rcpt, skipped = _recipients(repo, people, actor, 0.5 if kind_label == "demande" else 1)
     for u in [u for u in rcpt if u.lower() in exclude]:
@@ -338,7 +367,7 @@ def notify_issue(issue_id, kind, actor, body=""):
     except Exception:  # noqa: BLE001 : un webhook ne doit jamais bloquer l'action
         traceback.print_exc()
     if kind in ISSUE_VERB:
-        _later(_notify_issue, issue_id, kind, actor, body)
+        _submit(lambda: _notify_issue(issue_id, kind, actor, body))  # cloche toujours, e-mail si configuré
 
 
 def _notify_issue(issue_id, kind, actor, body):
@@ -386,7 +415,7 @@ def _notify_issue(issue_id, kind, actor, body):
         return out
 
     _notify(i["repo"], "vous participez à cette demande", i["number"], i["title"], link, f"<issue-{i['id']}@gitwebsyno>",
-            lines, people, actor, reasons, exclude)
+            lines, people, actor, reasons, exclude, dict.__getitem__(ISSUE_VERB, kind))
 
 
 # Pull requests
@@ -405,7 +434,7 @@ def notify_pr(pr_id, kind, actor, body="", to=()):
     except Exception:  # noqa: BLE001
         traceback.print_exc()
     if kind in PR_VERB:
-        _later(_notify_pr, pr_id, kind, actor, body, tuple(to))
+        _submit(lambda: _notify_pr(pr_id, kind, actor, body, tuple(to)))  # cloche toujours, e-mail si configuré
 
 
 def _notify_pr(pr_id, kind, actor, body, to):
@@ -445,4 +474,4 @@ def _notify_pr(pr_id, kind, actor, body, to):
         return out
 
     _notify(p["repo"], "vous participez à cette pull request", p["number"], p["title"], link, f"<pr-{p['id']}@gitwebsyno>",
-            lines, people, actor, reasons)
+            lines, people, actor, reasons, verb=dict.__getitem__(PR_VERB, kind))
