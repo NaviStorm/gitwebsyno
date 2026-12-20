@@ -136,7 +136,7 @@ Avec Docker, dans `docker-compose.yml` (`environment:`). Sans Docker, en variabl
 | `HTTP_CLONE_URL` | Début des adresses HTTPS affichées, ex. `https://git.mon-nas.example`. Par défaut, l'adresse du navigateur |
 | `SECURE_COOKIES` | `1` : le cookie de connexion n'est envoyé qu'en HTTPS |
 | `MAX_PUSH_MB` | Taille maximale d'un push en HTTP (2048 Mo par défaut) |
-| `BACKUP_DIR` | Dossier de la sauvegarde automatique (`/backup` par défaut, à monter sur un autre volume) |
+| `BACKUP_DIR` | Dossier par défaut de la sauvegarde automatique (`/backup`, à monter sur un autre volume ; modifiable dans Administration → Sauvegarde) |
 | `TZ` | Fuseau horaire du conteneur, par exemple `Europe/Paris` (heure de la sauvegarde) |
 | `CLONE_URL_PREFIX` | Adresse SSH DSM historique, affichée seulement aux administrateurs |
 | `PUBLIC_URL` | Adresse des liens affichés dans le terminal au push |
@@ -629,7 +629,7 @@ python3 -m unittest discover -s tests
          - /volume2/sauvegardes/gitwebsyno:/backup
    ```
    puis `sudo docker compose up -d`. Sans Docker : variable `BACKUP_DIR=/volume2/sauvegardes/gitwebsyno`.
-3. Dans **Administration → Sauvegarde**, coche « Sauvegarder chaque jour », choisis l'heure (3 h par défaut) et le nombre de sauvegardes gardées (7 par défaut), puis **Enregistrer**. **Sauvegarder maintenant** en fait une tout de suite.
+3. Dans **Administration → Sauvegarde**, vérifie le **Dossier de destination** (`/backup` par défaut), coche « Sauvegarder chaque jour », choisis l'heure (3 h par défaut) et le nombre de sauvegardes gardées (7 par défaut), puis **Enregistrer**. **Sauvegarder maintenant** en fait une tout de suite.
 
 Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 
@@ -641,6 +641,7 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 | `repos/NOM.config`, `repos/NOM.description` | ses réglages (branches protégées, CI…) et sa description |
 | `LISEZMOI.txt` | comment restaurer |
 
+- **Changer de dossier** : modifie le champ **Dossier de destination** puis **Enregistrer**. C'est le chemin vu par gitwebsyno : avec Docker, c'est le chemin *dans le conteneur* (à droite du `:` dans `volumes:`), par exemple ajoute `- /volumeUSB1/usbshare/gitwebsyno:/backup-usb` puis indique `/backup-usb`. Vide = `/backup` (ou `BACKUP_DIR`). Les sauvegardes déjà faites restent dans l'ancien dossier.
 - Au-delà du nombre gardé, les plus anciennes sont supprimées. La page liste les sauvegardes présentes avec leur taille, et le résultat de la dernière.
 - En cas d'échec, les administrateurs qui ont un e-mail sont prévenus (si l'envoi d'e-mails est configuré).
 - **Restaurer un dépôt** : `git clone --mirror repos/NOM.bundle /volume1/git/NOM.git`, recopier `NOM.config` en `config` et `NOM.description` en `description` dans ce dossier, puis Paramètres → Hooks Git → Réinstaller les hooks.

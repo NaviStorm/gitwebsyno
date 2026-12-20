@@ -19,7 +19,7 @@ Variables d'environnement :
   HTTP_CLONE_URL    début des URL HTTPS affichées, ex. https://git.mon-nas.example (défaut : PUBLIC_URL)
   SECURE_COOKIES    1 = cookie de session réservé au HTTPS
   MAX_PUSH_MB       taille maximale d'un push HTTP (défaut 2048)
-  BACKUP_DIR        dossier de la sauvegarde automatique (défaut /backup, à monter sur un autre volume)
+  BACKUP_DIR        dossier par défaut de la sauvegarde automatique (/backup ; modifiable dans Administration → Sauvegarde)
 """
 import html
 import os
@@ -27,7 +27,7 @@ import threading
 from urllib.parse import quote, urlencode
 
 
-VERSION = "2026.12.20.22"  # affiché en bas de chaque page : permet de vérifier la version déployée
+VERSION = "2026.12.20.23"  # affiché en bas de chaque page : permet de vérifier la version déployée
 REPOS_DIR = os.path.abspath(os.environ.get("REPOS_DIR", "/repos"))
 PORT = int(os.environ.get("PORT", "8080"))
 SITE_TITLE = os.environ.get("SITE_TITLE", "Dépôts Git")

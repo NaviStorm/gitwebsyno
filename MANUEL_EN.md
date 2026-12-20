@@ -138,7 +138,7 @@ With Docker, in `docker-compose.yml` (`environment:`). Without Docker, as enviro
 | `HTTP_CLONE_URL` | Start of the HTTPS addresses shown, e.g. `https://git.my-nas.example`. Defaults to the browser's address |
 | `SECURE_COOKIES` | `1`: the sign-in cookie is only sent over HTTPS |
 | `MAX_PUSH_MB` | Maximum size of an HTTP push (default 2048 MB) |
-| `BACKUP_DIR` | Automatic backup folder (`/backup` by default, mount it from another volume) |
+| `BACKUP_DIR` | Default automatic backup folder (`/backup`, mount it from another volume; can be changed in Administration → Backup) |
 | `TZ` | Container time zone, for example `Europe/Paris` (backup time) |
 | `CLONE_URL_PREFIX` | Legacy DSM SSH address, shown to administrators only |
 | `PUBLIC_URL` | Address of the links printed in the terminal on push |
@@ -631,7 +631,7 @@ python3 -m unittest discover -s tests
          - /volume2/backups/gitwebsyno:/backup
    ```
    then `sudo docker compose up -d`. Without Docker: variable `BACKUP_DIR=/volume2/backups/gitwebsyno`.
-3. In **Administration → Backup**, tick “Back up every day”, choose the time (3 am by default) and how many backups to keep (7 by default), then **Save**. **Back up now** makes one right away.
+3. In **Administration → Backup**, check the **Destination folder** (`/backup` by default), tick “Back up every day”, choose the time (3 am by default) and how many backups to keep (7 by default), then **Save**. **Back up now** makes one right away.
 
 Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 
@@ -643,6 +643,7 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 | `repos/NAME.config`, `repos/NAME.description` | its settings (protected branches, CI…) and description |
 | `LISEZMOI.txt` | how to restore (in French) |
 
+- **Changing the folder**: edit the **Destination folder** field then **Save**. It is the path as seen by gitwebsyno: with Docker, the path *inside the container* (right of the `:` in `volumes:`), for example add `- /volumeUSB1/usbshare/gitwebsyno:/backup-usb` then enter `/backup-usb`. Empty = `/backup` (or `BACKUP_DIR`). Backups already made stay in the old folder.
 - Beyond the number kept, the oldest ones are deleted. The page lists the existing backups with their size, and the last result.
 - On failure, administrators with an email address are notified (if email sending is configured).
 - **Restoring a repository**: `git clone --mirror repos/NAME.bundle /volume1/git/NAME.git`, copy `NAME.config` to `config` and `NAME.description` to `description` in that folder, then Settings → Git hooks → Reinstall hooks.
