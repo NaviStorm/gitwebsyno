@@ -340,6 +340,37 @@ Mentioning a team emails **all its members** (if they have an address and notifi
 | Create, edit, assign, label, milestone, close, reopen | | ✓ | ✓ | ✓ |
 | Delete | | | | ✓ |
 
+### Closing an issue from a commit
+Write the issue number in the commit message, after a keyword:
+
+```
+git commit -m "Fix the menu layout (fixes #12)"
+git commit -m "New form, closes #3, #4"
+```
+
+- Recognized keywords (any case): `fix`, `fixes`, `fixed`, `close`, `closes`, `closed`, `resolve`, `resolves`, `resolved`, and the French `corrige`, `ferme`, `résout`, `résolu`. Several numbers: `fixes #3, #4` or `fixes #3 and #4`.
+- The issue is **closed when the commit reaches the default branch** (direct push, or merge of a PR). Its timeline shows “closed this issue with commit …”, linking to the commit, and people following the issue get the usual email.
+- On another branch, the issue only gets a mention (“mentioned this issue in commit …”); it will be closed on merge.
+- A plain `#12` without a keyword also adds that mention.
+- A PR's title and description work the same way: `Fixes #12` in the description closes the issue when the PR is merged into the default branch.
+
+### Creating or assigning an issue on push
+```
+git push -o issue.title="Check the translations" -o issue.assignee=marie -o issue.labels=doc origin main
+git push -o issue=12 -o issue.assignee=marie origin my-branch
+```
+
+| Option | Effect |
+|---|---|
+| `issue.title=…` | creates an issue with this title |
+| `issue.description=…` | its description (`\n` for a line break); on an existing issue, adds a comment |
+| `issue.labels=bug,urgent` | its labels |
+| `issue.assignee=username` | assigns it (a person with at least the Issues role) |
+| `issue.milestone=v1.0` | its milestone |
+| `issue=12` | acts on issue #12 instead of creating one |
+
+You need the Issues role (or higher) on the repository. The result is shown in the terminal (`Issue #5 created: http://…`). `pr.…` and `issue.…` options can be combined in the same push.
+
 ---
 
 ## 8. The pull request cycle
