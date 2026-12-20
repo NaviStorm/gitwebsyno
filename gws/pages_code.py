@@ -7,8 +7,9 @@ from .gitrepo import clean_path, default_branch, git, log, LOG_FMT, ls_tree, par
 from .diff import parse_diff, render_diff
 from .web import (
     avatar, clone_box, commit_rows, crumbs, empty_repo, human_size, ICON_BRANCH, ICON_COMMIT, ICON_DIR,
-    ICON_FILE, ICON_REPO, ICON_TAG, lang_of, md_block, page, ref_selector, repo_header, when)
+    ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, lang_of, md_block, page, ref_selector, repo_header, when)
 from .pages_pulls import pr_suggestions
+from .pages_releases import release_count
 
 
 def page_tree(name, repo, q):
@@ -24,10 +25,13 @@ def page_tree(name, repo, q):
     last = log(repo, sha, path, count=1)
     ncommits = git(repo, "rev-list", "--count", sha).strip()
     ntags = len(refs(repo, "tags"))
+    nrel = release_count(name)
     bar = (f'<div class="bar">{ref_selector(repo, name, "tree", ref, {"path": path})}'
            f'<a class="muted" href="{url(name, "branches")}">{ICON_BRANCH} <b>{len(heads)}</b> {T("branches") if len(heads) > 1 else T("branche")}</a>'
            f'<a class="muted" href="{url(name, "tags")}">{ICON_TAG} <b>{ntags}</b> tag{"s" if ntags > 1 else ""}</a>'
-           f'<span class="grow"></span>{clone_box(name)}</div>')
+           + (f'<a class="muted" href="{url(name, "releases")}">{ICON_RELEASE} <b>{nrel}</b> release{"s" if nrel > 1 else ""}</a>'
+              if nrel else "")
+           + f'<span class="grow"></span>{clone_box(name)}</div>')
     head = ""
     if last:
         c = last[0]

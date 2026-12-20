@@ -54,6 +54,7 @@ ICON_FILE = '<svg class="ico" viewBox="0 0 16 16"><path d="M2 1.75C2 .78 2.78 0 
 ICON_REPO = '<svg class="ico" viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.71.75.75 0 0 1-1.06 1.06A2.49 2.49 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.71A2.49 2.49 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.09a.25.25 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg>'
 ICON_BRANCH = '<svg class="ico" viewBox="0 0 16 16"><path d="M9.5 3.25a2.25 2.25 0 1 1 3 2.12V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.13a2.25 2.25 0 1 1-1.5 0V5.37a2.25 2.25 0 1 1 1.5 0v1.66A2.49 2.49 0 0 1 6 7h4a1 1 0 0 0 1-1v-.63A2.25 2.25 0 0 1 9.5 3.25Zm-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Zm8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z"/></svg>'
 ICON_TAG = '<svg class="ico" viewBox="0 0 16 16"><path d="M1 7.78V2.75C1 1.78 1.78 1 2.75 1h5.03c.46 0 .91.18 1.24.51l6.25 6.25a1.75 1.75 0 0 1 0 2.48l-5.03 5.03a1.75 1.75 0 0 1-2.48 0L1.51 9.02A1.75 1.75 0 0 1 1 7.78Zm1.5 0c0 .07.03.13.07.18l6.25 6.25c.1.1.26.1.36 0l5.03-5.03a.25.25 0 0 0 0-.36L7.96 2.57a.25.25 0 0 0-.18-.07H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"/></svg>'
+ICON_RELEASE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8.75 1.75V5H12a.75.75 0 0 1 .53 1.28l-4 4a.75.75 0 0 1-1.06 0l-4-4A.75.75 0 0 1 4 5h3.25V1.75a.75.75 0 0 1 1.5 0ZM2.75 12.5h10.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5Z"/></svg>')
 ICON_COMMIT = '<svg class="ico" viewBox="0 0 16 16"><path d="M11.93 8.5a4 4 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4 4 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Zm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z"/></svg>'
 
 CSS = """
@@ -71,6 +72,7 @@ header.top{background:var(--bg2);border-bottom:1px solid var(--border);padding:1
 header.top a.site{color:var(--fg);font-weight:600;font-size:16px;display:flex;gap:8px;align-items:center}
 .wrap{max-width:1280px;margin:0 auto;padding:24px}
 .repohead{background:var(--bg2);border-bottom:1px solid var(--border);padding:16px 24px 0}
+.release .boxhead h3{font-size:18px}.badge.latest{border-color:#1a7f37;color:#1a7f37}.badge.pre{border-color:#9a6700;color:#9a6700}
 .board{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:12px;align-items:start;overflow-x:auto}
 .kcol{background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:8px;min-height:120px}
 .kcol.over{outline:2px dashed var(--link);outline-offset:-2px}
@@ -589,6 +591,7 @@ def repo_header(name, tab, ref=None):
             ("commits", "Commits", url(name, "commits", ref=ref), ICON_COMMIT),
             ("branches", "Branches", url(name, "branches"), ICON_BRANCH),
             ("tags", "Tags", url(name, "tags"), ICON_TAG),
+            ("releases", "Releases", url(name, "releases"), ICON_RELEASE),
             ("compare", T("Comparer"), url(name, "compare", head=ref), ICON_BRANCH),
             ("issues", T("Demandes"), url(name, "issues"), ICON_ISSUE),
             ("pulls", "Pull requests", url(name, "pulls"), ICON_PR),

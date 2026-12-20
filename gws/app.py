@@ -29,6 +29,7 @@ from .pages_code import (
 from .pages_settings import page_settings, post_settings
 from .pages_search import page_search
 from .pages_board import page_board
+from .pages_releases import page_archive, page_release_form, page_releases, post_release
 from .pages_orgs import (
     page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_global_teams, post_org)
 from .pages_account import (
@@ -130,7 +131,12 @@ def route(raw_path):
     action, _, arg = rest.partition("/")
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
-                "pulls": page_pulls, "settings": page_settings, "issues": page_issues, "board": page_board}
+                "pulls": page_pulls, "settings": page_settings, "issues": page_issues, "board": page_board,
+                "releases": page_releases}
+    if action == "archive" and not arg:
+        return page_archive(name, repo, q)
+    if action == "releases" and arg in ("new", "edit"):
+        return html_ok(page_release_form(name, repo, q, arg == "edit"))
     if action == "search" and not arg:
         return html_ok(page_search(q, name))
     if action == "raw":
@@ -195,6 +201,8 @@ def route_post(raw_path, form):
         return post_pull_action(name, repo, pr_number(num), sub, f)
     if action == "settings" and not arg:
         return post_settings(name, repo, f)
+    if action == "releases" and arg in ("new", "edit", "delete"):
+        return post_release(name, repo, arg, f)
     if action == "issues" and arg == "new":
         return post_issue_new(name, repo, f)
     if action == "issue" and "/" in arg:

@@ -15,6 +15,7 @@ Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 ### Fonctions
 - **Code** : arborescence, fichiers avec coloration, README, commits, branches, tags, comparaison, diff unifié ou côte à côte.
 - **Pull requests** : création dans le navigateur ou au push (`git push -o pr.title="…"`), commentaires Markdown, brouillons, revues demandées à une personne ou à une équipe, fusion (commit de fusion, squash, avance rapide), détection des conflits.
+- **Releases** : notes de version (générées à partir des PR et des commits si on le souhaite) et archives zip / tar.gz liées aux tags.
 - **Recherche** : code de la branche par défaut, demandes, pull requests et commits, dans tous les dépôts ou dans un seul.
 - **Comptes** : connexion, jetons d'accès, clés SSH, administrateur initial, commande `reset-admin`.
 - **Organisations** : un dossier sous `/volume1/git` = une organisation (`novaos/app.git` → `/novaos/app`). Les dépôts de la racine et les espaces personnels fonctionnent aussi.
@@ -65,6 +66,7 @@ The full user guide is in [MANUEL_EN.md](MANUEL_EN.md) (French: [MANUEL.md](MANU
 ### Features
 - **Code**: file tree, syntax-highlighted files, README, commits, branches, tags, compare, unified or side-by-side diff.
 - **Pull requests**: created in the browser or on push (`git push -o pr.title="…"`), Markdown comments, drafts, review requests to a person or a team, merge (merge commit, squash, fast-forward), conflict detection.
+- **Releases**: release notes (optionally generated from PRs and commits) and zip / tar.gz archives tied to tags.
 - **Search**: code on the default branch, issues, pull requests and commits, across all repositories or in one.
 - **Accounts**: sign-in, access tokens, SSH keys, initial administrator, `reset-admin` command.
 - **Organizations**: a folder under `/volume1/git` is an organization (`novaos/app.git` → `/novaos/app`). Top-level repositories and personal spaces work too.
