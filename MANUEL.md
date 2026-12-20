@@ -479,6 +479,7 @@ Dépôt → onglet **Paramètres** (propriétaires du dépôt seulement).
 | Qui a accès | Rôle effectif de chaque personne et d'où il vient |
 | Historique des accès | Qui a donné ou retiré quels droits sur ce dépôt, et quand |
 | Clés de déploiement | Clés SSH limitées à ce dépôt (lecture seule ou push) |
+| Webhooks | Messages vers Slack, Discord ou une URL (voir la section Webhooks) |
 | Hooks Git | État des hooks, bouton pour (ré)installer |
 | Transférer | Déplace le dépôt vers une autre organisation, ton espace personnel ou la racine (admin). Les équipes de l'ancienne organisation perdent leur accès (les équipes globales le gardent) |
 | Archiver | Refuse tous les push et désactive la fusion |
@@ -549,7 +550,28 @@ Onglet **Releases** d'un dépôt (et lien « N releases » au-dessus du code). U
 
 ---
 
-## 14. Dépannage
+## 14. Webhooks
+**Paramètres → Webhooks** d'un dépôt (propriétaires) : gitwebsyno envoie un message à **Slack**, **Discord** ou à l'adresse de ton choix quand il se passe quelque chose dans le dépôt.
+
+1. Crée l'adresse de réception : dans Slack, une application avec « Incoming Webhooks » (`https://hooks.slack.com/services/…`) ; dans Discord, Paramètres du salon → Intégrations → Webhooks → **Copier l'URL**.
+2. Dans gitwebsyno, colle l'URL, choisis le **format** (Slack, Discord ou JSON générique), la **langue des messages** et les **événements**, puis **Ajouter le webhook**.
+3. Clique sur **Tester** : le résultat (`200`, `HTTP 404`, `erreur : …`) s'affiche à côté du webhook, comme celui du dernier envoi.
+
+| Événement | Messages |
+|---|---|
+| **Push** | « theo a poussé 3 commits sur main », avec les derniers commits |
+| **Demandes** | ouverte, fermée (y compris par un commit `Fixes #12`), rouverte, commentée, assignée. Jamais les notes privées. |
+| **Pull requests** | ouverte, fusionnée, fermée, rouverte, commentée, approuvée, modifications demandées, prête pour la revue |
+| **Releases** | release publiée |
+
+- **Format JSON** : corps `{"event", "action", "repository", "sender", "text", "url", …}` (plus `commits` pour un push, `number`, `title`, `state` pour une demande ou une PR, `tag` pour une release) et en-tête `X-Gitwebsyno-Event`. Avec un **secret**, l'en-tête `X-Gitwebsyno-Signature-256: sha256=…` contient la signature HMAC-SHA256 du corps, comme chez GitHub.
+- Les envois partent en arrière-plan (délai maximal de 10 secondes) : un service lent ou injoignable ne ralentit ni les push ni les pages.
+- **Désactiver** suspend un webhook sans le supprimer. L'ajout et la suppression sont inscrits dans l'historique des accès du dépôt.
+- Les liens des messages utilisent l'adresse publique de gitwebsyno (`PUBLIC_URL`, sinon la dernière adresse vue dans le navigateur).
+
+---
+
+## 15. Dépannage
 La version installée est affichée en bas à droite de chaque page (`gitwebsyno 2026.12.20`). Si elle ne correspond pas à la dernière version, l'image n'a pas été reconstruite : `sudo docker compose up -d --build`.
 
 
@@ -578,7 +600,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 15. Sécurité
+## 16. Sécurité
 - Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
@@ -587,7 +609,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 16. Organisation du code
+## 17. Organisation du code
 `server.py` lance l'application, qui vit dans `gws/` :
 
 | Module | Contenu |
@@ -600,6 +622,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `transport.py` | git en SSH (commande forcée) et en HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
+| `webhooks.py` | Webhooks vers Slack, Discord ou une URL |
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |

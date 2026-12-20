@@ -331,6 +331,11 @@ ISSUE_VERB = TDict({"comment": "a commenté", "closed": "a fermé la demande", "
 
 
 def notify_issue(issue_id, kind, actor, body=""):
+    try:
+        from .webhooks import fire_issue
+        fire_issue(issue_id, kind, actor, body)
+    except Exception:  # noqa: BLE001 : un webhook ne doit jamais bloquer l'action
+        traceback.print_exc()
     if kind in ISSUE_VERB:
         _later(_notify_issue, issue_id, kind, actor, body)
 
@@ -392,6 +397,11 @@ PR_VERB = TDict({"comment": "a commenté", "merged": "a fusionné la pull reques
 
 
 def notify_pr(pr_id, kind, actor, body="", to=()):
+    try:
+        from .webhooks import fire_pr
+        fire_pr(pr_id, kind, actor, body)
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
     if kind in PR_VERB:
         _later(_notify_pr, pr_id, kind, actor, body, tuple(to))
 

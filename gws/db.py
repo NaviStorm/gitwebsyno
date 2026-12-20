@@ -175,6 +175,19 @@ CREATE TABLE IF NOT EXISTS releases(
   created TEXT NOT NULL,
   updated TEXT NOT NULL,
   UNIQUE(repo, tag));
+CREATE TABLE IF NOT EXISTS webhooks(
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  url TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'json',
+  events TEXT NOT NULL DEFAULT 'push,issues,pulls,releases',
+  secret TEXT NOT NULL DEFAULT '',
+  lang TEXT NOT NULL DEFAULT 'fr',
+  active INTEGER NOT NULL DEFAULT 1,
+  created TEXT NOT NULL,
+  last_time TEXT,
+  last_status TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS webhooks_repo ON webhooks(repo);
 """
 
 _db_write = threading.Lock()

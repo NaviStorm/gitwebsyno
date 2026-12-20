@@ -2,17 +2,18 @@
 import os
 import re
 from datetime import datetime
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
-from .i18n import T
+from .i18n import LANGS, T
 from .config import e, FormError, GitError, NotFound, redirect, REPOS_DIR, url
-from .db import _db_write, db
+from .db import _db_write, db, now_iso
 from .gitrepo import (
     branch_sha, default_branch, find_repos, fix_ownership, gconf, git, hook_status, install_hooks,
     is_archived, merge_rule, push_rule, read_only_notice, review_required, refs, repo_description, repo_lock, repo_writable)
+from .webhooks import EVENTS as WH_EVENTS, hooks_of, KINDS as WH_KINDS, test_hook, URL_RE as WH_URL, valid_lang as wh_lang
 from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
-    acc, db_forget_repo, get_user, move_repo, need_repo, ns_kind, repo_ns, ROLE_LABEL, ROLES,
+    acc, db_forget_repo, get_user, me, move_repo, need_repo, ns_kind, repo_ns, ROLE_LABEL, ROLES,
     audit, audit_rows, repo_access_list, role_tr, rule_labels, rule_ref, tr, team_label, team_url, teams_for_repo)
 from .web import (
     branch_select, flash_from, ICON_KEY, ICON_TEAM, mini_form, page, repo_header, role_select,
@@ -145,6 +146,7 @@ def page_settings(name, repo, q):
                f'<label class="lbl">{T("Clé publique")}</label><textarea name="key" rows="2" required placeholder="ssh-ed25519 AAAA…"></textarea>'
                f'<div class="bar" style="margin:0"><label><input type="checkbox" name="write" value="1"> {T("Autoriser le push")}</label>'
                f'<span class="grow"></span><button class="btn green">{T("Ajouter la clé")}</button></div></form></div>')
+    body += webhooks_box(name, act)
     body += section("hooks", T("Hooks Git"),
                     f'<p>{hook_line}</p><p class="muted small">'
                     + T("Les hooks sont placés dans {pre} et {post}. Un hook existant est conservé sous le nom {local} et reste appelé.",
@@ -172,6 +174,88 @@ def page_settings(name, repo, q):
                     f'<input type="text" name="confirm" class="wide" autocomplete="off" required{dis}>'
                     f'<div class="bar"><span class="grow"></span><button class="btn red"{dis}>{T("Supprimer le dépôt")}</button></div>', True)
     return page(f"{T('Paramètres')} · {name}", body, repo_header(name, "settings"))
+
+
+def webhooks_box(name, act):
+    hooks = hooks_of(name)
+    rows = ""
+    for h in hooks:
+        u = urlsplit(h["url"])
+        shown = f"{u.scheme}://{u.netloc}{'/…' if len(u.path) > 1 else ''}"
+        st = h["last_status"]
+        status = ("" if not h["last_time"] else
+                  f'<span class="{"ok" if st.isdigit() and st.startswith("2") else "ko"}">{e(st.replace("erreur :", T("erreur :"), 1))}</span> '
+                  f'<span class="muted">{when(h["last_time"])}</span>')
+        evs = ", ".join(WH_EVENTS.get(x, x) for x in h["events"].split(",") if x)
+        rows += (f'<tr><td class="n"><div><b class="mono">{e(shown)}</b> <span class="badge">{e(WH_KINDS.get(h["kind"], h["kind"]))}</span>'
+                 + ("" if h["active"] else f' <span class="badge">{T("désactivé")}</span>')
+                 + f'<div class="muted small">{e(evs)} · {e(LANGS.get(h["lang"], h["lang"]))}</div></div></td>'
+                 f'<td class="right small">{status} '
+                 + mini_form(act, {"section": "webhooks", "do": "test", "id": h["id"]}, "", T("Tester"), "btn small")
+                 + mini_form(act, {"section": "webhooks", "do": "toggle", "id": h["id"]}, "",
+                             T("Désactiver") if h["active"] else T("Activer"), "btn small")
+                 + mini_form(act, {"section": "webhooks", "do": "del", "id": h["id"]}, "", T("Supprimer"), "btn small red",
+                             T("Supprimer ce webhook ?"))
+                 + "</td></tr>")
+    kinds = "".join(f'<option value="{k}">{e(v)}</option>' for k, v in WH_KINDS.items())
+    langs = "".join(f'<option value="{k}">{e(v)}</option>' for k, v in LANGS.items())
+    evs = "".join(f'<label><input type="checkbox" name="ev_{k}" value="1" checked> {e(v)}</label> ' for k, v in WH_EVENTS.items())
+    return (f'<div class="box setting"><div class="boxhead"><b>Webhooks</b> <span class="muted small">'
+            f'{T("(prévient Slack, Discord ou une URL au choix)")}</span></div>'
+            + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else "")
+            + f'<form method="post" action="{act}" class="pad"{' style="border-top:1px solid var(--border)"' if rows else ""}>'
+              '<input type="hidden" name="section" value="webhooks">'
+              '<input type="hidden" name="do" value="add">'
+              f'<label class="lbl">{T("URL")} <span class="muted">{T("(adresse du webhook entrant Slack ou Discord, ou de votre service)")}</span></label>'
+              '<input type="url" name="url" class="wide" required placeholder="https://hooks.slack.com/services/…">'
+              f'<div class="grid2"><div><label class="lbl">{T("Format")}</label><select name="kind">{kinds}</select></div>'
+              f'<div><label class="lbl">{T("Langue des messages")}</label><select name="lang">{langs}</select></div></div>'
+              f'<label class="lbl">{T("Événements")}</label><div class="bar" style="margin:0">{evs}</div>'
+              f'<label class="lbl">{T("Secret")} <span class="muted">{T("(facultatif, format JSON : signature HMAC dans l’en-tête X-Gitwebsyno-Signature-256)")}</span></label>'
+              '<input type="text" name="secret" class="wide" autocomplete="off">'
+              f'<div class="bar" style="margin:12px 0 0"><span class="grow"></span><button class="btn green">{T("Ajouter le webhook")}</button></div>'
+              "</form></div>")
+
+
+def post_webhooks(name, f, done):
+    do = f.get("do", "")
+    try:
+        hid = int(f.get("id") or 0)
+    except ValueError:
+        hid = 0
+    if do == "add":
+        u = (f.get("url") or "").strip()
+        if not WH_URL.match(u) or len(u) > 500:
+            return done(err=T("Adresse invalide : elle doit commencer par http:// ou https://."))
+        kind = f.get("kind") if f.get("kind") in WH_KINDS else "json"
+        events = ",".join(k for k in WH_EVENTS if f.get("ev_" + k))
+        if not events:
+            return done(err=T("Choisissez au moins un événement."))
+        with _db_write, db() as con:
+            con.execute("INSERT INTO webhooks(repo,url,kind,events,secret,lang,created) VALUES(?,?,?,?,?,?,?)",
+                        (name, u, kind, events, (f.get("secret") or "").strip()[:200], wh_lang(f.get("lang")), now_iso()))
+            audit(con, "a ajouté un webhook vers {host} sur {repo}", repo=name, host=urlsplit(u).netloc)
+        return done(T("Webhook ajouté. Utilisez « Tester » pour vérifier qu’il arrive."))
+    with db() as con:
+        h = con.execute("SELECT * FROM webhooks WHERE id=? AND repo=?", (hid, name)).fetchone()
+    if not h:
+        return done(err=T("Webhook introuvable."))
+    h = dict(h)
+    if do == "del":
+        with _db_write, db() as con:
+            con.execute("DELETE FROM webhooks WHERE id=?", (hid,))
+            audit(con, "a supprimé le webhook vers {host} de {repo}", repo=name, host=urlsplit(h["url"]).netloc)
+        return done(T("Webhook supprimé."))
+    if do == "toggle":
+        with _db_write, db() as con:
+            con.execute("UPDATE webhooks SET active=? WHERE id=?", (0 if h["active"] else 1, hid))
+        return done(T("Webhook désactivé.") if h["active"] else T("Webhook activé."))
+    if do == "test":
+        st = test_hook(h, me())
+        if st.isdigit() and st.startswith("2"):
+            return done(T("Test envoyé : réponse {status}.", status=st))
+        return done(err=T("Échec du test : {status}", status=st))
+    return done(err=T("Action inconnue."))
 
 
 def post_settings(name, repo, f):
@@ -217,6 +301,8 @@ def post_settings(name, repo, f):
                       team=team_label(t), role=role_tr(role))
                 return done(T("Équipe {team} : {role}.", team=team_label(t), role=ROLE_LABEL[role]))
         return done(err=T("Action inconnue."))
+    if sec == "webhooks":
+        return post_webhooks(name, f, done)
     if sec == "deploy":
         try:
             if do == "add":
