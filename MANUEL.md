@@ -136,6 +136,8 @@ Avec Docker, dans `docker-compose.yml` (`environment:`). Sans Docker, en variabl
 | `HTTP_CLONE_URL` | Début des adresses HTTPS affichées, ex. `https://git.mon-nas.example`. Par défaut, l'adresse du navigateur |
 | `SECURE_COOKIES` | `1` : le cookie de connexion n'est envoyé qu'en HTTPS |
 | `MAX_PUSH_MB` | Taille maximale d'un push en HTTP (2048 Mo par défaut) |
+| `BACKUP_DIR` | Dossier de la sauvegarde automatique (`/backup` par défaut, à monter sur un autre volume) |
+| `TZ` | Fuseau horaire du conteneur, par exemple `Europe/Paris` (heure de la sauvegarde) |
 | `CLONE_URL_PREFIX` | Adresse SSH DSM historique, affichée seulement aux administrateurs |
 | `PUBLIC_URL` | Adresse des liens affichés dans le terminal au push |
 | `HOOK_URL` | Adresse par laquelle les hooks joignent gitwebsyno lors d'un push SSH DSM (`http://127.0.0.1:8200`) |
@@ -615,7 +617,39 @@ python3 -m unittest discover -s tests
 
 ---
 
-## 16. Dépannage
+## 16. Sauvegarde automatique
+**Administration → Sauvegarde** : chaque jour, à l'heure choisie, gitwebsyno sauvegarde **tous les dépôts et la base** dans un dossier d'**un autre volume** du NAS.
+
+1. Crée le dossier de destination sur un autre volume (ou un disque USB), par exemple `/volume2/sauvegardes/gitwebsyno`.
+2. Dans `docker-compose.yml`, ajoute-le aux volumes, et règle le fuseau horaire :
+   ```yaml
+       environment:
+         - TZ=Europe/Paris
+       volumes:
+         - /volume2/sauvegardes/gitwebsyno:/backup
+   ```
+   puis `sudo docker compose up -d`. Sans Docker : variable `BACKUP_DIR=/volume2/sauvegardes/gitwebsyno`.
+3. Dans **Administration → Sauvegarde**, coche « Sauvegarder chaque jour », choisis l'heure (3 h par défaut) et le nombre de sauvegardes gardées (7 par défaut), puis **Enregistrer**. **Sauvegarder maintenant** en fait une tout de suite.
+
+Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
+
+| Contenu | Rôle |
+|---|---|
+| `data/gitwebsyno.db` | la base (comptes, PR, demandes, releases, webhooks…), copiée sans arrêter gitwebsyno |
+| `data/hook-secret`, `data/ssh/` | clé des hooks et clés d'hôte SSH |
+| `repos/NOM.bundle` | le dépôt, toutes branches et tags (`git bundle`) |
+| `repos/NOM.config`, `repos/NOM.description` | ses réglages (branches protégées, CI…) et sa description |
+| `LISEZMOI.txt` | comment restaurer |
+
+- Au-delà du nombre gardé, les plus anciennes sont supprimées. La page liste les sauvegardes présentes avec leur taille, et le résultat de la dernière.
+- En cas d'échec, les administrateurs qui ont un e-mail sont prévenus (si l'envoi d'e-mails est configuré).
+- **Restaurer un dépôt** : `git clone --mirror repos/NOM.bundle /volume1/git/NOM.git`, recopier `NOM.config` en `config` et `NOM.description` en `description` dans ce dossier, puis Paramètres → Hooks Git → Réinstaller les hooks.
+- **Restaurer la base** : arrêter le conteneur, remettre `data/gitwebsyno.db` (et `data/hook-secret`) dans le dossier `data/` de gitwebsyno, redémarrer.
+- Une sauvegarde sur le même volume ne protège pas d'une panne de ce volume : préfère un autre volume, un disque USB, ou synchronise ensuite ce dossier ailleurs (Hyper Backup).
+
+---
+
+## 17. Dépannage
 La version installée est affichée en bas à droite de chaque page (`gitwebsyno 2026.12.20`). Si elle ne correspond pas à la dernière version, l'image n'a pas été reconstruite : `sudo docker compose up -d --build`.
 
 
@@ -640,11 +674,11 @@ La version installée est affichée en bas à droite de chaque page (`gitwebsyno
 | Push refusé : « branche protégée » ou « dépôt archivé » alors que gitwebsyno est arrêté | `git config --unset gitwebsyno.protected` / `gitwebsyno.archived` dans le dépôt |
 
 Logs : `sudo docker logs --tail 100 gitwebsyno` (DSM sans Docker : `gitwebsyno.log` ; VM : `sudo journalctl -u gitwebsyno -n 100`)
-Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisations et clés ; clés d'hôte SSH dans `data/ssh/`), conteneur arrêté ou via Hyper Backup.
+Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisations et clés ; clés d'hôte SSH dans `data/ssh/`), conteneur arrêté ou via Hyper Backup, ou la sauvegarde automatique intégrée (Administration → Sauvegarde).
 
 ---
 
-## 17. Sécurité
+## 18. Sécurité
 - Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
@@ -653,7 +687,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 18. Organisation du code
+## 19. Organisation du code
 `server.py` lance l'application, qui vit dans `gws/` :
 
 | Module | Contenu |
@@ -668,6 +702,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
 | `templates.py` | Modèles de demande (par défaut, enregistrés, fichiers du dépôt) |
 | `ci.py`, `pages_ci.py` | CI légère : exécution de `.gitwebsyno/ci.sh` au push, journal, pastilles ✓ ✗ |
+| `backup.py` | Sauvegarde automatique des dépôts et de la base |
 | `webhooks.py` | Webhooks vers Slack, Discord ou une URL |
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
