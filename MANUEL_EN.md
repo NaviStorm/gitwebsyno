@@ -254,6 +254,7 @@ Repository → Paramètres → Branches:
 - **Who may merge a PR into a protected branch**: all members with write access (default), repository owners only, or **one specific team**.
 - **Who may push directly to a protected branch**: nobody (default, a pull request is required), owners, or **a team**. Applies to gitwebsyno's HTTPS and SSH (port 2222) pushes. Pushes through DSM's SSH are still refused.
 - **Require an approved review**: merging into a protected branch needs at least one approval and no pending change request.
+- **Require CI to pass**: merging waits for a ✓ CI on the source branch's latest commit (see the Lightweight CI section).
 
 ---
 
@@ -594,7 +595,29 @@ A repository's **Settings → Webhooks** (owners): gitwebsyno sends a message to
 
 ---
 
-## 15. Troubleshooting
+## 15. Lightweight CI
+gitwebsyno can run a script on every push and show the result **✓** (passed) or **✗** (failed) next to commits, branches and in pull requests.
+
+1. An **administrator** enables CI for the repository: **Settings → CI**, checkbox “Run `.gitwebsyno/ci.sh` on every push”, and the time limit (10 minutes by default).
+2. Add a `.gitwebsyno/ci.sh` file to the repository, for example:
+
+```sh
+set -e
+python3 -m compileall -q .
+python3 -m unittest discover -s tests
+```
+
+3. Push: the terminal shows `CI started: http://…/-/ci/12`. The result shows up in the repository's **CI** tab (full log, duration, exit code, **↻ Re-run** button), in front of each commit in the list, on the commit page, in **Branches** and in the pull request.
+
+- The script runs with `sh`, in a **copy of the pushed commit's code** (no `.git` folder), with the variables `CI=true`, `GWS_REPO`, `GWS_BRANCH`, `GWS_SHA` and `GWS_PUSHER`. Exit code 0: ✓; anything else: ✗. Past the time limit, the script and everything it started are stopped.
+- **One run at a time**, in push order. The log is kept (200 KB at most). A gitwebsyno restart marks running jobs as interrupted.
+- The script runs **inside the gitwebsyno container**: `sh`, `python3`, `git` and `curl` are available, other tools (Node, compilers…) are not. For heavier CI, use a webhook to a real CI server.
+- **Security**: the script comes from the repository, so anyone who can push to it decides what runs on the NAS. That is why only an administrator can enable it. The script runs as `nobody` (no privileges), without gitwebsyno's environment variables; the `data/` folder (database, keys) is closed to it.
+- **Branch protection**: in **Settings → Branches**, the checkbox “Require CI to pass on the latest commit” blocks merging a PR into a protected branch until CI is ✓ on the source branch's latest commit.
+
+---
+
+## 16. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -623,7 +646,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 16. Security
+## 17. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -632,7 +655,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 17. Code layout
+## 18. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -646,6 +669,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `prs.py` | Pull requests, merging, API called by the hooks |
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
 | `templates.py` | Issue templates (default, saved, repository files) |
+| `ci.py`, `pages_ci.py` | Lightweight CI: runs `.gitwebsyno/ci.sh` on push, log, ✓ ✗ badges |
 | `webhooks.py` | Webhooks to Slack, Discord or any URL |
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |

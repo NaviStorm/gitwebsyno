@@ -10,6 +10,7 @@ from .web import (
     ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, lang_of, md_block, page, ref_selector, repo_header, when)
 from .pages_pulls import pr_suggestions
 from .pages_releases import release_count
+from .ci import badge as ci_badge, latest as ci_latest, latest_many as ci_latest_many
 
 
 def page_tree(name, repo, q):
@@ -175,7 +176,7 @@ def page_commit(name, repo, sha_arg):
             + (f'<span class="muted">{T("(validé par {name})", name=e(committer))}</span>' if committer != author else "")
             + f'<span class="muted">{when(date)}</span><span class="grow" style="flex:1"></span>'
             + (f'<span class="muted">{T("Parents") if len(parents) > 1 else T("Parent")}</span> {plinks}' if parents else "")
-            + f'<span class="muted">commit</span> <span class="sha">{full}</span>'
+            + f'{ci_badge(ci_latest(name, full), name, True)}<span class="muted">commit</span> <span class="sha">{full}</span>'
             + f'<a class="btn" href="{url(name, "tree", ref=full)}">{T("Parcourir les fichiers")}</a></div></div>')
     if len(parents) > 1:
         head += f'<div class="flash">{T("Commit de fusion : le diff est affiché par rapport au premier parent.")}</div>'
@@ -186,6 +187,7 @@ def page_commit(name, repo, sha_arg):
 def page_branches(name, repo, q):
     heads = refs(repo)
     default = default_branch(repo, heads)
+    ci_runs = ci_latest_many(name, [b["sha"] for b in heads])
     rows = []
     for b in heads:
         ahead = ""
@@ -196,7 +198,8 @@ def page_branches(name, repo, q):
                          f'{T("{behind} en retard · {ahead} en avance", behind=out[0], ahead=out[1])}</span>')
         badge = f' <span class="badge">{T("par défaut")}</span>' if b["name"] == default else ""
         cmp = "" if b["name"] == default else f'<a class="btn" href="{url(name, "compare", base=default, head=b["name"])}">{T("Comparer")}</a>'
-        rows.append(f'<tr><td class="n">{ICON_BRANCH}<a class="mono" href="{url(name, "tree", ref=b["name"])}">{e(b["name"])}</a>{badge}</td>'
+        rows.append(f'<tr><td class="n">{ICON_BRANCH}<a class="mono" href="{url(name, "tree", ref=b["name"])}">{e(b["name"])}</a>{badge}'
+                    f'{ci_badge(ci_runs.get(b["sha"]), name)}</td>'
                     f'<td class="muted">{e(b["subject"][:70])}</td>'
                     f'<td class="right muted">{when(b["date"])}</td><td class="right">{ahead}</td>'
                     f'<td class="right"><a href="{url(name, "commits", ref=b["name"])}">Commits</a> {cmp}</td></tr>')

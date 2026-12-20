@@ -252,6 +252,7 @@ Dépôt → Paramètres → Branches :
 - **Qui peut fusionner une PR dans une branche protégée** : tous les membres en écriture (par défaut), les propriétaires du dépôt seulement, ou **une équipe** précise.
 - **Qui peut pousser directement sur une branche protégée** : personne (par défaut, pull request obligatoire), les propriétaires, ou **une équipe**. Vaut pour les pushes HTTPS et SSH (port 2222) de gitwebsyno. Les pushes par le SSH de DSM restent refusés.
 - **Exiger une revue approuvée** : pour fusionner dans une branche protégée, il faut au moins une approbation et aucune demande de modifications en cours.
+- **Exiger que la CI réussisse** : la fusion attend une CI ✓ sur le dernier commit de la branche source (voir la section CI légère).
 
 ---
 
@@ -592,7 +593,29 @@ Onglet **Releases** d'un dépôt (et lien « N releases » au-dessus du code). U
 
 ---
 
-## 15. Dépannage
+## 15. CI légère
+gitwebsyno peut lancer un script à chaque push et afficher le résultat **✓** (réussi) ou **✗** (échoué) à côté des commits, des branches et dans les pull requests.
+
+1. Un **administrateur** active la CI du dépôt : **Paramètres → CI**, case « Lancer `.gitwebsyno/ci.sh` à chaque push », et le délai maximal (10 minutes par défaut).
+2. Ajoute au dépôt un fichier `.gitwebsyno/ci.sh`, par exemple :
+
+```sh
+set -e
+python3 -m compileall -q .
+python3 -m unittest discover -s tests
+```
+
+3. Pousse : le terminal affiche `CI lancée : http://…/-/ci/12`. Le résultat apparaît dans l'onglet **CI** du dépôt (journal complet, durée, code de sortie, bouton **↻ Relancer**), devant chaque commit de la liste, sur la page du commit, dans **Branches** et dans la pull request.
+
+- Le script est lancé avec `sh`, dans une **copie du code du commit poussé** (sans dossier `.git`), avec les variables `CI=true`, `GWS_REPO`, `GWS_BRANCH`, `GWS_SHA` et `GWS_PUSHER`. Code de sortie 0 : ✓ ; autre chose : ✗. Au-delà du délai, le script et tout ce qu'il a lancé sont arrêtés.
+- **Une exécution à la fois**, dans l'ordre des push. Le journal est gardé (200 Ko au plus). Un redémarrage de gitwebsyno marque les exécutions en cours comme interrompues.
+- Le script tourne **dans le conteneur gitwebsyno** : `sh`, `python3`, `git` et `curl` sont disponibles, pas les autres outils (Node, compilateurs…). Pour une CI plus lourde, utilise un webhook vers un vrai serveur de CI.
+- **Sécurité** : le script vient du dépôt, donc toute personne qui peut y pousser choisit ce qui s'exécute sur le NAS. C'est pourquoi seul un administrateur l'active. Le script tourne sous le compte `nobody` (sans droits), sans les variables d'environnement de gitwebsyno ; le dossier `data/` (base, clés) lui est fermé.
+- **Protection de branches** : dans **Paramètres → Branches**, la case « Exiger que la CI réussisse sur le dernier commit » bloque la fusion d'une PR dans une branche protégée tant que la CI n'est pas ✓ sur le dernier commit de la branche source.
+
+---
+
+## 16. Dépannage
 La version installée est affichée en bas à droite de chaque page (`gitwebsyno 2026.12.20`). Si elle ne correspond pas à la dernière version, l'image n'a pas été reconstruite : `sudo docker compose up -d --build`.
 
 
@@ -621,7 +644,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 16. Sécurité
+## 17. Sécurité
 - Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
@@ -630,7 +653,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 17. Organisation du code
+## 18. Organisation du code
 `server.py` lance l'application, qui vit dans `gws/` :
 
 | Module | Contenu |
@@ -644,6 +667,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
 | `templates.py` | Modèles de demande (par défaut, enregistrés, fichiers du dépôt) |
+| `ci.py`, `pages_ci.py` | CI légère : exécution de `.gitwebsyno/ci.sh` au push, journal, pastilles ✓ ✗ |
 | `webhooks.py` | Webhooks vers Slack, Discord ou une URL |
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |

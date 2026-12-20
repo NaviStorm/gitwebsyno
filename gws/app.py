@@ -29,6 +29,8 @@ from .pages_code import (
 from .pages_settings import page_settings, post_settings
 from .pages_search import page_search
 from .pages_board import page_board
+from .pages_ci import page_ci_list, page_ci_run, post_ci
+from .ci import recover as ci_recover
 from .pages_releases import page_archive, page_release_form, page_releases, post_release
 from .pages_orgs import (
     page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_global_teams, post_org)
@@ -133,6 +135,11 @@ def route(raw_path):
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
                 "pulls": page_pulls, "settings": page_settings, "issues": page_issues, "board": page_board,
                 "releases": page_releases}
+    if action == "ci":
+        if not arg:
+            return html_ok(page_ci_list(name, repo, q))
+        if arg.isdigit():
+            return html_ok(page_ci_run(name, repo, int(arg), q))
     if action == "archive" and not arg:
         return page_archive(name, repo, q)
     if action == "releases" and arg in ("new", "edit"):
@@ -201,6 +208,9 @@ def route_post(raw_path, form):
         return post_pull_action(name, repo, pr_number(num), sub, f)
     if action == "settings" and not arg:
         return post_settings(name, repo, f)
+    if action == "ci" and "/" in arg and arg.split("/")[0].isdigit():
+        num, _, sub = arg.partition("/")
+        return post_ci(name, repo, int(num), sub)
     if action == "releases" and arg in ("new", "edit", "delete"):
         return post_release(name, repo, arg, f)
     if action == "issues" and arg == "new":
@@ -335,6 +345,7 @@ def main():
     db().close()
     print(f"Base : {os.path.join(DATA_DIR, 'gitwebsyno.db')}", flush=True)
     bootstrap_admin()
+    ci_recover()
     write_hook_secret_file()
     print(f"{len(find_repos(True))} dépôt(s) trouvé(s), {len(namespaces(True)[0])} organisation(s)", flush=True)
     if not user_count():

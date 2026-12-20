@@ -206,6 +206,19 @@ CREATE TABLE IF NOT EXISTS issue_templates(
   labels TEXT NOT NULL DEFAULT '',
   position INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS issue_templates_repo ON issue_templates(repo);
+CREATE TABLE IF NOT EXISTS ci_runs(
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  sha TEXT NOT NULL,
+  branch TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'queued',
+  pusher TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  started TEXT,
+  finished TEXT,
+  exit_code INTEGER,
+  log TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS ci_runs_repo_sha ON ci_runs(repo, sha);
 """
 
 _db_write = threading.Lock()
