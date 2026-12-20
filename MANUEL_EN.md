@@ -479,6 +479,18 @@ git pr "My title"
 ### Requesting a review (from a person or a team)
 The PR's **Revues** (reviews) box: a member with write access picks a reviewer (a person with access to the repository, or **a team**) then **Demander une revue** (request a review). Anyone with access to the repository, except the author, can then **Approuver** (approve) or **Demander des modifications** (request changes), with an optional comment. When a member of the requested team answers, their review counts for the team. Each request's status (pending, approved, changes requested) shows in the box and in the conversation. If the repository requires an approved review, the merge button only appears once the PR is approved.
 
+### CODEOWNERS: automatic reviewers
+A `CODEOWNERS` file on the target branch (at the root, or in `.github/`, `.gitlab/`, `docs/` or `.gitwebsyno/`) names the code owners, as on GitHub:
+```
+# pattern          owners
+*                  @theo
+/docs/             @documentation        # global team (or @organization/team)
+*.py               @alice bob@example.com # username or an account's email
+```
+- The **last** rule matching a file wins. Patterns follow `.gitignore`: `*`, `**`, leading `/` = from the root, trailing `/` = a folder.
+- When a PR is opened (not as a draft), marked ready, and on each push, the owners of the changed files get a **review request** (**CODEOWNERS** badge, email). The PR author is never asked.
+- **Paramètres → Branches** (Settings → Branches): "Require approval from a code owner" blocks merging into a protected branch until an owner concerned (a listed person, or a member of a listed team) has approved.
+
 ### Merging
 Developer role required (and, for a protected branch, the repository's "who may merge" rule, plus an approved review if the repository requires one).
 | Method | Result on the target |
@@ -745,5 +757,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

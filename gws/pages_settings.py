@@ -18,6 +18,7 @@ from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
     acc, db_forget_repo, get_user, MAINTAIN, me, move_repo, need_repo, ns_kind, OWNER, repo_ns, ROLE_LABEL, ROLES,
     audit, audit_rows, repo_access_list, role_tr, rule_labels, rule_ref, tr, team_label, team_url, teams_for_repo)
+from .codeowners import required as codeowners_required
 from .web import (
     branch_select, flash_from, ICON_KEY, ICON_TEAM, mini_form, page, repo_header, role_select,
     audit_box, user_select, when, who_html)
@@ -89,6 +90,8 @@ def page_settings(name, repo, q):
                         f'{T("Les pushes par le SSH de DSM restent refusés : passez par une pull request.")}</p>'
                         f'<label><input type="checkbox" name="require_review" value="1"{" checked" if review_required(repo) else ""}{dis}> '
                         f'{T("Exiger une revue approuvée (et aucune demande de modifications) pour fusionner dans une branche protégée")}</label><br>'
+                        f'<label><input type="checkbox" name="require_codeowners" value="1"{" checked" if codeowners_required(repo) else ""}{dis}> '
+                        f'{T("Exiger l’approbation d’un propriétaire du code (fichier CODEOWNERS) pour fusionner dans une branche protégée")}</label><br>'
                         f'<label><input type="checkbox" name="require_ci" value="1"{" checked" if ci_required(repo) else ""}{dis}> '
                         f'{T("Exiger que la CI réussisse sur le dernier commit pour fusionner dans une branche protégée")}</label><br>'
                         f'<p></p><label><input type="checkbox" name="deny_ff" value="1"{" checked" if noff else ""}{dis}> '
@@ -474,6 +477,14 @@ def post_settings(name, repo, f):
                               branches=new[0] or tr("aucune"), merge=rule_ref(new[1]),
                               push=rule_ref(new[2]) if new[2] else tr("personne"),
                               review=tr("exigée") if new[3] else tr("facultative"))
+                if bool(f.get("require_codeowners")) != codeowners_required(repo):
+                    if f.get("require_codeowners"):
+                        git(repo, "config", "gitwebsyno.requirecodeowners", "true")
+                    else:
+                        git(repo, "config", "--unset", "gitwebsyno.requirecodeowners", check=False)
+                    with _db_write, db() as con:
+                        audit(con, "a rendu l'approbation des propriétaires du code {state} sur {repo}", repo=name,
+                              state=tr("exigée") if f.get("require_codeowners") else tr("facultative"))
                 if f.get("require_ci"):
                     git(repo, "config", "gitwebsyno.requireci", "true")
                 else:

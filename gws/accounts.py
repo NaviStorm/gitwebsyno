@@ -611,6 +611,12 @@ def merge_denied(name, repo, target, pr=None):
         run = latest(name, head) if head else None
         if not run or run["state"] != "success":
             return T("La CI doit réussir sur le dernier commit pour fusionner dans {target}.", target=target)
+    if pr is not None:
+        from .codeowners import owner_approved, required as owners_required
+        if owners_required(repo):
+            msg = owner_approved(name, repo, pr)
+            if msg:
+                return msg
     if pr is not None and review_required(repo):
         revs = review_status(pr["id"])
         if any(r["state"] == "changes" for r in revs):
