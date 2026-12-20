@@ -9,7 +9,7 @@ from .config import (
     url, VERSION)
 from .db import db, public_url
 from .gitrepo import find_repos, is_archived, refs
-from .accounts import acc, get_user, list_users, ns_kind, ROLE_LABEL
+from .accounts import acc, get_user, list_users, ns_kind, ROLE_LABEL, visible_teams
 from .prs import pr_counts
 
 
@@ -51,10 +51,10 @@ ICON_COMMIT = '<svg class="ico" viewBox="0 0 16 16"><path d="M11.93 8.5a4 4 0 0 
 
 CSS = """
 :root{--bg:#fff;--bg2:#f6f8fa;--fg:#1f2328;--muted:#59636e;--border:#d1d9e0;--link:#0969da;
---accent:#1f883d;--hover:#f3f5f7;--add-bg:#dafbe1;--add-ln:#aceebb;--rem-bg:#ffebe9;--rem-ln:#ffcecb;
+--accent:#1f883d;--team:#8250df;--opener:#ddf4ff;--opener-b:#b6e3ff;--hover:#f3f5f7;--add-bg:#dafbe1;--add-ln:#aceebb;--rem-bg:#ffebe9;--rem-ln:#ffcecb;
 --hunk:#ddf4ff;--plus:#1a7f37;--minus:#d1242f;--badge:#eff2f5}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1117;--bg2:#151b23;--fg:#f0f6fc;--muted:#9198a1;
---border:#3d444d;--link:#4493f8;--accent:#238636;--hover:#151b23;--add-bg:#12261e;--add-ln:#1b4721;
+--border:#3d444d;--link:#4493f8;--accent:#238636;--team:#a371f7;--opener:#121d2f;--opener-b:#1f6feb66;--hover:#151b23;--add-bg:#12261e;--add-ln:#1b4721;
 --rem-bg:#25171c;--rem-ln:#542426;--hunk:#121d2f;--plus:#3fb950;--minus:#f85149;--badge:#212830}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
@@ -98,6 +98,7 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .badge{border:1px solid var(--border);border-radius:20px;padding:0 8px;font-size:12px;color:var(--muted)}
 .badge.label{color:var(--fg);background:var(--badge);margin-left:4px;text-decoration:none}
 .badge.green{color:var(--accent);border-color:var(--accent)}.badge.red{color:var(--minus);border-color:var(--minus)}
+.badge.private{color:#9a6700;border-color:#d4a72c;background:#fff8c5;margin-left:6px;display:inline-flex;align-items:center;gap:3px}.badge.private .ico{fill:currentColor;width:12px;height:12px}
 .day{margin:20px 0 8px;color:var(--muted);display:flex;gap:8px;align-items:center}
 .commit-row td.n{flex-direction:column;align-items:flex-start;gap:2px}
 .commit-row .t{font-weight:600;color:var(--fg)}
@@ -161,6 +162,32 @@ tr.add .x,td.add .x{background:var(--add-ln);border-radius:2px}tr.rem .x,td.rem 
 .state .ico{fill:#fff}.state-open{background:#1f883d}.state-merged{background:#8250df}.state-closed{background:#cf222e}.state-draft{background:#6e7781}
 .pr-row{gap:12px!important}.pr-row .t{font-weight:600;color:var(--fg);font-size:15px}
 .boxhead.subtabs{gap:16px}.subtabs a{color:var(--muted)}.subtabs a.on{color:var(--fg);font-weight:600}
+.issue-grid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:32px;margin-top:16px}
+.ihead{display:flex;align-items:flex-start;gap:12px}.ihead h1{flex:1;font-size:30px;font-weight:400;margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ihead .ibtns{display:flex;gap:8px;flex:none}.iconbtn{color:var(--muted);display:inline-flex;padding:4px;border-radius:6px}.iconbtn:hover{background:var(--hover);color:var(--fg)}
+.isub{margin:0 0 8px;padding-bottom:16px;border-bottom:1px solid var(--border)}
+.comment.opener>.chead{background:var(--opener);border-bottom-color:var(--opener-b)}.comment.opener{border-color:var(--opener-b)}
+.chead .badge{margin:0 4px}
+.imain .timeline{margin:0 0 8px 0;padding-left:20px;border-left:2px solid var(--border);margin-left:20px}
+.imain .timeline>.comment{margin-left:-22px;position:relative}
+.imain .ev{padding:8px 0;margin-left:-35px}.evi{display:inline-flex;width:28px;height:28px;border-radius:50%;background:var(--bg2);border:2px solid var(--bg);align-items:center;justify-content:center;color:var(--muted);flex:none}
+.evi .ico{fill:currentColor}.ev .avatar{margin-left:4px}
+.ev-closed .evi{background:#8250df;color:#fff}.ev-reopened .evi{background:#1f883d;color:#fff}.ev .evi .ico{fill:currentColor}
+h3.addc{font-size:16px;margin:24px 0 8px}.newcomment .box{margin-bottom:8px}.newcomment .box textarea{margin-bottom:0}
+.cbtns{margin:0 0 24px}
+.iside .sb{padding:0 0 14px;margin-bottom:14px;border-bottom:1px solid var(--border);font-size:13px}
+.iside .sbh{display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:12px;color:var(--muted);margin-bottom:6px}
+.sbgear{background:none;border:0;color:var(--muted);cursor:pointer;padding:2px;border-radius:4px;display:inline-flex}.sbgear:hover{color:var(--link)}
+.sbgear .ico{fill:currentColor}.sbedit{margin:6px 0 8px}.sbedit form.inline{margin:0;display:flex;flex-wrap:wrap;gap:6px}
+.sbedit select,.sbedit input{width:100%}.iside .btn.wide{width:100%;justify-content:center}.iside .sbc p{margin:8px 0 0}
+.iside .sbc form.inline{margin:0}.linkbtn{background:none;border:0;color:var(--link);cursor:pointer;padding:0;font:inherit}
+.iside .actions{display:flex;flex-direction:column;gap:2px;border-bottom:0}
+.iside .act,.iside form.inline .act{display:flex;gap:8px;align-items:center;color:var(--fg);background:none;border:0;padding:5px 0;font:inherit;cursor:pointer;text-decoration:none;width:100%}
+.iside .act:hover{color:var(--link)}.iside .act.red{color:var(--minus)}.iside .act .ico{fill:currentColor}
+.iside form.inline{display:flex;margin:0}
+.mdtab{background:none;border:1px solid transparent;border-radius:6px 6px 0 0;padding:6px 14px;margin:-4px 0 -5px;font:inherit;color:var(--muted);cursor:pointer}
+.mdtab.on{background:var(--bg);border-color:var(--border);border-bottom-color:var(--bg);color:var(--fg)}
+@media (max-width:900px){.issue-grid{grid-template-columns:1fr}}
 .mdbar{display:flex;gap:2px;align-items:center;flex-wrap:wrap;border:1px solid var(--border);border-bottom:0;border-radius:6px 6px 0 0;padding:4px 6px;background:var(--bg2)}
 .mdbar .sep{width:1px;height:18px;background:var(--border);margin:0 4px}.mdbar .grow{flex:1}
 .mdb{background:none;border:1px solid transparent;border-radius:4px;color:var(--fg);min-width:28px;height:26px;padding:0 6px;font:inherit;font-size:13px;cursor:pointer}
@@ -168,7 +195,7 @@ tr.add .x,td.add .x{background:var(--add-ln);border-radius:2px}tr.rem .x,td.rem 
 .mdbar+textarea,.mdbar+textarea+.mdprev{border-top-left-radius:0;border-top-right-radius:0}
 .mdprev{border:1px solid var(--border);border-radius:0 0 6px 6px;padding:8px 12px;margin-bottom:10px;background:var(--bg)}
 .mention-menu{position:absolute;z-index:50;min-width:160px;background:var(--bg);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:4px 0}
-.mention-menu .mi{padding:4px 12px;cursor:pointer;font-size:13px}.mention-menu .mi.on,.mention-menu .mi:hover{background:var(--accent);color:#fff}
+.mention-menu .mi{padding:4px 12px;cursor:pointer;font-size:13px;display:flex;gap:8px;justify-content:space-between}.mention-menu .kind{opacity:.7;font-size:11px}.mention-menu .msep{height:1px;background:var(--border);margin:4px 0}.mention-menu .mi.team{color:var(--team)}.mention-menu .mi.team.on,.mention-menu .mi.team:hover{background:var(--team);color:#fff}a.mention.team{color:var(--team)}.mention-menu .mi.on,.mention-menu .mi:hover{background:var(--accent);color:#fff}
 a.mention{font-weight:600}
 .replies{margin:0 0 0 32px;border-left:2px solid var(--border);padding-left:12px}
 .replies .comment{margin-bottom:8px}.replyform{padding:8px 16px;border-top:1px solid var(--border)}
@@ -255,16 +282,22 @@ JS = r"""
   // Éditeur Markdown : barre d'icônes, aperçu, raccourcis, suggestions @pseudo.
   var USERS=[];try{USERS=JSON.parse((document.getElementById('gws-users')||{}).textContent||'[]')}catch(x){}
   var USERSET={};USERS.forEach(function(u){USERSET[u.toLowerCase()]=u});
+  var TEAMSET={};try{var tm=JSON.parse((document.getElementById('gws-teams')||{}).textContent||'{}');
+    Object.keys(tm).forEach(function(k){TEAMSET[k.toLowerCase()]={n:k,u:tm[k]}})}catch(x){}
   function mentions(root){
-    if(!USERS.length) return;
+    if(!USERS.length&&!Object.keys(TEAMSET).length) return;
     var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),nodes=[],n;
     while((n=w.nextNode())){ if(!n.parentNode.closest('code,pre,a')&&n.nodeValue.indexOf('@')>=0) nodes.push(n) }
     nodes.forEach(function(t){
-      var re=/(^|[^A-Za-z0-9_@\/.])@([A-Za-z0-9][A-Za-z0-9._-]{0,38})/g,s=t.nodeValue,last=0,m,frag=document.createDocumentFragment(),hit=false;
+      var re=/(^|[^A-Za-z0-9_@\/.])@([A-Za-z0-9][A-Za-z0-9._-]{0,38}(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,38})?)/g,s=t.nodeValue,last=0,m,frag=document.createDocumentFragment(),hit=false;
       while((m=re.exec(s))){
-        var name=m[2].replace(/[.]+$/,''),u=USERSET[name.toLowerCase()]; if(!u) continue;
+        var name=m[2].replace(/[.]+$/,''),low=name.toLowerCase(),href=null,cls='mention';
+        if(name.indexOf('/')<0&&USERSET[low]) href='/'+encodeURIComponent(USERSET[low]);
+        else if(TEAMSET[low]){href=TEAMSET[low].u; cls='mention team'}
+        else if(name.indexOf('/')>0&&USERSET[low.split('/')[0]]){name=name.split('/')[0];href='/'+encodeURIComponent(USERSET[name.toLowerCase()])}
+        if(!href) continue;
         var at=m.index+m[1].length; frag.appendChild(document.createTextNode(s.slice(last,at)));
-        var a=document.createElement('a'); a.className='mention'; a.href='/'+encodeURIComponent(u); a.textContent='@'+name;
+        var a=document.createElement('a'); a.className=cls; a.href=href; a.textContent='@'+name;
         frag.appendChild(a); last=at+1+name.length; hit=true;
       }
       if(hit){frag.appendChild(document.createTextNode(s.slice(last))); t.parentNode.replaceChild(frag,t)}
@@ -296,7 +329,7 @@ JS = r"""
     ['☑','Liste de tâches',function(t){lines(t,'- [ ] ')}],['—','Ligne de séparation',function(t){wrap(t,'\n\n---\n\n','','')}],['▦','Tableau',function(t,b){tablePicker(t,b)}],
     ['|'],['@','Mentionner quelqu\'un',function(t){wrap(t,(t.selectionStart&&!/\s/.test(t.value[t.selectionStart-1])?' ':'')+'@','','');showMenu(t)}]];
   var menu=null,menuTa=null,menuIdx=0,menuItems=[];
-  function closeMenu(){if(menu){menu.remove();menu=null;menuTa=null}}
+  function closeMenu(){menuIdx=0;if(menu){menu.remove();menu=null;menuTa=null}}
   function caretXY(ta){
     var d=document.createElement('div'),cs=getComputedStyle(ta);
     ['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingLeft','paddingRight','borderTopWidth','borderLeftWidth','boxSizing','whiteSpace','wordWrap'].forEach(function(p){d.style[p]=cs[p]});
@@ -304,17 +337,22 @@ JS = r"""
     d.textContent=ta.value.slice(0,ta.selectionStart); var sp=document.createElement('span'); sp.textContent='\u200b'; d.appendChild(sp);
     document.body.appendChild(d); var r={x:sp.offsetLeft,y:sp.offsetTop+sp.offsetHeight}; d.remove(); return r;
   }
-  function token(ta){var m=/(^|[\s(\[])@([A-Za-z0-9._-]{0,39})$/.exec(ta.value.slice(0,ta.selectionStart));return m?m[2]:null}
+  function token(ta){var m=/(^|[\s(\[])@([A-Za-z0-9._\/-]{0,79})$/.exec(ta.value.slice(0,ta.selectionStart));return m?m[2]:null}
   function showMenu(ta){
     var list=[];try{list=JSON.parse(ta.getAttribute('data-mentions')||'[]')}catch(x){}
+    list=list.map(function(x){return typeof x==='string'?{v:x}:x});
     var q=token(ta); if(q===null||!list.length){closeMenu();return}
-    var ql=q.toLowerCase(),a=list.filter(function(u){return u.toLowerCase().indexOf(ql)===0}),
-        b=list.filter(function(u){return u.toLowerCase().indexOf(ql)>0});
-    menuItems=a.concat(b).slice(0,8); if(!menuItems.length){closeMenu();return}
+    var ql=q.toLowerCase(),a=list.filter(function(u){return u.v.toLowerCase().indexOf(ql)===0}),
+        b=list.filter(function(u){return u.v.toLowerCase().indexOf(ql)>0});
+    var all=a.concat(b),tms=all.filter(function(u){return u.t}),ppl=all.filter(function(u){return !u.t});
+    menuItems=tms.slice(0,5).concat(ppl.slice(0,8)); if(!menuItems.length){closeMenu();return}
     if(!menu){menu=document.createElement('div');menu.className='mention-menu';document.body.appendChild(menu)}
     menuTa=ta; menuIdx=Math.min(menuIdx,menuItems.length-1);
-    menu.innerHTML=''; menuItems.forEach(function(u,i){var it=document.createElement('div');it.className='mi'+(i===menuIdx?' on':'');
-      it.textContent='@'+u; it.addEventListener('mousedown',function(ev){ev.preventDefault();pick(u)}); menu.appendChild(it)});
+    menu.innerHTML=''; menuItems.forEach(function(u,i){
+      if(i>0&&!u.t&&menuItems[i-1].t){var sp=document.createElement('div');sp.className='msep';menu.appendChild(sp)}
+      var it=document.createElement('div');it.className='mi'+(u.t?' team':'')+(i===menuIdx?' on':'');
+      it.textContent='@'+u.v; if(u.t){var k=document.createElement('span');k.className='kind';k.textContent='équipe';it.appendChild(k)}
+      it.addEventListener('mousedown',function(ev){ev.preventDefault();pick(u.v)}); menu.appendChild(it)});
     var r=ta.getBoundingClientRect(),c=caretXY(ta);
     menu.style.left=(window.scrollX+r.left+Math.min(c.x,ta.clientWidth-160))+'px';
     menu.style.top=(window.scrollY+r.top+c.y-ta.scrollTop+4)+'px';
@@ -325,11 +363,11 @@ JS = r"""
   }
   document.addEventListener('click',function(ev){if(menu&&!menu.contains(ev.target)) closeMenu()});
 
-  var pick=null;
-  function closePick(){if(pick){pick.remove();pick=null}}
+  var tblPick=null;
+  function closePick(){if(tblPick){tblPick.remove();tblPick=null}}
   function tablePicker(ta,btn){
-    if(pick){closePick();return}
-    pick=document.createElement('div'); pick.className='tbl-pick';
+    if(tblPick){closePick();return}
+    tblPick=document.createElement('div'); tblPick.className='tbl-pick';
     var g=document.createElement('div'), lbl=document.createElement('div'); g.className='g'; lbl.className='lbl'; lbl.textContent='Choisir la taille';
     var cells=[];
     for(var r=1;r<=8;r++) for(var c=1;c<=8;c++) (function(r,c){
@@ -339,8 +377,8 @@ JS = r"""
       d.addEventListener('click',function(ev){ev.stopPropagation();closePick();insertTable(ta,c,r)});
       cells.push({el:d,r:r,c:c}); g.appendChild(d);
     })(r,c);
-    pick.appendChild(g); pick.appendChild(lbl); document.body.appendChild(pick);
-    var rc=btn.getBoundingClientRect(); pick.style.left=(window.scrollX+rc.left)+'px'; pick.style.top=(window.scrollY+rc.bottom+4)+'px';
+    tblPick.appendChild(g); tblPick.appendChild(lbl); document.body.appendChild(tblPick);
+    var rc=btn.getBoundingClientRect(); tblPick.style.left=(window.scrollX+rc.left)+'px'; tblPick.style.top=(window.scrollY+rc.bottom+4)+'px';
   }
   function insertTable(ta,cols,rows){
     var h=[],sep=[],row=[];
@@ -350,9 +388,21 @@ JS = r"""
     ta.value=before+pre+t+v.slice(ta.selectionEnd);
     var a=s+pre.length+2; ta.selectionStart=a; ta.selectionEnd=a+9; fire(ta);
   }
-  document.addEventListener('click',function(ev){if(pick&&!pick.contains(ev.target)) closePick()});
+  document.addEventListener('click',function(ev){if(tblPick&&!tblPick.contains(ev.target)) closePick()});
   document.addEventListener('keydown',function(ev){if(ev.key==='Escape') closePick()});
   // Répondre : ouvre le formulaire du fil, prépare @auteur pour une réponse à une réponse.
+  document.querySelectorAll('[data-toggle]').forEach(function(b){
+    b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-toggle'));
+      if(t){t.hidden=!t.hidden; var f=t.querySelector('select,input:not([type=hidden])'); if(!t.hidden&&f) f.focus()}});
+  });
+  document.querySelectorAll('[data-copylink]').forEach(function(b){
+    b.addEventListener('click',function(ev){ev.preventDefault();
+      var u=location.origin+b.getAttribute('data-copylink'),o=b.innerHTML;
+      var done=function(){b.lastChild.textContent=' Lien copié ✓';setTimeout(function(){b.innerHTML=o},1500)};
+      if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(u).then(done)}
+      else{var t=document.createElement('textarea');t.value=u;document.body.appendChild(t);t.select();
+        try{document.execCommand('copy');done()}catch(x){} t.remove()}});
+  });
   document.querySelectorAll('[data-reply]').forEach(function(b){
     b.addEventListener('click',function(){
       var f=document.getElementById(b.getAttribute('data-reply')); if(!f) return;
@@ -380,26 +430,32 @@ JS = r"""
   });
   document.querySelectorAll('textarea.md').forEach(function(ta){
     var bar=document.createElement('div'); bar.className='mdbar';
+    // Onglets Écrire / Aperçu à gauche, outils à droite.
+    var tw=document.createElement('button'), tp=document.createElement('button');
+    tw.type=tp.type='button'; tw.className='mdtab on'; tp.className='mdtab'; tw.textContent='Écrire'; tp.textContent='Aperçu';
+    bar.appendChild(tw); bar.appendChild(tp);
+    var g=document.createElement('span'); g.className='grow'; bar.appendChild(g);
     TOOLS.forEach(function(tl){
       if(tl[0]==='|'){var s=document.createElement('span');s.className='sep';bar.appendChild(s);return}
       var b=document.createElement('button'); b.type='button'; b.className='mdb'; b.innerHTML=tl[0]; b.title=tl[1];
       b.addEventListener('click',function(ev){ev.stopPropagation();tl[2](ta,b)}); bar.appendChild(b);
     });
-    var g=document.createElement('span'); g.className='grow'; bar.appendChild(g);
-    var pv=document.createElement('button'); pv.type='button'; pv.className='mdb'; pv.textContent='Aperçu'; bar.appendChild(pv);
     var prev=document.createElement('div'); prev.className='mdprev'; prev.style.display='none';
-    pv.addEventListener('click',function(){
-      var on=prev.style.display==='none';
-      if(on){renderMd(ta.value||'*Rien à prévisualiser.*',prev); prev.style.minHeight=ta.offsetHeight+'px'}
-      prev.style.display=on?'':'none'; ta.style.display=on?'none':''; pv.textContent=on?'Écrire':'Aperçu';
-      bar.querySelectorAll('.mdb').forEach(function(x){if(x!==pv) x.disabled=on});
-    });
+    function mode(preview){
+      if(preview){renderMd(ta.value||'*Rien à prévisualiser.*',prev); prev.style.minHeight=ta.offsetHeight+'px'}
+      prev.style.display=preview?'':'none'; ta.style.display=preview?'none':'';
+      tw.classList.toggle('on',!preview); tp.classList.toggle('on',preview);
+      bar.querySelectorAll('.mdb').forEach(function(x){x.disabled=preview});
+      if(!preview) ta.focus();
+    }
+    tw.addEventListener('click',function(){mode(false)}); tp.addEventListener('click',function(){mode(true)});
+    if(ta.form) ta.form.addEventListener('submit',function(){ if(ta.style.display==='none') mode(false) });
     ta.parentNode.insertBefore(bar,ta); ta.parentNode.insertBefore(prev,ta.nextSibling);
     ta.addEventListener('input',function(){showMenu(ta)});
     ta.addEventListener('keydown',function(ev){
       if(menu&&menuTa===ta){
         if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();menuIdx=(menuIdx+(ev.key==='ArrowDown'?1:menuItems.length-1))%menuItems.length;showMenu(ta);return}
-        if(ev.key==='Enter'||ev.key==='Tab'){ev.preventDefault();pick(menuItems[menuIdx]);return}
+        if(ev.key==='Enter'||ev.key==='Tab'){ev.preventDefault();pick(menuItems[menuIdx].v);return}
         if(ev.key==='Escape'){ev.preventDefault();closeMenu();return}
       }
       if(ev.ctrlKey||ev.metaKey){var k=ev.key.toLowerCase();
@@ -437,7 +493,9 @@ def users_json():
     if not getattr(REQ, "user", None):
         return ""
     names = json.dumps([u["username"] for u in list_users(True)]).replace("<", "\\u003c")
-    return f'<script type="application/json" id="gws-users">{names}</script>'
+    teams = json.dumps(visible_teams()).replace("<", "\\u003c")
+    return (f'<script type="application/json" id="gws-users">{names}</script>'
+            f'<script type="application/json" id="gws-teams">{teams}</script>')
 
 
 def md_textarea(field="body", rows=5, placeholder="", value="", users=(), required=False):
@@ -491,7 +549,10 @@ def repo_header(name, tab, ref=None):
     try:
         counts["pulls"] = pr_counts(name)[0]
         with db() as con:
-            counts["issues"] = con.execute("SELECT COUNT(*) FROM issues WHERE repo=? AND state='open'", (name,)).fetchone()[0]
+            u = REQ.user["username"] if getattr(REQ, "user", None) else ""
+            counts["issues"] = con.execute(  # les notes privées ne comptent que pour leur auteur et les administrateurs
+                "SELECT COUNT(*) FROM issues WHERE repo=? AND state='open' AND (private=0 OR author=? OR ?)",
+                (name, u, 1 if acc().admin else 0)).fetchone()[0]
     except sqlite3.Error:
         pass
     t = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{i}{lbl}'

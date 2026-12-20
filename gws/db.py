@@ -143,8 +143,15 @@ CREATE TABLE IF NOT EXISTS issues(
   updated TEXT NOT NULL,
   closed_at TEXT,
   closed_by TEXT,
+  milestone TEXT NOT NULL DEFAULT '',
+  private INTEGER NOT NULL DEFAULT 0,
   UNIQUE(repo, number));
 CREATE INDEX IF NOT EXISTS issues_repo_state ON issues(repo, state);
+CREATE TABLE IF NOT EXISTS issue_subs(
+  issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sub INTEGER NOT NULL,
+  PRIMARY KEY(issue_id, user_id));
 CREATE TABLE IF NOT EXISTS issue_events(
   id INTEGER PRIMARY KEY,
   issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
@@ -197,6 +204,11 @@ def db():
             con.execute("ALTER TABLE issue_events ADD COLUMN edited TEXT")
         if "deleted" not in cols:
             con.execute("ALTER TABLE issue_events ADD COLUMN deleted TEXT")
+        icols = {r[1] for r in con.execute("PRAGMA table_info(issues)")}
+        if "milestone" not in icols:
+            con.execute("ALTER TABLE issues ADD COLUMN milestone TEXT NOT NULL DEFAULT ''")
+        if "private" not in icols:
+            con.execute("ALTER TABLE issues ADD COLUMN private INTEGER NOT NULL DEFAULT 0")
         if "notify" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:
             con.execute("ALTER TABLE users ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
         con.commit()

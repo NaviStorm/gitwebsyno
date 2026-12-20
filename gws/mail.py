@@ -20,7 +20,7 @@ from .db import db, kv_get, kv_set, now_iso, public_url
 
 SECURITY = {"starttls": "STARTTLS (port 587)", "ssl": "SSL/TLS (port 465)", "none": "Aucun chiffrement (port 25)"}
 DEFAULT_PORT = {"starttls": 587, "ssl": 465, "none": 25}
-MENTION_RE = re.compile(r"(?:^|[^A-Za-z0-9_@/.])@([A-Za-z0-9][A-Za-z0-9._-]{0,38})")
+MENTION_RE = re.compile(r"(?:^|[^A-Za-z0-9_@/.])@([A-Za-z0-9][A-Za-z0-9._-]{0,38}(?:/[A-Za-z0-9][A-Za-z0-9._-]{0,38})?)")
 
 
 # --------------------------------------------------------------------------- réglages
@@ -227,13 +227,51 @@ def _recipients(repo, usernames, actor):
     return out, skipped
 
 
+def _expand_teams(repo, people, reasons):
+    """Remplace les équipes (@équipe, @org/équipe, ou « team:<id> » pour une demande assignée) par leurs membres.
+    Seules les équipes qui ont accès au dépôt comptent ; un compte du même nom passe avant une équipe."""
+    from .accounts import team_label, team_member_names, teams_with_access
+    teams = teams_with_access(repo)
+    if not teams:
+        return set(people)
+    by_label = {team_label(t).lower(): t for t in teams}
+    by_id = {f"team:{t['id']}": t for t in teams}
+    with db() as con:
+        users = {r[0].lower() for r in con.execute("SELECT username FROM users")}
+    out = set()
+    for p in people:
+        pl = (p or "").lower()
+        t = by_id.get(pl) or (by_label.get(pl) if pl not in users else None)
+        if not t:
+            out.add(p)
+            continue
+        label, why = team_label(t), reasons.get(pl, "")
+        if "était assign" in why:
+            why = f"cette demande était assignée à votre équipe {label}"
+        elif "assign" in why:
+            why = f"cette demande est assignée à votre équipe {label}"
+        elif "mentionn" in why:
+            why = f"votre équipe {label} est mentionnée"
+        else:
+            why = f"vous faites partie de l'équipe {label}"
+        for m in team_member_names(t["id"]):
+            out.add(m)
+            reasons.setdefault(m.lower(), why)
+    return out
+
+
 def _excerpt(text, n=1500):
     text = (text or "").strip()
     return text if len(text) <= n else text[:n].rstrip() + "…"
 
 
-def _notify(repo, kind_label, number, title, link, thread, lines, people, actor, reasons=None):
+def _notify(repo, kind_label, number, title, link, thread, lines, people, actor, reasons=None, exclude=()):
+    reasons = {k.lower(): v for k, v in (reasons or {}).items()}
+    people = _expand_teams(repo, people, reasons)
     rcpt, skipped = _recipients(repo, people, actor)
+    for u in [u for u in rcpt if u.lower() in exclude]:
+        del rcpt[u]
+        skipped.append(f"{u} : désabonné(e) de cette {kind_label}")
     what = f"{repo} #{number}"
     if not rcpt:
         msg = f"{what} : aucun destinataire" + (" (" + " ; ".join(skipped) + ")" if skipped else
@@ -241,7 +279,6 @@ def _notify(repo, kind_label, number, title, link, thread, lines, people, actor,
         print("Notification : " + msg, flush=True)
         _note_status(None, msg)
         return
-    reasons = {k.lower(): v for k, v in (reasons or {}).items()}
     msgs = []
     for user, (addr, name) in rcpt.items():
         why = reasons.get(user.lower(), f"vous participez à cette {kind_label}")
@@ -262,7 +299,8 @@ def _later(fn, *args):
 # Demandes (issues)
 
 ISSUE_VERB = {"comment": "a commenté", "closed": "a fermé la demande", "reopened": "a rouvert la demande",
-              "assigned": "vous a assigné la demande", "opened": "a ouvert la demande"}
+              "assigned": "vous a assigné la demande", "unassigned": "vous a retiré l'assignation de la demande",
+              "opened": "a ouvert la demande"}
 
 
 def notify_issue(issue_id, kind, actor, body=""):
@@ -273,8 +311,8 @@ def notify_issue(issue_id, kind, actor, body=""):
 def _notify_issue(issue_id, kind, actor, body):
     with db() as con:
         i = con.execute("SELECT * FROM issues WHERE id=?", (issue_id,)).fetchone()
-        if not i:
-            return
+        if not i or i["private"]:
+            return  # note privée : personne d'autre n'est prévenu
         i = dict(i)
         commenters = {r["author"] for r in con.execute(
             "SELECT DISTINCT author FROM issue_events WHERE issue_id=? AND kind='comment'", (issue_id,))}
@@ -284,6 +322,8 @@ def _notify_issue(issue_id, kind, actor, body):
         if not body:
             return
         people, reasons = {body}, {body: "cette demande vous est assignée"}
+    elif kind == "unassigned":
+        people, reasons = {body}, {body: "cette demande vous était assignée"}
     elif kind == "opened":
         people = ment | {i["assignee"]}
         reasons.setdefault(i["assignee"].lower(), "cette demande vous est assignée")
@@ -291,12 +331,24 @@ def _notify_issue(issue_id, kind, actor, body):
         people = ment | {i["author"], i["assignee"]} | commenters
         reasons.setdefault(i["author"].lower(), "vous avez ouvert cette demande")
         reasons.setdefault(i["assignee"].lower(), "cette demande vous est assignée")
+    # Abonnements : « S'abonner » ajoute, « Se désabonner » retire (sauf mention directe ou assignation).
+    with db() as con:
+        subs = {r["username"]: r["sub"] for r in con.execute(
+            "SELECT u.username, s.sub FROM issue_subs s JOIN users u ON u.id=s.user_id WHERE s.issue_id=?", (issue_id,))}
+    exclude = set()
+    if kind not in ("assigned", "unassigned"):
+        people = set(people)
+        for u, on in subs.items():
+            if on:
+                people.add(u)
+                reasons.setdefault(u.lower(), "vous êtes abonné(e) à cette demande")
+        exclude = {u.lower() for u, on in subs.items() if not on} - ment
     link = public_url() + url(i["repo"], f"issue/{i['number']}")
     lines = [f"{actor or 'Quelqu’un'} {ISSUE_VERB[kind]} « {i['title']} » (#{i['number']}) dans {i['repo']}."]
     if body and kind in ("comment", "opened"):
         lines += ["", _excerpt(body)]
     _notify(i["repo"], "demande", i["number"], i["title"], link, f"<issue-{i['id']}@gitwebsyno>",
-            lines, people, actor, reasons)
+            lines, people, actor, reasons, exclude)
 
 
 # Pull requests

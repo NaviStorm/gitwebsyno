@@ -10,7 +10,8 @@ from .config import REQ
 from .db import _db_write, db, now_iso
 from .gitrepo import review_required
 from .accounts import (
-    acc, Access, get_user, me, merge_denied, need_repo, repo_access_list, review_status, team_label, teams_for_repo)
+    acc, Access, get_user, me, merge_denied, need_repo, repo_access_list, review_status, team_label, teams_for_repo,
+    teams_with_access)
 from .prs import (
     comment_counts, do_merge, mark_closed, mark_merged, merge_check, pr_counts, pr_create, pr_event,
     pr_events, pr_get, pr_list, pr_open_for, pr_shas, pr_update, pr_url)
@@ -222,7 +223,8 @@ def merge_box(name, repo, pr):
 
 
 def mention_users(name):
-    return [p["username"] for p in repo_access_list(name)]
+    return ([p["username"] for p in repo_access_list(name)]
+            + [{"v": team_label(t), "t": 1} for t in teams_with_access(name)])
 
 
 REVIEW_STATE = {"pending": ("en attente", ""), "approved": ("approuvée", "green"), "changes": ("modifications demandées", "red")}

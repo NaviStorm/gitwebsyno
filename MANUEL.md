@@ -308,23 +308,33 @@ git remote set-url origin ssh://git@mon-nas.example:2222/novaos/novaos.git
 Onglet **Demandes** d'un dépôt : bugs, idées, tâches. Chaque demande a un numéro (`#1`, `#2`…), un titre, une description en Markdown, des commentaires, des étiquettes et une personne assignée.
 
 - **Nouvelle demande** : titre, description, étiquettes séparées par des virgules (`bug, idée, urgent`), personne assignée (parmi celles qui ont au moins le rôle Demandes).
-- **Page d'une demande** : description, historique (commentaires, fermeture, réouverture, changements de titre, d'étiquettes, d'assignation), boutons **Modifier**, **Assigner**, **Changer les étiquettes**, **Fermer la demande** / **Rouvrir**.
-- **Liste** : ouvertes ou fermées, filtre par texte, clic sur une étiquette pour ne voir que les demandes qui la portent.
-- **Supprimer** (zone danger en bas de la demande) : réservé aux propriétaires du dépôt. La suppression efface aussi les commentaires et reste inscrite dans l'historique des accès du dépôt.
+- **Page d'une demande** (présentée comme sur GitHub) :
+  - en haut, le titre et son numéro, le bouton **Modifier** (titre et description ; aussi accessible par le crayon à côté du titre et par **✎ Modifier** dans l'en-tête de la description), le bouton **Nouvelle demande**, puis l'état (Ouverte / Fermée), l'auteur et le nombre de commentaires ;
+  - à gauche, la description (encadrée en bleu, comme chaque message de l'auteur de la demande), puis le fil : commentaires et événements (« X s'est assigné(e) la demande », « a changé les étiquettes », « a ajouté la demande au jalon v1.0 », « a fermé la demande »…), chacun avec son icône ;
+  - en bas, **Ajouter un commentaire** : onglets **Écrire** / **Aperçu**, barre Markdown, puis les boutons **Fermer la demande** (ou **Rouvrir la demande**) et **Commenter**. Un texte saisi avant de cliquer sur Fermer est publié comme commentaire, puis la demande est fermée ;
+  - à droite, une colonne : **Assignée à** (la roue dentée ouvre la liste ; lien **s'assigner** si personne n'est assigné), **Étiquettes**, **Jalon**, **Notifications**, **Participants**, puis **Copier le lien**, **Nouvelle demande** et, pour les propriétaires, **Supprimer la demande**. Sur un écran étroit, la colonne passe sous le fil.
+- **Jalon** : un nom libre (`v1.0`, `Sprint 3`…), proposé parmi les jalons déjà utilisés dans le dépôt. Il s'affiche dans la liste ; un clic dessus ne montre que les demandes de ce jalon. Laisser vide pour retirer le jalon.
+- **Notifications** : tu reçois les e-mails d'une demande si tu l'as ouverte, si tu y as écrit, si elle t'est assignée ou si tu y es mentionné. **S'abonner** permet de suivre une demande sans y participer ; **Se désabonner** coupe ces e-mails (une @mention ou une assignation te prévient quand même).
+- **Participants** : l'auteur et toutes les personnes qui ont commenté.
+- **Note privée** : case « Note privée » à la création. La demande (badge jaune **🔒 Privée**) n'est visible que par son auteur et par les **administrateurs** de gitwebsyno ; les propriétaires du dépôt et les autres membres ne la voient ni dans la liste, ni dans le compteur, ni par son adresse (page introuvable). Pas d'e-mail, pas d'@mention proposée, pas d'assignation. L'auteur (ou un administrateur) la modifie, la commente, la ferme et peut la **supprimer** lui-même ; cette suppression n'apparaît pas dans l'historique des accès. **Rendre publique** (colonne de droite, « Visibilité ») la montre à tous ceux qui ont accès au dépôt ; l'inverse n'est pas possible. Les numéros sont communs à toutes les demandes : les autres voient un trou dans la numérotation. La note n'est pas chiffrée : elle reste lisible dans la base SQLite sur le NAS.
+- **Liste** : ouvertes ou fermées, filtre par texte, clic sur une étiquette ou un jalon pour ne voir que les demandes qui le portent.
+- **Supprimer** (**Supprimer la demande**, en bas de la colonne de droite) : réservé aux propriétaires du dépôt. La suppression efface aussi les commentaires et reste inscrite dans l'historique des accès du dépôt.
 - Dépôt archivé : les demandes restent visibles, en lecture seule.
 - **Répondre** : bouton **↩ Répondre** dans l'en-tête de la description, de chaque commentaire et de chaque réponse (et en bas de chaque fil). Les réponses s'affichent en retrait, comme un fil. Répondre à une réponse ajoute au même fil et prépare `@auteur`. **Commenter** (en bas de page) ajoute un nouveau commentaire, hors fil.
 - **Modifier un commentaire** : bouton **✎ Modifier** sur tes propres commentaires et réponses (quel que soit ton rôle). Le texte modifié porte la mention « (modifié) ». Seul l'auteur peut modifier un commentaire. La description de la demande se modifie avec le bouton **Modifier** en haut de page (rôle Demandes ou plus).
 - **Supprimer un commentaire** : bouton **🗑 Supprimer** (avec confirmation), visible par l'auteur du commentaire et par les administrateurs, et par personne d'autre. Un commentaire qui a des réponses est remplacé par « Commentaire supprimé… » pour garder le fil. La suppression du commentaire de quelqu'un d'autre par un administrateur est inscrite dans l'historique des accès du dépôt.
 
 ### Écrire : barre Markdown et @mentions
-Toutes les zones de saisie (demandes, commentaires, réponses, pull requests) ont une barre d'icônes : titre, gras, italique, barré, citation, code, bloc de code, lien, liste à puces, liste numérotée, liste de tâches, séparateur, **tableau** (une grille permet de choisir le nombre de colonnes et de lignes), mention. Le bouton **Aperçu** affiche le rendu avant d'envoyer (**Écrire** pour revenir). Raccourcis : Cmd/Ctrl+B (gras), Cmd/Ctrl+I (italique), Cmd/Ctrl+K (lien), Cmd/Ctrl+Entrée (envoyer).
+Toutes les zones de saisie (demandes, commentaires, réponses, pull requests) ont une barre d'icônes : titre, gras, italique, barré, citation, code, bloc de code, lien, liste à puces, liste numérotée, liste de tâches, séparateur, **tableau** (une grille permet de choisir le nombre de colonnes et de lignes), mention. Les onglets **Écrire** / **Aperçu**, à gauche de la barre, affichent le rendu avant d'envoyer ; on peut envoyer directement depuis l'aperçu. Raccourcis : Cmd/Ctrl+B (gras), Cmd/Ctrl+I (italique), Cmd/Ctrl+K (lien), Cmd/Ctrl+Entrée (envoyer).
 
-Tape **@** : la liste des personnes qui ont accès au dépôt s'affiche et se filtre au fil de la frappe. Flèches pour choisir, Entrée ou Tab pour insérer, Échap pour fermer. Dans le texte affiché, chaque `@pseudo` d'un compte existant devient un lien vers son espace.
+Tape **@** : la liste s'affiche et se filtre au fil de la frappe. D'abord les **équipes** qui ont accès au dépôt (en violet), puis un séparateur, puis les **personnes**. Clic, ou flèches puis Entrée ou Tab, pour insérer ; Échap pour fermer. Dans le texte affiché, chaque `@pseudo` devient un lien vers son espace, et chaque `@équipe` (ou `@organisation/équipe`) un lien violet vers la page de l'équipe.
+
+Mentionner une équipe envoie un e-mail à **tous ses membres** (s'ils ont une adresse et les notifications activées). Une demande peut aussi être **assignée à une équipe** qui a accès au dépôt (liste « Assignée à ») : tous ses membres sont alors prévenus. Quand l'assignation change ou est retirée, l'ancien assigné (la personne, ou chaque membre de l'équipe) reçoit aussi un e-mail.
 
 | Action | Lecture | Demandes | Écriture | Propriétaire |
 |---|---|---|---|---|
 | Voir, commenter | ✓ | ✓ | ✓ | ✓ |
-| Créer, modifier, assigner, étiqueter, fermer, rouvrir | | ✓ | ✓ | ✓ |
+| Créer, modifier, assigner, étiqueter, jalon, fermer, rouvrir | | ✓ | ✓ | ✓ |
 | Supprimer | | | | ✓ |
 
 ---

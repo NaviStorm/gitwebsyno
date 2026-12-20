@@ -310,23 +310,33 @@ git remote set-url origin ssh://git@my-nas.example:2222/novaos/novaos.git
 A repository's **Demandes** (issues) tab: bugs, ideas, tasks. Each issue has a number (`#1`, `#2`…), a title, a Markdown description, comments, labels and an assignee.
 
 - **Nouvelle demande** (new issue): title, description, comma-separated labels (`bug, idea, urgent`), assignee (among people with at least the Demandes role).
-- **Issue page**: description, history (comments, closing, reopening, title, label and assignee changes), **Modifier** (edit), **Assigner** (assign), **Changer les étiquettes** (change labels), **Fermer la demande** (close) / **Rouvrir** (reopen) buttons.
-- **List**: open or closed, text filter, click a label to show only the issues that carry it.
-- **Delete** (danger zone at the bottom of the issue): repository owners only. Deleting also removes the comments and is recorded in the repository's access history.
+- **Issue page** (laid out like GitHub):
+  - at the top, the title and its number, the **Modifier** (edit) button for the title and description (also reachable from the pencil next to the title and from **✎ Modifier** in the description header), the **Nouvelle demande** (new issue) button, then the state (Ouverte / Fermée, open / closed), the author and the number of comments;
+  - on the left, the description (framed in blue, like every message from the issue's author), then the thread: comments and events ("X s'est assigné(e) la demande" (assigned themselves), label changes, "a ajouté la demande au jalon v1.0" (added to milestone v1.0), closing…), each with its icon;
+  - at the bottom, **Ajouter un commentaire** (add a comment): **Écrire** / **Aperçu** (write / preview) tabs, the Markdown toolbar, then the **Fermer la demande** (close; or **Rouvrir la demande**, reopen) and **Commenter** (comment) buttons. Text typed before clicking Close is posted as a comment, then the issue is closed;
+  - on the right, a sidebar: **Assignée à** (assignee; the gear opens the list, and a **s'assigner** (assign yourself) link appears when nobody is assigned), **Étiquettes** (labels), **Jalon** (milestone), **Notifications**, **Participants**, then **Copier le lien** (copy link), **Nouvelle demande** and, for owners, **Supprimer la demande** (delete). On a narrow screen the sidebar moves below the thread.
+- **Milestone** (Jalon): a free name (`v1.0`, `Sprint 3`…), suggested from the milestones already used in the repository. It shows in the list; clicking it shows only that milestone's issues. Leave it empty to remove the milestone.
+- **Notifications**: you get an issue's e-mails if you opened it, wrote in it, are assigned to it or are mentioned in it. **S'abonner** (subscribe) follows an issue without taking part; **Se désabonner** (unsubscribe) stops those e-mails (an @mention or an assignment still reaches you).
+- **Participants**: the author and everyone who commented.
+- **Private note**: "Note privée" checkbox when creating an issue. The issue (yellow **🔒 Privée** badge) is visible only to its author and to gitwebsyno **administrators**; repository owners and other members don't see it in the list, in the counter, or at its address (page not found). No e-mail, no @mention suggestions, no assignee. The author (or an administrator) edits, comments, closes and can **delete** it; that deletion is not recorded in the access history. **Rendre publique** (make public; right-hand sidebar, "Visibilité") shows it to everyone with access to the repository; it can't be made private again. Numbers are shared by all issues, so others see a gap in the numbering. The note isn't encrypted: it stays readable in the SQLite database on the NAS.
+- **List**: open or closed, text filter, click a label or a milestone to show only the issues that carry it.
+- **Delete** (**Supprimer la demande**, at the bottom of the right-hand sidebar): repository owners only. Deleting also removes the comments and is recorded in the repository's access history.
 - Archived repository: issues stay visible, read-only.
 - **Replying**: **↩ Répondre** (reply) button in the header of the description, of each comment and of each reply (and at the bottom of each thread). Replies are shown indented, as a thread. Replying to a reply adds to the same thread and pre-fills `@author`. **Commenter** (comment, at the bottom of the page) adds a new comment, outside any thread.
 - **Editing a comment**: **✎ Modifier** (edit) button on your own comments and replies (whatever your role). The edited text is marked "(modifié)" (edited). Only the author can edit a comment. The issue description is edited with the **Modifier** button at the top of the page (Demandes role or higher).
 - **Deleting a comment**: **🗑 Supprimer** (delete) button (with confirmation), shown to the comment's author and to administrators, and to nobody else. A comment that has replies is replaced by "Commentaire supprimé…" (comment deleted) so the thread is kept. When an administrator deletes someone else's comment, it is recorded in the repository's access history.
 
 ### Writing: Markdown toolbar and @mentions
-Every text box (issues, comments, replies, pull requests) has an icon toolbar: heading, bold, italic, strikethrough, quote, code, code block, link, bulleted list, numbered list, task list, divider, **table** (a grid lets you pick the number of columns and rows), mention. The **Aperçu** (preview) button shows the result before sending (**Écrire**, write, to go back). Shortcuts: Cmd/Ctrl+B (bold), Cmd/Ctrl+I (italic), Cmd/Ctrl+K (link), Cmd/Ctrl+Enter (send).
+Every text box (issues, comments, replies, pull requests) has an icon toolbar: heading, bold, italic, strikethrough, quote, code, code block, link, bulleted list, numbered list, task list, divider, **table** (a grid lets you pick the number of columns and rows), mention. The **Écrire** / **Aperçu** (write / preview) tabs, on the left of the toolbar, show the result before sending; you can send straight from the preview. Shortcuts: Cmd/Ctrl+B (bold), Cmd/Ctrl+I (italic), Cmd/Ctrl+K (link), Cmd/Ctrl+Enter (send).
 
-Type **@**: the list of people with access to the repository appears and narrows as you type. Arrows to choose, Enter or Tab to insert, Esc to close. In displayed text, each `@username` of an existing account becomes a link to their space.
+Type **@**: the list appears and narrows as you type. First the **teams** with access to the repository (in purple), then a separator, then the **people**. Click, or arrows then Enter or Tab, to insert; Esc to close. In displayed text, each `@username` becomes a link to their space, and each `@team` (or `@organization/team`) a purple link to the team page.
+
+Mentioning a team emails **all its members** (if they have an address and notifications on). An issue can also be **assigned to a team** with access to the repository (the "Assignée à" list): all its members are then notified. When the assignment changes or is removed, the previous assignee (the person, or each member of the team) is emailed too.
 
 | Action | Lecture (read) | Demandes (issues) | Écriture (write) | Propriétaire (owner) |
 |---|---|---|---|---|
 | View, comment | ✓ | ✓ | ✓ | ✓ |
-| Create, edit, assign, label, close, reopen | | ✓ | ✓ | ✓ |
+| Create, edit, assign, label, milestone, close, reopen | | ✓ | ✓ | ✓ |
 | Delete | | | | ✓ |
 
 ---
