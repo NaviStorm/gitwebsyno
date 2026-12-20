@@ -783,3 +783,36 @@ def rule_labels(name):
     out = {"": "Tous les membres en écriture", "owners": "Les propriétaires du dépôt seulement"}
     out.update({f"team:{t['id']}": f"L'équipe {team_label(t)}" for t in teams_for_repo(name)})
     return out
+
+
+def teams_with_access(name):
+    """Équipes qui ont accès au dépôt : ajoutées au dépôt, ou équipes de son organisation avec un rôle sur toute
+    l'organisation. [{id, org, name, level}]"""
+    ns = repo_ns(name)
+    out = {}
+    with db() as con:
+        for t in con.execute("SELECT t.*, rt.role AS r FROM repo_teams rt JOIN teams t ON t.id=rt.team_id WHERE rt.repo=?", (name,)):
+            out[t["id"]] = dict(t, level=ROLES.get(t["r"], 0))
+        if ns and ns_kind(ns) == "org":
+            for t in con.execute("SELECT t.*, t.role AS r FROM teams t WHERE t.org=? AND t.role!=''", (ns,)):
+                lvl = ROLES.get(t["r"], 0)
+                if lvl > out.get(t["id"], {}).get("level", 0):
+                    out[t["id"]] = dict(t, level=lvl)
+    return sorted(out.values(), key=lambda t: team_label(t).lower())
+
+
+def team_member_names(team_id):
+    with db() as con:
+        return [r["username"] for r in con.execute(
+            "SELECT u.username FROM team_members m JOIN users u ON u.id=m.user_id WHERE m.team_id=? AND u.active=1 "
+            "ORDER BY u.username COLLATE NOCASE", (team_id,))]
+
+
+def visible_teams():
+    """Équipes que l'utilisateur connecté peut voir : {libellé: adresse} (pour les liens @équipe)."""
+    a = acc()
+    if not a.user:
+        return {}
+    with db() as con:
+        rows = [dict(r) for r in con.execute("SELECT org, name FROM teams")]
+    return {team_label(t): team_url(t) for t in rows if not t["org"] or a.sees_org(t["org"])}

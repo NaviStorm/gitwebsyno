@@ -4,14 +4,15 @@ Droits : Lecture = voir et commenter ; Demandes, Écriture = aussi créer, modif
 Propriétaire = aussi supprimer.
 """
 import re
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from .config import e, NotFound, redirect, REQ, url
 from .db import _db_write, db, now_iso
 from .gitrepo import is_archived
-from .accounts import acc, audit, ISSUES, me, need_repo, repo_access_list
+from .accounts import (
+    acc, audit, ISSUES, me, need_repo, repo_access_list, team_label, team_url, teams_with_access)
 from .mail import notify_issue
-from .web import flash_from, ICON_ISSUE, md_block, md_textarea, mini_form, page, repo_header, when, who_html
+from .web import flash_from, ICON_ISSUE, ICON_TEAM, md_block, md_textarea, mini_form, page, repo_header, when, who_html
 
 ICON_DONE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M11.28 6.78a.75.75 0 0 0-1.06-1.06L7.25 8.69 5.78 7.22a.75.75 0 0 0'
              '-1.06 1.06l2 2a.75.75 0 0 0 1.06 0l3.5-3.5Z"/><path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0Zm-1.5 0a6.5 6.5 0 1 0'
@@ -94,12 +95,28 @@ def can_manage(name, repo):
 
 
 def mentionable(name):
-    """Pseudos proposés après « @ » : les personnes qui ont accès au dépôt."""
-    return [p["username"] for p in repo_access_list(name)]
+    """Proposés après « @ » : les personnes qui ont accès au dépôt, puis ses équipes ({v: libellé, t: 1})."""
+    return ([p["username"] for p in repo_access_list(name)]
+            + [{"v": team_label(t), "t": 1} for t in teams_with_access(name)])
 
 
 def assignable(name):
-    return [p["username"] for p in repo_access_list(name) if p["level"] >= ISSUES]
+    """[(valeur, libellé)] : personnes avec au moins le rôle Demandes, puis équipes qui ont accès au dépôt."""
+    return ([(p["username"], p["username"]) for p in repo_access_list(name) if p["level"] >= ISSUES]
+            + [(f"team:{t['id']}", f"Équipe {team_label(t)}") for t in teams_with_access(name)])
+
+
+def assignee_html(value):
+    """Personne ou équipe assignée, avec un lien."""
+    if not value:
+        return "personne"
+    if value.startswith("team:") and value[5:].isdigit():
+        with db() as con:
+            t = con.execute("SELECT org, name FROM teams WHERE id=?", (int(value[5:]),)).fetchone()
+        if not t:
+            return "équipe supprimée"
+        return f'{ICON_TEAM} <a href="{team_url(t)}"><b>{e(team_label(t))}</b></a>'
+    return f'<a href="/{quote(value)}"><b>{e(value)}</b></a>'
 
 
 # --------------------------------------------------------------------------- affichage
@@ -116,7 +133,7 @@ def label_chips(name, labels):
 
 def assignee_select(name, cur=""):
     opts = '<option value="">— personne —</option>' + "".join(
-        f'<option value="{e(u)}"{" selected" if u == cur else ""}>{e(u)}</option>' for u in assignable(name))
+        f'<option value="{e(v)}"{" selected" if v == cur else ""}>{e(lbl)}</option>' for v, lbl in assignable(name))
     return f'<select name="assignee">{opts}</select>'
 
 
@@ -134,7 +151,7 @@ def page_issues(name, repo, q):
         info = (f'#{i["number"]} ouverte {when(i["created"])} par <b>{e(i["author"] or "?")}</b>' if i["state"] == "open"
                 else f'#{i["number"]} fermée {when(i["closed_at"] or i["updated"])}')
         if i["assignee"]:
-            info += f' · assignée à <b>{e(i["assignee"])}</b>'
+            info += f' · assignée à {assignee_html(i["assignee"])}'
         com = f'<span class="muted">💬 {cc[i["id"]]}</span>' if cc.get(i["id"]) else ""
         rows.append(f'<tr data-name="{e(i["title"].lower())}"><td class="n pr-row">{issue_badge(i)}'
                     f'<div><a class="t" href="{issue_url(name, i["number"])}">{e(i["title"])}</a> {label_chips(name, labels_of(i))}'
@@ -225,7 +242,7 @@ def issue_timeline_item(name, ev, replies=(), reply_form="", can_reply=False):
         return comment_html(ev, "a commenté", thread_html(replies, reply_form, ev["id"], can_reply),
                             reply_to=ev["id"] if can_reply else None)
     if k == "assigned":
-        txt = f'a assigné la demande à <b>{e(ev["body"])}</b>' if ev["body"] else "a retiré l'assignation"
+        txt = f'a assigné la demande à {assignee_html(ev["body"])}' if ev["body"] else "a retiré l'assignation"
     elif k == "labels":
         txt = f'a changé les étiquettes : {label_chips(name, ev["body"].split(",")) if ev["body"] else "aucune"}'
     elif k == "retitled":
@@ -261,7 +278,7 @@ def page_issue(name, repo, number, q):
     # Encadré : assignation et étiquettes.
     labels = labels_of(i)
     side = (f'<div class="box"><div class="pad bar" style="margin:0;flex-wrap:wrap;gap:16px">'
-            f'<span><span class="muted">Assignée à :</span> <b>{e(i["assignee"]) or "personne"}</b></span>'
+            f'<span><span class="muted">Assignée à :</span> {assignee_html(i["assignee"])}</span>'
             f'<span><span class="muted">Étiquettes :</span> {label_chips(name, labels) or "aucune"}</span></div>')
     if manage:
         side += ('<div class="pad bar" style="margin:0;border-top:1px solid var(--border);flex-wrap:wrap">'
@@ -325,7 +342,7 @@ def post_issue_new(name, repo, f):
     if not title:
         return redirect(url(name, "issues/new", err="Le titre est obligatoire."))
     assignee = f.get("assignee", "")
-    if assignee not in assignable(name):
+    if assignee not in {v for v, _ in assignable(name)}:
         assignee = ""
     t = now_iso()
     with _db_write, db() as con:
@@ -438,7 +455,7 @@ def post_issue_action(name, repo, number, action, f):
         return redirect(back)
     if action == "assign":
         assignee = f.get("assignee", "")
-        if assignee and assignee not in assignable(name):
+        if assignee and assignee not in {v for v, _ in assignable(name)}:
             return redirect(back + "?" + urlencode({"err": "Cette personne ne peut pas recevoir de demande sur ce dépôt."}))
         if assignee != i["assignee"]:
             issue_update(i["id"], assignee=assignee)

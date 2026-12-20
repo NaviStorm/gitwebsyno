@@ -321,7 +321,9 @@ A repository's **Demandes** (issues) tab: bugs, ideas, tasks. Each issue has a n
 ### Writing: Markdown toolbar and @mentions
 Every text box (issues, comments, replies, pull requests) has an icon toolbar: heading, bold, italic, strikethrough, quote, code, code block, link, bulleted list, numbered list, task list, divider, **table** (a grid lets you pick the number of columns and rows), mention. The **Aperçu** (preview) button shows the result before sending (**Écrire**, write, to go back). Shortcuts: Cmd/Ctrl+B (bold), Cmd/Ctrl+I (italic), Cmd/Ctrl+K (link), Cmd/Ctrl+Enter (send).
 
-Type **@**: the list of people with access to the repository appears and narrows as you type. Arrows to choose, Enter or Tab to insert, Esc to close. In displayed text, each `@username` of an existing account becomes a link to their space.
+Type **@**: the list appears and narrows as you type. First the **teams** with access to the repository (in purple), then a separator, then the **people**. Click, or arrows then Enter or Tab, to insert; Esc to close. In displayed text, each `@username` becomes a link to their space, and each `@team` (or `@organization/team`) a purple link to the team page.
+
+Mentioning a team emails **all its members** (if they have an address and notifications on). An issue can also be **assigned to a team** with access to the repository (the "Assignée à" list): all its members are then notified.
 
 | Action | Lecture (read) | Demandes (issues) | Écriture (write) | Propriétaire (owner) |
 |---|---|---|---|---|

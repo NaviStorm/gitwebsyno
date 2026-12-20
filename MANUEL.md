@@ -319,7 +319,9 @@ Onglet **Demandes** d'un dépôt : bugs, idées, tâches. Chaque demande a un nu
 ### Écrire : barre Markdown et @mentions
 Toutes les zones de saisie (demandes, commentaires, réponses, pull requests) ont une barre d'icônes : titre, gras, italique, barré, citation, code, bloc de code, lien, liste à puces, liste numérotée, liste de tâches, séparateur, **tableau** (une grille permet de choisir le nombre de colonnes et de lignes), mention. Le bouton **Aperçu** affiche le rendu avant d'envoyer (**Écrire** pour revenir). Raccourcis : Cmd/Ctrl+B (gras), Cmd/Ctrl+I (italique), Cmd/Ctrl+K (lien), Cmd/Ctrl+Entrée (envoyer).
 
-Tape **@** : la liste des personnes qui ont accès au dépôt s'affiche et se filtre au fil de la frappe. Flèches pour choisir, Entrée ou Tab pour insérer, Échap pour fermer. Dans le texte affiché, chaque `@pseudo` d'un compte existant devient un lien vers son espace.
+Tape **@** : la liste s'affiche et se filtre au fil de la frappe. D'abord les **équipes** qui ont accès au dépôt (en violet), puis un séparateur, puis les **personnes**. Clic, ou flèches puis Entrée ou Tab, pour insérer ; Échap pour fermer. Dans le texte affiché, chaque `@pseudo` devient un lien vers son espace, et chaque `@équipe` (ou `@organisation/équipe`) un lien violet vers la page de l'équipe.
+
+Mentionner une équipe envoie un e-mail à **tous ses membres** (s'ils ont une adresse et les notifications activées). Une demande peut aussi être **assignée à une équipe** qui a accès au dépôt (liste « Assignée à ») : tous ses membres sont alors prévenus.
 
 | Action | Lecture | Demandes | Écriture | Propriétaire |
 |---|---|---|---|---|

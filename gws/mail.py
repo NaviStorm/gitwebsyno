@@ -20,7 +20,7 @@ from .db import db, kv_get, kv_set, now_iso, public_url
 
 SECURITY = {"starttls": "STARTTLS (port 587)", "ssl": "SSL/TLS (port 465)", "none": "Aucun chiffrement (port 25)"}
 DEFAULT_PORT = {"starttls": 587, "ssl": 465, "none": 25}
-MENTION_RE = re.compile(r"(?:^|[^A-Za-z0-9_@/.])@([A-Za-z0-9][A-Za-z0-9._-]{0,38})")
+MENTION_RE = re.compile(r"(?:^|[^A-Za-z0-9_@/.])@([A-Za-z0-9][A-Za-z0-9._-]{0,38}(?:/[A-Za-z0-9][A-Za-z0-9._-]{0,38})?)")
 
 
 # --------------------------------------------------------------------------- réglages
@@ -209,12 +209,45 @@ def _recipients(repo, usernames, actor):
     return out
 
 
+def _expand_teams(repo, people, reasons):
+    """Remplace les équipes (@équipe, @org/équipe, ou « team:<id> » pour une demande assignée) par leurs membres.
+    Seules les équipes qui ont accès au dépôt comptent ; un compte du même nom passe avant une équipe."""
+    from .accounts import team_label, team_member_names, teams_with_access
+    teams = teams_with_access(repo)
+    if not teams:
+        return set(people)
+    by_label = {team_label(t).lower(): t for t in teams}
+    by_id = {f"team:{t['id']}": t for t in teams}
+    with db() as con:
+        users = {r[0].lower() for r in con.execute("SELECT username FROM users")}
+    out = set()
+    for p in people:
+        pl = (p or "").lower()
+        t = by_id.get(pl) or (by_label.get(pl) if pl not in users else None)
+        if not t:
+            out.add(p)
+            continue
+        label, why = team_label(t), reasons.get(pl, "")
+        if "assign" in why:
+            why = f"cette demande est assignée à votre équipe {label}"
+        elif "mentionn" in why:
+            why = f"votre équipe {label} est mentionnée"
+        else:
+            why = f"vous faites partie de l'équipe {label}"
+        for m in team_member_names(t["id"]):
+            out.add(m)
+            reasons.setdefault(m.lower(), why)
+    return out
+
+
 def _excerpt(text, n=1500):
     text = (text or "").strip()
     return text if len(text) <= n else text[:n].rstrip() + "…"
 
 
 def _notify(repo, kind_label, number, title, link, thread, lines, people, actor, reasons=None):
+    reasons = {k.lower(): v for k, v in (reasons or {}).items()}
+    people = _expand_teams(repo, people, reasons)
     rcpt = _recipients(repo, people, actor)
     if not rcpt:
         return
