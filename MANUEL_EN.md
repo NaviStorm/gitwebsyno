@@ -175,6 +175,13 @@ Click your name at the top right ("Mon compte"):
 - **SSH keys** ("Clés SSH");
 - **access tokens** ("Jetons d'accès", read-only or read-write), used as the password for git over HTTPS and for the API. A token is only shown once, when it is created. It **expires** after 30, 90 (default) or 365 days, or never: the list shows when (“expires in 2 months”, “expired”). An expired token is refused; create a new one and revoke the old one.
 
+### Two-factor authentication (2FA)
+**My account → Two-factor authentication → Enable**: scan the QR code with an authenticator app (Google Authenticator, Authy, 1Password, Bitwarden, FreeOTP…) or enter the key by hand, then type the 6-digit code it shows. Write down the **10 recovery codes** shown only once.
+- Sign-in: password, then the code from your phone (or a recovery code, each usable once).
+- **Git over HTTPS**: the password is no longer accepted, use an **access token** (above). SSH keys are unchanged.
+- **New recovery codes** (with a code) replaces the old ones; **Disable** asks for the password and a code.
+- Lost phone and codes: an administrator opens **Administration → Users → (name)** and clicks **Disable 2FA** (logged).
+
 ### In-app notifications (the bell)
 The **bell** in the header shows the number of unread notifications; it opens the **Notifications** page (**Unread** / **All** tabs, **✓** to mark a line as read, **Mark all as read**).
 - They go to the same people as emails: mentions, assignment, review requests (including CODEOWNERS), participants, subscriptions. The person who acted isn't notified, nor anyone without access (a guest gets nothing about pull requests).
@@ -763,5 +770,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

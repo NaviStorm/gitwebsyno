@@ -18,6 +18,7 @@ from .accounts import (
 from .backup import (
     BACKUP_DIR, check_dir as bk_check_dir, dest_ok as bk_dest_ok, listing as bk_listing, run as bk_run, save_settings as bk_save,
     settings as bk_settings, status as bk_status)
+from . import twofa
 from .mail import explain, last_status, mail_ready, save_smtp_settings, SECURITY, send_now, smtp_settings, status_text
 from .web import (
     admin_tabs, audit_box, auth_page, avatar, flash_from, human_size, ICON_KEY, ICON_ORG, ICON_REPO, ICON_TEAM, mini_form, page,
@@ -39,6 +40,8 @@ def page_login(q, err=""):
 
 
 def post_login(f):
+    if f.get("pending"):
+        return post_login_code(f)
     ip = REQ.ip
     if throttled(ip):
         return 429, HTML, page_login({"next": f.get("next", "/")}, T("Trop d'essais : réessayez dans quelques minutes.")), {}
@@ -48,6 +51,37 @@ def post_login(f):
         time.sleep(0.5)
         return 401, HTML, page_login({"next": f.get("next", "/"), "username": f.get("username", "")},
                                      T("Identifiant ou mot de passe incorrect.")), {}
+    if u.get("totp_secret"):
+        return 200, HTML, page_login_code(twofa.pending_create(u["id"]), f.get("next", "/")), {}
+    tok = session_create(u["id"])
+    return redirect(safe_next(f.get("next", "/")), {"Set-Cookie": session_cookie(tok)})
+
+
+def page_login_code(pending, nxt, err=""):
+    inner = (f'<form method="post" action="/-/login" class="box"><div class="boxhead"><b>{T("Double authentification")}</b></div>'
+             f'<div class="pad"><p class="muted small">{T("Saisissez le code à 6 chiffres de votre application d’authentification, ou un code de secours.")}</p>'
+             f'<label class="lbl">{T("Code")}</label>'
+             f'<input type="text" name="code" class="wide" required autofocus autocomplete="one-time-code" inputmode="numeric" '
+             f'style="font-size:20px;letter-spacing:4px;text-align:center">'
+             f'<input type="hidden" name="pending" value="{e(pending)}"><input type="hidden" name="next" value="{e(safe_next(nxt))}">'
+             f'<div class="bar" style="margin:0"><a class="btn" href="/-/login">{T("Annuler")}</a><span class="grow"></span>'
+             f'<button class="btn green">{T("Vérifier")}</button></div></div></form>')
+    return auth_page(T("Double authentification"), inner, {}, err)
+
+
+def post_login_code(f):
+    ip = REQ.ip
+    if throttled(ip):
+        return 429, HTML, page_login({"next": f.get("next", "/")}, T("Trop d'essais : réessayez dans quelques minutes.")), {}
+    uid = twofa.pending_get(f.get("pending"))
+    u = get_user(uid=uid) if uid else None
+    if not u or not u["active"]:
+        return 401, HTML, page_login({"next": f.get("next", "/")}, T("Session de connexion expirée : recommencez.")), {}
+    if not twofa.verify(u, f.get("code", "")):
+        note_fail(ip)
+        time.sleep(0.5)
+        return 401, HTML, page_login_code(f.get("pending"), f.get("next", "/"), T("Code incorrect.")), {}
+    twofa.pending_get(f.get("pending"), consume=True)
     tok = session_create(u["id"])
     return redirect(safe_next(f.get("next", "/")), {"Set-Cookie": session_cookie(tok)})
 
@@ -180,6 +214,11 @@ def page_admin_user(username, q):
              f'<input type="text" name="password" class="wide" required autocomplete="off" placeholder="{T("8 caractères au moins")}">'
              f'<p class="muted small">{T("Les sessions ouvertes de cet utilisateur sont fermées.")}</p>'
              f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn">{T("Changer le mot de passe")}</button></div></div></form>')
+    if twofa.enabled(u):
+        body += (f'<div class="box setting"><div class="boxhead"><b>{T("Double authentification (2FA)")}</b> <span class="badge green">{T("activée")}</span></div>'
+                 f'<div class="pad bar" style="margin:0"><span class="grow muted small">{T("Si la personne a perdu son téléphone et ses codes de secours : désactivez-la, elle pourra la réactiver dans Mon compte.")}</span>'
+                 + mini_form(act, {"do": "2fa_reset"}, "", T("Désactiver la 2FA"), "btn red", T("Désactiver la double authentification de {name} ?", name=u["username"]))
+                 + "</div></div>")
     body += (f'<div class="box setting"><div class="boxhead"><b>{T("Accès")}</b></div><div class="pad">'
              f'<p class="muted small" style="margin-top:0">{T("{nkeys} clé(s) SSH · {ntok} jeton(s) d'accès.", nkeys=nkeys, ntok=ntok)}'
              + (" " + T("Administrateur : accès à tout.") if u["is_admin"] else "") + "</p>"
@@ -245,6 +284,11 @@ def post_admin(rest, f):
             except FormError as ex:
                 return redirect(back + "?" + urlencode({"err": str(ex)}))
             return redirect(back + "?" + urlencode({"msg": T("Mot de passe changé.")}))
+        if do == "2fa_reset":
+            twofa.disable(u["id"])
+            with _db_write, db() as con:
+                audit(con, "a désactivé la double authentification de {name}", name=u["username"])
+            return redirect(back + "?" + urlencode({"msg": T("Double authentification désactivée.")}))
         if do in ("repo_set", "repo_del"):
             repo, role = f.get("repo", ""), f.get("role", "")
             with _db_write, db() as con:
@@ -456,7 +500,48 @@ def page_admin_orgs(q):
     return page(T("Administration · Organisations"), body, admin_tabs("orgs"))
 
 
-def page_profile(q, new_token=None):
+_totp_setup = {}  # user_id → secret proposé, en attente de confirmation par un code
+
+
+def twofa_box(u, setup=None, codes=None):
+    """Encadré « Double authentification » de Mon compte."""
+    head = f'<div class="box setting" id="2fa"><div class="boxhead"><b>{T("Double authentification (2FA)")}</b>'
+    if codes:
+        lst = "".join(f"<li class=mono>{e(c)}</li>" for c in codes)
+        return (head + f' <span class="badge green">{T("activée")}</span></div><div class="pad">'
+                f'<div class="flash"><b>{T("Codes de secours")}</b> : {T("notez-les maintenant, ils ne seront plus affichés. Chacun sert une seule fois, si vous perdez votre téléphone.")}'
+                f'<ul style="columns:2;margin:8px 0">{lst}</ul></div></div></div>')
+    if setup:
+        link = twofa.uri(setup, u["username"], site_title())
+        return (head + '</div><div class="pad">'
+                f'<p>{T("1. Scannez ce QR code avec votre application d’authentification (ou saisissez la clé à la main) :")}</p>'
+                f'<div id="qr2fa" data-uri="{e(link)}" style="background:#fff;padding:8px;display:inline-block"></div>'
+                f'<p class="muted small">{T("Clé")} : <span class="mono">{e(" ".join(setup[i:i + 4] for i in range(0, len(setup), 4)))}</span>'
+                f' · <a href="{e(link)}">otpauth://</a></p>'
+                f'<form method="post" action="/-/profile"><input type="hidden" name="do" value="2fa_enable">'
+                f'<label class="lbl">{T("2. Saisissez le code à 6 chiffres affiché :")}</label>'
+                f'<div class="bar" style="margin:0"><input type="text" name="code" required autocomplete="one-time-code" inputmode="numeric" style="width:160px">'
+                f'<button class="btn green">{T("Activer")}</button><a class="btn" href="/-/profile">{T("Annuler")}</a></div></form>'
+                '<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>'
+                "<script>(function(){var d=document.getElementById('qr2fa');if(window.QRCode&&d)new QRCode(d,{text:d.dataset.uri,width:180,height:180});"
+                "else if(d)d.style.display='none';})();</script></div></div>")
+    if twofa.enabled(u):
+        return (head + f' <span class="badge green">{T("activée")}</span></div><div class="pad">'
+                f'<p class="muted small">{T("Connexion : mot de passe puis code. Git en HTTPS : utilisez un jeton d’accès à la place du mot de passe.")} '
+                + T("{n} codes de secours restants.", n=twofa.recovery_left(u)) + '</p>'
+                '<form method="post" action="/-/profile" class="bar" style="margin:0 0 8px">'
+                f'<input type="hidden" name="do" value="2fa_codes"><input type="text" name="code" required placeholder="{T("Code")}" style="width:140px">'
+                f'<button class="btn">{T("Nouveaux codes de secours")}</button></form>'
+                '<form method="post" action="/-/profile" class="bar" style="margin:0">'
+                f'<input type="hidden" name="do" value="2fa_disable"><input type="password" name="current" required placeholder="{T("Mot de passe actuel")}" autocomplete="current-password">'
+                f'<input type="text" name="code" required placeholder="{T("Code")}" style="width:140px">'
+                f'<button class="btn red">{T("Désactiver")}</button></form></div></div>')
+    return (head + f' <span class="badge">{T("désactivée")}</span></div><div class="pad bar" style="margin:0">'
+            f'<span class="grow muted small">{T("Protège votre compte : après le mot de passe, un code à 6 chiffres de votre téléphone est demandé.")}</span>'
+            + mini_form("/-/profile", {"do": "2fa_start"}, "", T("Activer"), "btn green") + "</div></div>")
+
+
+def page_profile(q, new_token=None, setup=None, codes=None):
     u = REQ.user
     with db() as con:
         keys = [dict(r) for r in con.execute("SELECT * FROM ssh_keys WHERE user_id=? ORDER BY id", (u["id"],))]
@@ -489,6 +574,7 @@ def page_profile(q, new_token=None):
              f'<div></div><div><label class="lbl">{T("Nouveau mot de passe")}</label><input type="password" name="password" class="wide" required autocomplete="new-password"></div>'
              f'<div><label class="lbl">{T("Confirmation")}</label><input type="password" name="password2" class="wide" required autocomplete="new-password"></div></div>'
              f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn">{T("Changer le mot de passe")}</button></div></div></form>')
+    body += twofa_box(u, setup, codes)
     rows = "".join(f'<tr><td class="n">{ICON_KEY}<div><b>{e(k["title"])}</b><div class="mono muted">{e(k["fingerprint"])}</div></div></td>'
                    f'<td class="right muted small">{T("ajoutée {when}", when=when(k["created"]))}'
                    + (" · " + T("utilisée {when}", when=when(k["last_used"])) if k["last_used"] else " · " + T("jamais utilisée"))
@@ -562,6 +648,38 @@ def post_profile(f):
                 return done(err=T("Les deux mots de passe sont différents."))
             set_password(u["id"], f.get("password", ""), REQ.cookies.get("gws_session"))
             return done(T("Mot de passe changé. Vos autres sessions ont été fermées."))
+        if do == "2fa_start":
+            if twofa.enabled(u):
+                return done(err=T("La double authentification est déjà activée."))
+            _totp_setup[u["id"]] = twofa.new_secret()
+            return 200, HTML, page_profile({}, setup=_totp_setup[u["id"]]), {}
+        if do == "2fa_enable":
+            secret = _totp_setup.get(u["id"])
+            if not secret:
+                return done(err=T("Recommencez l'activation."))
+            counter = twofa.check_code(secret, f.get("code", ""))
+            if not counter:
+                return 200, HTML, page_profile({"err": T("Code incorrect : vérifiez l'heure du téléphone et réessayez.")}, setup=secret), {}
+            codes = twofa.enable(u["id"], secret, counter)
+            _totp_setup.pop(u["id"], None)
+            _auth_cache.clear()
+            with _db_write, db() as con:
+                audit(con, "a activé la double authentification")
+            REQ.user = get_user(uid=u["id"])
+            return 200, HTML, page_profile({"msg": T("Double authentification activée.")}, codes=codes), {}
+        if do == "2fa_codes":
+            if not twofa.verify(u, f.get("code", "")):
+                return done(err=T("Code incorrect."))
+            codes = twofa.regenerate_recovery(u["id"])
+            REQ.user = get_user(uid=u["id"])
+            return 200, HTML, page_profile({"msg": T("Nouveaux codes de secours créés ; les anciens ne marchent plus.")}, codes=codes), {}
+        if do == "2fa_disable":
+            if not check_pw(f.get("current", ""), u["pw_hash"]) or not twofa.verify(u, f.get("code", "")):
+                return done(err=T("Mot de passe ou code incorrect."))
+            twofa.disable(u["id"])
+            with _db_write, db() as con:
+                audit(con, "a désactivé la double authentification")
+            return done(T("Double authentification désactivée."))
         if do == "add_key":
             fp = add_ssh_key(f.get("key", ""), f.get("title", ""), user_id=u["id"])
             return done(T("Clé ajoutée : {fp}", fp=fp))

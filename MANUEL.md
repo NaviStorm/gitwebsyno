@@ -173,6 +173,13 @@ Clique sur ton nom en haut à droite :
 - **clés SSH** ;
 - **jetons d'accès** (lecture seule ou lecture et écriture), à utiliser comme mot de passe pour git en HTTPS et pour l'API. Un jeton n'est affiché qu'une fois, à sa création. Il **expire** au bout de 30, 90 (par défaut) ou 365 jours, ou jamais : la liste montre son échéance (« expire dans 2 mois », « expiré »). Un jeton expiré est refusé ; crée-en un nouveau et révoque l'ancien.
 
+### Double authentification (2FA)
+**Mon compte → Double authentification → Activer** : scanne le QR code avec une application d'authentification (Google Authenticator, Authy, 1Password, Bitwarden, FreeOTP…) ou saisis la clé à la main, puis tape le code à 6 chiffres affiché. Note les **10 codes de secours** montrés une seule fois.
+- Connexion : mot de passe, puis le code du téléphone (ou un code de secours, chacun utilisable une fois).
+- **Git en HTTPS** : le mot de passe n'est plus accepté, utilise un **jeton d'accès** (ci-dessus). Les clés SSH ne changent pas.
+- **Nouveaux codes de secours** (avec un code) remplace les anciens ; **Désactiver** demande le mot de passe et un code.
+- Téléphone et codes perdus : un administrateur ouvre **Administration → Utilisateurs → (nom)** et clique **Désactiver la 2FA** (noté au journal).
+
 ### Notifications dans l'interface (la cloche)
 La **cloche** de l'en-tête indique le nombre de notifications non lues ; elle ouvre la page **Notifications** (onglets **Non lues** / **Toutes**, **✓** pour marquer une ligne comme lue, **Tout marquer comme lu**).
 - Elles concernent les mêmes personnes que les e-mails : mentions, assignation, demandes de revue (y compris CODEOWNERS), participants, abonnements. L'auteur de l'action n'est pas notifié, ni une personne sans accès (un invité ne reçoit rien sur les pull requests).
@@ -761,5 +768,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |

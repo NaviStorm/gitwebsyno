@@ -309,6 +309,11 @@ def db():
             con.execute("ALTER TABLE users ADD COLUMN browser_lang TEXT NOT NULL DEFAULT ''")
             # Comptes créés quand l'interface n'existait qu'en français : e-mails en français jusqu'à leur prochaine visite.
             con.execute("UPDATE users SET browser_lang='fr'")
+        ucols = {r[1] for r in con.execute("PRAGMA table_info(users)")}
+        if "totp_secret" not in ucols:  # double authentification (2026.12.20.32)
+            con.execute("ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT ''")
+            con.execute("ALTER TABLE users ADD COLUMN totp_recovery TEXT NOT NULL DEFAULT ''")
+            con.execute("ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0")
         # Rôles GitLab (2026.12.20.25) : Lecture et Demandes → Rapporteur, Écriture → Développeur ; Propriétaire inchangé.
         for table in ("repo_users", "repo_teams", "org_members", "teams"):
             con.execute(f"UPDATE {table} SET role=CASE role WHEN 'write' THEN 'developer' ELSE 'reporter' END "
