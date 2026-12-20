@@ -19,6 +19,7 @@ from .accounts import (
     acc, db_forget_repo, get_user, MAINTAIN, me, move_repo, need_repo, ns_kind, OWNER, repo_ns, ROLE_LABEL, ROLES,
     audit, audit_rows, repo_access_list, role_tr, rule_labels, rule_ref, tr, team_label, team_url, teams_for_repo)
 from .codeowners import required as codeowners_required
+from .wiki import enabled as wiki_enabled
 from .web import (
     branch_select, flash_from, ICON_KEY, ICON_TEAM, mini_form, page, repo_header, role_select,
     audit_box, user_select, when, who_html)
@@ -177,6 +178,11 @@ def page_settings(name, repo, q):
     else:
         ci_inner = (f'<p>{T("CI activée : chaque push lance {script}.", script=f"<span class=mono>{CI_SCRIPT}</span>") if on else T("CI désactivée. Seul un administrateur peut l’activer.")}</p>')
     body += section("ci", "CI", ci_inner)
+    body += section("wiki", "Wiki",
+                    f'<label><input type="checkbox" name="enabled" value="1"{" checked" if wiki_enabled(repo) else ""}{dis}> '
+                    f'{T("Activer le wiki (onglet Wiki : pages Markdown avec historique)")}</label>'
+                    f'<p class="muted small">{T("Désactiver le wiki masque l’onglet sans effacer les pages.")}</p>'
+                    f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
     body += templates_box(name, repo, act)
     body += webhooks_box(name, act)
     body += section("hooks", T("Hooks Git"),
@@ -507,6 +513,16 @@ def post_settings(name, repo, f):
                 with _db_write, db() as con:
                     audit(con, "a activé la CI de {repo}" if f.get("enabled") else "a désactivé la CI de {repo}", repo=name)
                 return done(T("Réglages de la CI enregistrés."))
+            if sec == "wiki":
+                if bool(f.get("enabled")) != wiki_enabled(repo):
+                    if f.get("enabled"):
+                        git(repo, "config", "--unset", "gitwebsyno.wiki", check=False)
+                    else:
+                        git(repo, "config", "gitwebsyno.wiki", "false")
+                    with _db_write, db() as con:
+                        audit(con, "a activé le wiki de {repo}" if f.get("enabled") else "a désactivé le wiki de {repo}",
+                              repo=name)
+                return done(T("Réglages du wiki enregistrés."))
             if sec == "hooks":
                 install_hooks(repo)
                 return done(T("Hooks installés."))

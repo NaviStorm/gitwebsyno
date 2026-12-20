@@ -551,6 +551,7 @@ Repository → **Paramètres** tab (repository owners only).
 | Clés de déploiement (deploy keys) | SSH keys limited to this repository (read-only or push) |
 | Webhooks | Messages to Slack, Discord or any URL (see the Webhooks section) |
 | Modèles de demande (issue templates) | Templates offered when creating an issue (see Issues) |
+| Wiki | Turn the wiki on or off (pages are kept) |
 | Hooks Git | Hook status, button to (re)install |
 | Transférer (transfer) | Moves the repository to another organization, your personal space or the top level (admin). Teams from the old organization lose their access (global teams keep it) |
 | Archiver (archive) | Refuses every push and disables merging |
@@ -712,7 +713,28 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 
 ---
 
-## 18. Troubleshooting
+## 18. Wiki
+Each repository has a **Wiki** tab: documentation pages in Markdown (guides, notes, decisions), with their history.
+
+- **Read**: Reporter role or above. **Create, edit, rename, delete**: Developer role or above (not on an archived repository).
+- **First page**: an empty wiki offers **Create the first page** (`Home`, the wiki's home page).
+- **Links between pages**: `[[Installation guide]]` or `[[the guide|Installation guide]]`. A link to a page that does not exist yet is followed by a "?"; clicking it opens the new page form.
+- **Rename**: change the title in the editor. **Delete**: **Delete page** button in the editor.
+- **History**: under the title, the "N revisions" link lists the changes; **View** opens an old revision, the commit number shows the diff. **Wiki history** lists every change.
+- **All pages**: list of pages, with a search in titles and text.
+- Two people can edit two different pages at the same time. If someone changed the same page in the meantime, the save is refused: reload the page.
+
+Pages are stored in the repository itself, on a separate reference (`refs/gws/wiki`) that does not show up in branches and is not fetched by `git clone`. They follow the repository (rename, transfer, backups). To work on the wiki with Git:
+```bash
+git fetch origin refs/gws/wiki:refs/heads/wiki
+git checkout wiki            # one page = one file "Page-title.md"
+git push origin wiki:refs/gws/wiki
+```
+The wiki can be turned off in **Settings → Wiki**: the tab disappears, the pages stay.
+
+---
+
+## 19. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -741,7 +763,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 19. Security
+## 20. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -750,7 +772,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 20. Code layout
+## 21. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -770,5 +792,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

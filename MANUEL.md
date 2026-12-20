@@ -549,6 +549,7 @@ Dépôt → onglet **Paramètres** (propriétaires du dépôt seulement).
 | Clés de déploiement | Clés SSH limitées à ce dépôt (lecture seule ou push) |
 | Modèles de demande | Modèles proposés à la création d'une demande (voir Les demandes) |
 | Webhooks | Messages vers Slack, Discord ou une URL (voir la section Webhooks) |
+| Wiki | Activer ou désactiver le wiki (les pages sont conservées) |
 | Hooks Git | État des hooks, bouton pour (ré)installer |
 | Transférer | Déplace le dépôt vers une autre organisation, ton espace personnel ou la racine (admin). Les équipes de l'ancienne organisation perdent leur accès (les équipes globales le gardent) |
 | Archiver | Refuse tous les push et désactive la fusion |
@@ -710,7 +711,28 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 
 ---
 
-## 18. Dépannage
+## 18. Wiki
+Chaque dépôt a un onglet **Wiki** : des pages de documentation en Markdown (guides, notes, décisions), avec leur historique.
+
+- **Lire** : rôle Rapporteur ou plus. **Créer, modifier, renommer, supprimer** : rôle Développeur ou plus (pas sur un dépôt archivé).
+- **Première page** : un wiki vide propose **Créer la première page** (`Home`, la page d'accueil du wiki).
+- **Liens entre pages** : `[[Guide d'installation]]` ou `[[le guide|Guide d'installation]]`. Un lien vers une page qui n'existe pas encore est suivi d'un « ? » ; un clic dessus ouvre la création de la page.
+- **Renommer** : changez le titre dans l'éditeur. **Supprimer** : bouton **Supprimer la page** dans l'éditeur.
+- **Historique** : sous le titre, le lien « N révisions » liste les modifications ; **Voir** ouvre une ancienne version, le numéro du commit montre le diff. **Historique du wiki** liste toutes les modifications.
+- **Toutes les pages** : liste des pages, avec une recherche dans les titres et le texte.
+- Deux personnes peuvent modifier deux pages différentes en même temps. Si quelqu'un a changé la même page entre-temps, l'enregistrement est refusé : rechargez la page.
+
+Les pages sont stockées dans le dépôt lui-même, sur une référence à part (`refs/gws/wiki`) qui n'apparaît pas dans les branches et n'est pas récupérée par un `git clone`. Elles suivent donc le dépôt (renommage, transfert, sauvegardes). Pour travailler sur le wiki avec Git :
+```bash
+git fetch origin refs/gws/wiki:refs/heads/wiki
+git checkout wiki            # une page = un fichier « Titre-de-la-page.md »
+git push origin wiki:refs/gws/wiki
+```
+Le wiki se désactive dans **Paramètres → Wiki** : l'onglet disparaît, les pages restent.
+
+---
+
+## 19. Dépannage
 La version installée est affichée en bas à droite de chaque page (`gitwebsyno 2026.12.20`). Si elle ne correspond pas à la dernière version, l'image n'a pas été reconstruite : `sudo docker compose up -d --build`.
 
 
@@ -739,7 +761,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 19. Sécurité
+## 20. Sécurité
 - Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
@@ -748,7 +770,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 20. Organisation du code
+## 21. Organisation du code
 `server.py` lance l'application, qui vit dans `gws/` :
 
 | Module | Contenu |
@@ -768,5 +790,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
