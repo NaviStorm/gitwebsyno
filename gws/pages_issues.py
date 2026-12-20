@@ -10,6 +10,7 @@ from .config import e, NotFound, redirect, url
 from .db import _db_write, db, now_iso
 from .gitrepo import is_archived
 from .accounts import acc, audit, ISSUES, me, need_repo, repo_access_list
+from .mail import notify_issue
 from .web import flash_from, ICON_ISSUE, md_block, md_textarea, mini_form, page, repo_header, when, who_html
 
 ICON_DONE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M11.28 6.78a.75.75 0 0 0-1.06-1.06L7.25 8.69 5.78 7.22a.75.75 0 0 0'
@@ -51,6 +52,7 @@ def issue_event(issue_id, kind, author="", body="", parent=None):
         con.execute("INSERT INTO issue_events(issue_id,kind,author,body,created,parent_id) VALUES(?,?,?,?,?,?)",
                     (issue_id, kind, author, body, t, parent))
         con.execute("UPDATE issues SET updated=? WHERE id=?", (t, issue_id))
+    notify_issue(issue_id, kind, author, body)
 
 
 def issue_update(issue_id, **fields):
@@ -290,6 +292,8 @@ def post_issue_new(name, repo, f):
         n = con.execute("SELECT COALESCE(MAX(number),0)+1 FROM issues WHERE repo=?", (name,)).fetchone()[0]
         con.execute("INSERT INTO issues(repo,number,title,body,author,assignee,labels,created,updated) VALUES(?,?,?,?,?,?,?,?,?)",
                     (name, n, title, f.get("body", "")[:65000], me(), assignee, clean_labels(f.get("labels")), t, t))
+        iid = con.execute("SELECT id FROM issues WHERE repo=? AND number=?", (name, n)).fetchone()[0]
+    notify_issue(iid, "opened", me(), f.get("body", "")[:65000])
     return redirect(issue_url(name, n))
 
 

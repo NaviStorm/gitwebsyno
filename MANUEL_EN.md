@@ -166,10 +166,34 @@ On an account's page, an administrator can also disable it, change its password,
 
 ### My account
 Click your name at the top right ("Mon compte"):
-- full name and email (used for merge commits and initial READMEs);
+- full name and email (used for merge commits, initial READMEs and notifications);
+- **Me prévenir par e-mail** (email me): untick it to stop receiving notifications;
 - password;
 - **SSH keys** ("Clés SSH");
 - **access tokens** ("Jetons d'accès", read-only or read-write), used as the password for git over HTTPS and for the API. A token is only shown once, when it is created.
+
+### Emails and notifications (external SMTP server)
+The NAS cannot send email, so gitwebsyno connects to an external SMTP server. Administration → **E-mails**:
+
+| Field | Example |
+|---|---|
+| Server ("Serveur") | `smtp.gmail.com`, `smtp-mail.outlook.com`, `ssl0.ovh.net`, `smtp-relay.brevo.com`, your ISP's server… |
+| Encryption and port | **STARTTLS / 587** (most common), **SSL/TLS / 465**, or none / 25 for a relay on the local network |
+| User name, password | The mail account. Gmail, Outlook, iCloud: create an **app password** (the usual password is refused) |
+| Sender address | Often has to be the SMTP account's own address |
+| Sender name | Shown in the inbox (defaults to `SITE_TITLE`) |
+
+Tick **Envoyer les notifications par e-mail** (send notifications by email), save, then **Envoyer un e-mail de test** (send a test email): on failure, the reason is shown (server unreachable, wrong port, password refused, certificate…). The password is kept in `data/gitwebsyno.db`; leave the field empty to keep it.
+
+Who gets what (never the person who acted; only active accounts that have an email, the "email me" box ticked and access to the repository):
+- **@mention** in an issue, a PR, a comment or a review: the person mentioned;
+- **comment or reply** on an issue: its author, the assignee and earlier commenters;
+- **assigning** an issue: the assignee;
+- **comment, merge, close, reopen, PR ready for review**: the PR author, requested reviewers and earlier commenters;
+- **review requested**: the person, or every member of the team;
+- **approval or changes requested**: the PR author.
+
+Emails are sent in the background (a page never waits for the mail server), and all the emails of one issue or PR are grouped into one thread in the mail client. Links use `PUBLIC_URL` (otherwise the last address used in the browser): set it if gitwebsyno is behind the reverse proxy. The result of the last send is shown below the form, and errors go to the logs ("E-mail non envoyé : …").
 
 ---
 
@@ -461,6 +485,9 @@ The `X-Gitwebsyno` header is required for POST requests. Without authentication,
 | No `remote: gitwebsyno` line on push | Push without new commits, `curl` missing on the NAS (DSM push), or gitwebsyno stopped |
 | "Échec : Permission denied" in settings or when merging | Synology ACLs: the container must run as `user: "0:0"` |
 | DSM push refused after a gitwebsyno HTTPS/SSH push (`insufficient permission … objects`) | Some files belong to root: `sudo chown -R USER:users /volume1/git/repo.git` (gitwebsyno normally does this after each push) |
+| No email received | Administration → E-mails → send a test email. Check the spam folder, the "email me" box and the address in My account, and that the person has access to the repository |
+| Test email: "Serveur injoignable" (server unreachable) | Wrong server or port, or the NAS cannot reach that port (some ISPs block 25: use 587 or 465) |
+| Test email: "Identifiant ou mot de passe refusé" (credentials refused) | Gmail, Outlook, iCloud: an app password is required |
 | Push refused ("protected branch" or "archived repository") while gitwebsyno is stopped | `git config --unset gitwebsyno.protected` / `gitwebsyno.archived` in the repository |
 
 Logs: `sudo docker logs --tail 100 gitwebsyno` (DSM without Docker: `gitwebsyno.log`; VM: `sudo journalctl -u gitwebsyno -n 100`)
@@ -489,6 +516,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `keys.py` | SSH keys and starting the built-in sshd |
 | `transport.py` | git over SSH (forced command) and HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, merging, API called by the hooks |
+| `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
 | `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py` | The pages |

@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS users(
   quota INTEGER NOT NULL DEFAULT 0,
   dsm_user TEXT NOT NULL DEFAULT '',
   created TEXT NOT NULL,
-  last_login TEXT);
+  last_login TEXT,
+  notify INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS sessions(
   token TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -189,6 +190,9 @@ def db():
             con.commit()
         if "parent_id" not in {r[1] for r in con.execute("PRAGMA table_info(issue_events)")}:
             con.execute("ALTER TABLE issue_events ADD COLUMN parent_id INTEGER")
+            con.commit()
+        if "notify" not in {r[1] for r in con.execute("PRAGMA table_info(users)")}:
+            con.execute("ALTER TABLE users ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
             con.commit()
         _db_ready = True
     return con
