@@ -182,6 +182,14 @@ Click your name at the top right ("Mon compte"):
 - **New recovery codes** (with a code) replaces the old ones; **Disable** asks for the password and a code.
 - Lost phone and codes: an administrator opens **Administration → Users → (name)** and clicks **Disable 2FA** (logged).
 
+### Sign-in link sent by email
+As an option, the sign-in page offers **Email me a sign-in link**: enter your username or address, and gitwebsyno sends you a one-time link valid for 15 minutes. The link opens a page with a **Sign in** button. If two-factor authentication is on for your account, its code is asked next.
+
+- The administrator turns it on in **Administration → Email → Sign-in link sent by email** (the SMTP server must be set up).
+- The account needs an email address. The page gives the same answer whether the account exists or not, and one account gets at most one link per minute.
+- Security relies on the mailbox: anyone with access to it can sign in. 2FA protects against that.
+- Git over HTTPS is not affected: it still asks for the password or a token.
+
 ### In-app notifications (the bell)
 The **bell** in the header shows the number of unread notifications; it opens the **Notifications** page (**Unread** / **All** tabs, **✓** to mark a line as read, **Mark all as read**).
 - They go to the same people as emails: mentions, assignment, review requests (including CODEOWNERS), participants, subscriptions. The person who acted isn't notified, nor anyone without access (a guest gets nothing about pull requests).
@@ -802,5 +810,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

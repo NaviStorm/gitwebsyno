@@ -180,6 +180,14 @@ Clique sur ton nom en haut à droite :
 - **Nouveaux codes de secours** (avec un code) remplace les anciens ; **Désactiver** demande le mot de passe et un code.
 - Téléphone et codes perdus : un administrateur ouvre **Administration → Utilisateurs → (nom)** et clique **Désactiver la 2FA** (noté au journal).
 
+### Connexion par lien envoyé par e-mail
+En option, la page de connexion propose **Recevoir un lien de connexion par e-mail** : tu donnes ton identifiant ou ton adresse, et gitwebsyno t'envoie un lien à usage unique, valable 15 minutes. Le lien ouvre une page avec un bouton **Se connecter**. Si la double authentification est activée sur ton compte, son code est demandé ensuite.
+
+- L'administrateur l'active dans **Administration → E-mails → Connexion par lien envoyé par e-mail** (le serveur SMTP doit être configuré).
+- Le compte doit avoir une adresse e-mail. La page répond la même chose que le compte existe ou non, et un même compte ne reçoit pas plus d'un lien par minute.
+- La sécurité repose sur la boîte e-mail : qui y a accès peut se connecter. La 2FA protège contre ce risque.
+- git en HTTPS n'est pas concerné : il demande toujours le mot de passe ou un jeton.
+
 ### Notifications dans l'interface (la cloche)
 La **cloche** de l'en-tête indique le nombre de notifications non lues ; elle ouvre la page **Notifications** (onglets **Non lues** / **Toutes**, **✓** pour marquer une ligne comme lue, **Tout marquer comme lu**).
 - Elles concernent les mêmes personnes que les e-mails : mentions, assignation, demandes de revue (y compris CODEOWNERS), participants, abonnements. L'auteur de l'action n'est pas notifié, ni une personne sans accès (un invité ne reçoit rien sur les pull requests).
@@ -800,5 +808,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
