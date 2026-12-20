@@ -6,7 +6,7 @@ from urllib.parse import quote, urlsplit
 
 from .config import (
     CLONE_PREFIX, e, HTTP_CLONE_URL, MOIS, REQ, SITE_TITLE, SSH_CLONE_URL, SSH_PORT, SSH_PUBLIC_PORT,
-    url)
+    url, VERSION)
 from .db import db, public_url
 from .gitrepo import find_repos, is_archived, refs
 from .accounts import acc, get_user, list_users, ns_kind, ROLE_LABEL
@@ -171,7 +171,14 @@ tr.add .x,td.add .x{background:var(--add-ln);border-radius:2px}tr.rem .x,td.rem 
 .mention-menu .mi{padding:4px 12px;cursor:pointer;font-size:13px}.mention-menu .mi.on,.mention-menu .mi:hover{background:var(--accent);color:#fff}
 a.mention{font-weight:600}
 .replies{margin:0 0 0 32px;border-left:2px solid var(--border);padding-left:12px}
-.replies .comment{margin-bottom:8px}.replyform{padding:8px 16px;border-top:1px solid var(--border)}.replyform summary{cursor:pointer;color:var(--muted)}
+.replies .comment{margin-bottom:8px}.replyform{padding:8px 16px;border-top:1px solid var(--border)}
+.replyfoot{padding:6px 16px;border-top:1px solid var(--border)}
+.btn.small{padding:2px 10px;font-size:12px;font-weight:500}
+.foot{max-width:1280px;margin:24px auto;padding:0 24px;color:var(--muted);font-size:12px;text-align:right}
+.tbl-pick{position:absolute;z-index:50;background:var(--bg);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:8px}
+.tbl-pick .g{display:grid;grid-template-columns:repeat(8,16px);gap:3px}
+.tbl-pick .c{width:16px;height:16px;border:1px solid var(--border);border-radius:2px;cursor:pointer}.tbl-pick .c.on{background:var(--accent);border-color:var(--accent)}
+.tbl-pick .lbl{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
 textarea{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font:inherit;resize:vertical;margin-bottom:10px}
 .prform input.title,.wide{width:100%;font-size:15px;margin-bottom:10px;background:var(--bg)}
 input.who{width:160px}label{display:inline-flex;gap:6px;align-items:center}
@@ -286,7 +293,7 @@ JS = r"""
     ['|'],['❝','Citation',function(t){lines(t,'> ')}],['&lt;/&gt;','Code',function(t){wrap(t,'`','`','code')}],
     ['{ }','Bloc de code',function(t){wrap(t,'\n```\n','\n```\n','code')}],['🔗','Lien (Ctrl+K)',function(t){wrap(t,'[','](https://)','texte du lien')}],
     ['|'],['•','Liste à puces',function(t){lines(t,'- ')}],['1.','Liste numérotée',function(t){lines(t,'1. ')}],
-    ['☑','Liste de tâches',function(t){lines(t,'- [ ] ')}],['—','Ligne de séparation',function(t){wrap(t,'\n\n---\n\n','','')}],
+    ['☑','Liste de tâches',function(t){lines(t,'- [ ] ')}],['—','Ligne de séparation',function(t){wrap(t,'\n\n---\n\n','','')}],['▦','Tableau',function(t,b){tablePicker(t,b)}],
     ['|'],['@','Mentionner quelqu\'un',function(t){wrap(t,(t.selectionStart&&!/\s/.test(t.value[t.selectionStart-1])?' ':'')+'@','','');showMenu(t)}]];
   var menu=null,menuTa=null,menuIdx=0,menuItems=[];
   function closeMenu(){if(menu){menu.remove();menu=null;menuTa=null}}
@@ -317,12 +324,54 @@ JS = r"""
     ta.value=v.slice(0,s)+u+' '+v.slice(p); ta.selectionStart=ta.selectionEnd=s+u.length+1; closeMenu(); ta.focus();
   }
   document.addEventListener('click',function(ev){if(menu&&!menu.contains(ev.target)) closeMenu()});
+
+  var pick=null;
+  function closePick(){if(pick){pick.remove();pick=null}}
+  function tablePicker(ta,btn){
+    if(pick){closePick();return}
+    pick=document.createElement('div'); pick.className='tbl-pick';
+    var g=document.createElement('div'), lbl=document.createElement('div'); g.className='g'; lbl.className='lbl'; lbl.textContent='Choisir la taille';
+    var cells=[];
+    for(var r=1;r<=8;r++) for(var c=1;c<=8;c++) (function(r,c){
+      var d=document.createElement('div'); d.className='c'; d.title=c+' colonnes × '+r+' lignes';
+      d.addEventListener('mouseenter',function(){cells.forEach(function(x){x.el.classList.toggle('on',x.r<=r&&x.c<=c)});
+        lbl.textContent=c+' colonne'+(c>1?'s':'')+' × '+r+' ligne'+(r>1?'s':'')});
+      d.addEventListener('click',function(ev){ev.stopPropagation();closePick();insertTable(ta,c,r)});
+      cells.push({el:d,r:r,c:c}); g.appendChild(d);
+    })(r,c);
+    pick.appendChild(g); pick.appendChild(lbl); document.body.appendChild(pick);
+    var rc=btn.getBoundingClientRect(); pick.style.left=(window.scrollX+rc.left)+'px'; pick.style.top=(window.scrollY+rc.bottom+4)+'px';
+  }
+  function insertTable(ta,cols,rows){
+    var h=[],sep=[],row=[];
+    for(var i=1;i<=cols;i++){h.push('Colonne '+i);sep.push('---');row.push('   ')}
+    var t='| '+h.join(' | ')+' |\n| '+sep.join(' | ')+' |\n'+Array(rows+1).join('| '+row.join(' | ')+' |\n');
+    var s=ta.selectionStart,v=ta.value,before=v.slice(0,s),pre=before===''||/\n\n$/.test(before)?'':(/\n$/.test(before)?'\n':'\n\n');
+    ta.value=before+pre+t+v.slice(ta.selectionEnd);
+    var a=s+pre.length+2; ta.selectionStart=a; ta.selectionEnd=a+9; fire(ta);
+  }
+  document.addEventListener('click',function(ev){if(pick&&!pick.contains(ev.target)) closePick()});
+  document.addEventListener('keydown',function(ev){if(ev.key==='Escape') closePick()});
+  // Répondre : ouvre le formulaire du fil, prépare @auteur pour une réponse à une réponse.
+  document.querySelectorAll('[data-reply]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var f=document.getElementById(b.getAttribute('data-reply')); if(!f) return;
+      f.hidden=false; var foot=f.nextElementSibling; if(foot&&foot.classList.contains('replyfoot')) foot.hidden=true;
+      var ta=f.querySelector('textarea'), m=b.getAttribute('data-mention');
+      if(ta){ if(m&&ta.value.indexOf('@'+m)<0) ta.value=(ta.value?ta.value.replace(/\s*$/,' '):'')+'@'+m+' ';
+        ta.focus(); ta.selectionStart=ta.selectionEnd=ta.value.length; f.scrollIntoView({block:'nearest'}) }
+    });
+  });
+  document.querySelectorAll('.replycancel').forEach(function(b){
+    b.addEventListener('click',function(){var f=b.closest('.replyform'); f.hidden=true;
+      var foot=f.nextElementSibling; if(foot&&foot.classList.contains('replyfoot')) foot.hidden=false});
+  });
   document.querySelectorAll('textarea.md').forEach(function(ta){
     var bar=document.createElement('div'); bar.className='mdbar';
     TOOLS.forEach(function(tl){
       if(tl[0]==='|'){var s=document.createElement('span');s.className='sep';bar.appendChild(s);return}
       var b=document.createElement('button'); b.type='button'; b.className='mdb'; b.innerHTML=tl[0]; b.title=tl[1];
-      b.addEventListener('click',function(){tl[2](ta)}); bar.appendChild(b);
+      b.addEventListener('click',function(ev){ev.stopPropagation();tl[2](ta,b)}); bar.appendChild(b);
     });
     var g=document.createElement('span'); g.className='grow'; bar.appendChild(g);
     var pv=document.createElement('button'); pv.type='button'; pv.className='mdb'; pv.textContent='Aperçu'; bar.appendChild(pv);
@@ -396,6 +445,7 @@ def page(title, body, repo_header=""):
 <header class="top"><a class="site" href="/">{ICON_REPO} {e(SITE_TITLE)}</a>{user_menu()}</header>
 {repo_header}
 <main class="wrap">{body}</main>
+<footer class="foot">gitwebsyno {VERSION}</footer>
 </body></html>"""
 
 
