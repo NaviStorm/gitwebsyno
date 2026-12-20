@@ -888,7 +888,7 @@ def audit_box(rows, title=None):
 def admin_tabs(tab):
     tabs = [("users", T("Utilisateurs"), "/-/admin"), ("orgs", T("Organisations"), "/-/admin/orgs"),
             ("teams", T("Équipes"), "/-/teams"), ("mail", T("E-mails"), "/-/admin/mail"),
-            ("backup", T("Sauvegarde"), "/-/admin/backup"),
+            ("auth", T("Connexion"), "/-/admin/auth"), ("backup", T("Sauvegarde"), "/-/admin/backup"),
             ("audit", T("Journal"), "/-/admin/audit")]
     links = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{lbl}</a>' for k, lbl, h in tabs)
     return f'<div class="repohead"><h1>{ICON_GEAR} <b>{T("Administration")}</b></h1><nav class="tabs">{links}</nav></div>'

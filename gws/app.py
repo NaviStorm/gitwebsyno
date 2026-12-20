@@ -17,14 +17,14 @@ from .db import db, hook_secret, remember_host, write_hook_secret_file
 from .gitrepo import find_repos, set_auto_hooks
 from .keys import ssh_start
 from .accounts import (
-    acc, basic_auth, bootstrap_admin, GUEST, READ, namespaces, need_repo, ns_kind, remember_browser_lang, reset_admin, session_user,
+    acc, basic_auth, bootstrap_admin, need_admin, GUEST, READ, namespaces, need_repo, ns_kind, remember_browser_lang, reset_admin, session_user,
     user_count)
 from .i18n import browser_lang, T, user_lang
 from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
 from .passkeys import post_login_passkey
-from . import restapi
+from . import extauth, restapi
 from .mirrors import tick as mirrors_tick
 from .stats import page_stats
 from .devicelogin import api_code as api_device_code, api_token as api_device_token, page_device, page_tool, post_device
@@ -102,6 +102,14 @@ def route(raw_path):
         return page_tool()
     if path.startswith("/api/v1/"):
         return restapi.handle("GET", raw_path)
+    if path.startswith("/-/oauth/callback/"):
+        return extauth.callback(path.rsplit("/", 1)[-1], q)
+    if path in ("/-/oauth/oidc", "/-/oauth/github"):
+        if q.get("link"):
+            if not REQ.user:
+                return redirect("/-/login")
+            return extauth.start(path.rsplit("/", 1)[-1], "/-/profile", REQ.user["id"])
+        return extauth.start(path.rsplit("/", 1)[-1], q.get("next", "/"))
     if not REQ.user:
         if path.startswith("/api/"):
             raise AuthRequired()
@@ -132,6 +140,9 @@ def route(raw_path):
             return html_ok(page_device(q))
         if sub == "api":
             return html_ok(restapi.page_api_docs(q))
+        if sub == "admin/auth":
+            need_admin()
+            return html_ok(extauth.page_admin(q))
         if sub == "notifications/open":
             return open_notification(q)
         if sub.startswith("admin/users/"):
@@ -254,6 +265,9 @@ def route_post(raw_path, form):
             return post_notifications(f)
         if sub == "device":
             return post_device(f)
+        if sub == "admin/auth":
+            need_admin()
+            return extauth.post_admin(f)
         if sub.startswith("admin/"):
             return post_admin(sub[6:], f)
         if sub == "teams" or sub.startswith("teams/"):
