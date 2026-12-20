@@ -79,7 +79,7 @@ def last_status():
 
 
 def _note_status(ok, text):
-    kv_set("smtp_status", json.dumps({"ok": ok, "text": text[:500], "at": now_iso()}))
+    kv_set("smtp_status", json.dumps({"ok": ok, "text": text[:1000], "at": now_iso()}))
 
 
 # --------------------------------------------------------------------------- envoi
@@ -172,7 +172,7 @@ def _submit(job):
     _queue.put(job)
 
 
-def _deliver(messages):
+def _deliver(messages, summary=""):
     """messages : [(adresse, sujet, texte, fil)]. Une seule connexion pour le lot."""
     if not messages or not mail_ready():
         return
@@ -181,11 +181,11 @@ def _deliver(messages):
         with _connect(s) as c:
             for to, subject, text, thread in messages:
                 c.send_message(_build(s, to, subject, text, thread))
-        _note_status(True, f"{len(messages)} e-mail(s) envoyé(s).")
+        _note_status(True, summary or f"{len(messages)} e-mail(s) envoyé(s)")
     except Exception as ex:  # noqa: BLE001
         msg = explain(ex)
         print(f"E-mail non envoyé : {msg}", flush=True)
-        _note_status(False, msg)
+        _note_status(False, (summary + " : " if summary else "") + msg)
 
 
 # --------------------------------------------------------------------------- notifications
@@ -195,18 +195,36 @@ def mentions(text):
 
 
 def _recipients(repo, usernames, actor):
-    """Comptes à prévenir : {username: (e-mail, nom)} parmi usernames (insensible à la casse)."""
+    """Comptes à prévenir parmi usernames (insensible à la casse) :
+    ({username: (e-mail, nom)}, [raisons des personnes écartées], pour le diagnostic)."""
     from .accounts import repo_access_list
-    wanted = {u.lower() for u in usernames if u} - {(actor or "").lower()}
+    wanted = {u.lower() for u in usernames if u}
+    skipped = []
+    if actor and actor.lower() in wanted:
+        wanted.discard(actor.lower())
+        skipped.append(f"{actor} : auteur de l'action")
     if not wanted:
-        return {}
+        return {}, skipped
     allowed = {p["username"].lower() for p in repo_access_list(repo) if p["level"] >= 1}
-    out = {}
+    out, seen = {}, set()
     with db() as con:
-        for r in con.execute("SELECT username, full_name, email FROM users WHERE active=1 AND notify=1 AND email!=''"):
-            if r["username"].lower() in wanted & allowed:
-                out[r["username"]] = (r["email"], r["full_name"] or r["username"])
-    return out
+        for r in con.execute("SELECT username, full_name, email, active, notify FROM users"):
+            n = r["username"]
+            if n.lower() not in wanted:
+                continue
+            seen.add(n.lower())
+            if not r["active"]:
+                skipped.append(f"{n} : compte désactivé")
+            elif n.lower() not in allowed:
+                skipped.append(f"{n} : pas d'accès au dépôt")
+            elif not r["email"]:
+                skipped.append(f"{n} : pas d'e-mail dans son compte")
+            elif not r["notify"]:
+                skipped.append(f"{n} : notifications coupées dans Mon compte")
+            else:
+                out[n] = (r["email"], r["full_name"] or n)
+    skipped += [f"@{u} : compte inconnu" for u in sorted(wanted - seen)]
+    return out, skipped
 
 
 def _excerpt(text, n=1500):
@@ -215,8 +233,13 @@ def _excerpt(text, n=1500):
 
 
 def _notify(repo, kind_label, number, title, link, thread, lines, people, actor, reasons=None):
-    rcpt = _recipients(repo, people, actor)
+    rcpt, skipped = _recipients(repo, people, actor)
+    what = f"{repo} #{number}"
     if not rcpt:
+        msg = f"{what} : aucun destinataire" + (" (" + " ; ".join(skipped) + ")" if skipped else
+                                                 " (personne d'autre ne suit cette " + kind_label + ")")
+        print("Notification : " + msg, flush=True)
+        _note_status(None, msg)
         return
     reasons = {k.lower(): v for k, v in (reasons or {}).items()}
     msgs = []
@@ -226,12 +249,14 @@ def _notify(repo, kind_label, number, title, link, thread, lines, people, actor,
                 f"Vous recevez cet e-mail car {why}.\n"
                 f"Pour ne plus en recevoir : {public_url()}/-/profile")
         msgs.append((formataddr((name, addr)), f"[{repo}] {title} (#{number})", text, thread))
-    _deliver(msgs)
+    _deliver(msgs, f"{what} → {', '.join(sorted(rcpt))}" + (" (écartés : " + " ; ".join(skipped) + ")" if skipped else ""))
 
 
 def _later(fn, *args):
     if mail_ready():
         _submit(lambda: fn(*args))
+    elif smtp_settings()["host"]:
+        _note_status(None, "notification non envoyée : la case « Envoyer les notifications par e-mail » n'est pas cochée")
 
 
 # Demandes (issues)

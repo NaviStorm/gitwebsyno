@@ -240,8 +240,11 @@ def post_admin(rest, f):
                          f"à la demande de {REQ.user['username']}.\nLa configuration SMTP fonctionne.\n")
             except Exception as ex:  # noqa: BLE001
                 return redirect(back + urlencode({"err": "Échec de l'envoi : " + explain(ex), "to": to}))
-            return redirect(back + urlencode({"msg": f"Configuration enregistrée et e-mail de test envoyé à {to}. "
-                                                     "Vérifiez aussi les indésirables.", "to": to}))
+            msg = f"Configuration enregistrée et e-mail de test envoyé à {to}. Vérifiez aussi les indésirables."
+            if not s["enabled"]:
+                return redirect(back + urlencode({"err": msg + " Attention : les notifications ne partiront pas tant que "
+                                                  "« Envoyer les notifications par e-mail » n'est pas coché.", "to": to}))
+            return redirect(back + urlencode({"msg": msg, "to": to}))
         return redirect(back + urlencode({"msg": "Configuration des e-mails enregistrée."}))
     if rest == "orgs":
         owner = get_user(f.get("owner", "")) if f.get("owner") else None
@@ -263,7 +266,7 @@ def page_admin_mail(q):
              else '<span class="badge">Envoi désactivé</span>')
     last = ""
     if st:
-        last = (f'<p class="small {"muted" if st.get("ok") else "ko"}">Dernier envoi de notifications {when(st.get("at"))} : '
+        last = (f'<p class="small {"ko" if st.get("ok") is False else "muted"}">Dernière notification {when(st.get("at"))} : '
                 f'{e(st.get("text", ""))}</p>')
     body = flash_from(q) + (
         '<p class="muted">Le NAS ne sait pas envoyer d\'e-mails : gitwebsyno passe par un serveur SMTP externe '
