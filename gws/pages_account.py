@@ -219,23 +219,32 @@ def post_admin(rest, f):
         raise NotFound("Action inconnue")
     if rest == "mail":
         back = "/-/admin/mail?"
+        # Le test enregistre d'abord le formulaire : il utilise donc les valeurs affichées, pas d'anciennes valeurs.
+        err = save_smtp_settings(f)
+        if err:
+            return redirect(back + urlencode({"err": err}))
+        with _db_write, db() as con:
+            audit(con, "a modifié la configuration des e-mails (SMTP)")
         if f.get("do") == "test":
             to = f.get("to", "").strip() or REQ.user["email"]
             if "@" not in to:
-                return redirect(back + urlencode({"err": "Indiquez l'adresse qui doit recevoir l'e-mail de test."}))
+                return redirect(back + urlencode({"err": "Configuration enregistrée. Indiquez l'adresse qui doit recevoir l'e-mail de test."}))
+            s = smtp_settings()
+            if not s["host"] or "@" not in s["sender"]:
+                return redirect(back + urlencode({"err": "Configuration enregistrée, mais il manque "
+                                                  + ("le serveur SMTP" if not s["host"] else "l'adresse d'expédition")
+                                                  + " pour envoyer le test.", "to": to}))
             try:
                 send_now([to], f"[{SITE_TITLE}] E-mail de test",
                          f"Bonjour,\n\nCet e-mail de test a été envoyé par gitwebsyno ({public_url()}) "
                          f"à la demande de {REQ.user['username']}.\nLa configuration SMTP fonctionne.\n")
             except Exception as ex:  # noqa: BLE001
                 return redirect(back + urlencode({"err": "Échec de l'envoi : " + explain(ex), "to": to}))
-            return redirect(back + urlencode({"msg": f"E-mail de test envoyé à {to}. Vérifiez aussi les indésirables.",
-                                              "to": to}))
-        err = save_smtp_settings(f)
-        if err:
-            return redirect(back + urlencode({"err": err}))
-        with _db_write, db() as con:
-            audit(con, "a modifié la configuration des e-mails (SMTP)")
+            msg = f"Configuration enregistrée et e-mail de test envoyé à {to}. Vérifiez aussi les indésirables."
+            if not s["enabled"]:
+                return redirect(back + urlencode({"err": msg + " Attention : les notifications ne partiront pas tant que "
+                                                  "« Envoyer les notifications par e-mail » n'est pas coché.", "to": to}))
+            return redirect(back + urlencode({"msg": msg, "to": to}))
         return redirect(back + urlencode({"msg": "Configuration des e-mails enregistrée."}))
     if rest == "orgs":
         owner = get_user(f.get("owner", "")) if f.get("owner") else None
@@ -257,14 +266,26 @@ def page_admin_mail(q):
              else '<span class="badge">Envoi désactivé</span>')
     last = ""
     if st:
-        last = (f'<p class="small {"muted" if st.get("ok") else "ko"}">Dernier envoi de notifications {when(st.get("at"))} : '
+        last = (f'<p class="small {"ko" if st.get("ok") is False else "muted"}">Dernière notification {when(st.get("at"))} : '
                 f'{e(st.get("text", ""))}</p>')
-    body = flash_from(q) + (
+    with db() as con:
+        no_mail = [r["username"] for r in con.execute(
+            "SELECT username FROM users WHERE active=1 AND email='' ORDER BY username COLLATE NOCASE")]
+        off = [r["username"] for r in con.execute(
+            "SELECT username FROM users WHERE active=1 AND email!='' AND notify=0 ORDER BY username COLLATE NOCASE")]
+    warn = ""
+    if no_mail:
+        warn += ('<div class="flash warn">Comptes sans e-mail, qui ne reçoivent aucune notification : '
+                 + ", ".join(f'<a href="/-/admin/users/{quote(n)}"><b>{e(n)}</b></a>' for n in no_mail)
+                 + ". Ajoutez l'adresse dans la fiche du compte (ou chacun dans Mon compte).</div>")
+    if off:
+        warn += ('<div class="flash">Notifications coupées dans Mon compte : ' + ", ".join(e(n) for n in off) + ".</div>")
+    body = flash_from(q) + warn + (
         '<p class="muted">Le NAS ne sait pas envoyer d\'e-mails : gitwebsyno passe par un serveur SMTP externe '
         '(celui de votre fournisseur d\'accès, Gmail, Outlook, OVH, Brevo, le relais SMTP de DSM…). '
         'Les e-mails préviennent des @mentions, des commentaires et réponses, des demandes de revue, '
         'des assignations et des fusions. Chacun peut les couper dans Mon compte.</p>'
-        '<form method="post" action="/-/admin/mail" class="box setting"><input type="hidden" name="do" value="save">'
+        '<form method="post" action="/-/admin/mail" class="box setting">'
         f'<div class="boxhead"><b>Serveur SMTP</b> {state}</div><div class="pad">'
         '<div class="grid2">'
         f'<div><label class="lbl">Serveur</label><input type="text" name="host" class="wide" value="{e(s["host"])}" '
@@ -284,16 +305,16 @@ def page_admin_mail(q):
         f'<label><input type="checkbox" name="enabled" value="1"{chk("enabled")}> Envoyer les notifications par e-mail</label>'
         f'<label><input type="checkbox" name="verify" value="1"{chk("verify")}> Vérifier le certificat du serveur</label>'
         + ('<label><input type="checkbox" name="clear_password" value="1"> Effacer le mot de passe</label>' if s["password"] else "")
-        + '<span class="grow"></span><button class="btn green">Enregistrer</button></div>'
-        + last + '</div></form>'
+        + '<span class="grow"></span><button class="btn green" name="do" value="save">Enregistrer</button></div>'
+        + last
+        + '<div class="bar" style="margin:12px 0 0;padding-top:12px;border-top:1px solid var(--border)">'
+          '<b>E-mail de test</b>'
+        + f'<input type="email" name="to" class="grow" value="{e(q.get("to") or REQ.user["email"])}" placeholder="vous@exemple.fr">'
+        + '<button class="btn" name="do" value="test">Enregistrer et envoyer un e-mail de test</button></div>'
+        + '</div></form>'
         '<script>(function(){var s=document.getElementById("smtp-sec"),p=document.getElementById("smtp-port"),'
         'd={starttls:587,ssl:465,none:25};s.addEventListener("change",function(){if(!p.value||[587,465,25].indexOf(+p.value)>=0)'
         'p.value=d[s.value]})})()</script>')
-    body += ('<form method="post" action="/-/admin/mail" class="box setting"><input type="hidden" name="do" value="test">'
-             '<div class="boxhead"><b>E-mail de test</b> <span class="muted small">(avec la configuration enregistrée)</span></div>'
-             '<div class="pad bar" style="margin:0">'
-             f'<input type="email" name="to" class="grow" value="{e(q.get("to") or REQ.user["email"])}" placeholder="vous@exemple.fr" required>'
-             '<button class="btn">Envoyer un e-mail de test</button></div></form>')
     return page("Administration · E-mails", body, admin_tabs("mail"))
 
 
@@ -352,6 +373,7 @@ def page_profile(q, new_token=None):
              f'<label><input type="checkbox" name="notify" value="1"{" checked" if u["notify"] else ""}> '
              'Me prévenir par e-mail (mentions, réponses, revues demandées, assignations, fusions)</label>'
              + ("" if mail_ready() else '<span class="muted small">L\'envoi d\'e-mails n\'est pas encore configuré par un administrateur.</span>')
+             + ("" if u["email"] else '<span class="ko small">Sans e-mail, vous ne recevez aucune notification.</span>')
              + '<span class="grow"></span><button class="btn green">Enregistrer</button></div></div></form>')
     body += ('<form method="post" action="/-/profile" class="box setting"><input type="hidden" name="do" value="password">'
              '<div class="boxhead"><b>Mot de passe</b></div><div class="pad"><div class="grid2">'

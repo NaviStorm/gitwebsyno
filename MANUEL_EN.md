@@ -183,7 +183,7 @@ The NAS cannot send email, so gitwebsyno connects to an external SMTP server. Ad
 | Sender address | Often has to be the SMTP account's own address |
 | Sender name | Shown in the inbox (defaults to `SITE_TITLE`) |
 
-Tick **Envoyer les notifications par e-mail** (send notifications by email), save, then **Envoyer un e-mail de test** (send a test email): on failure, the reason is shown (server unreachable, wrong port, password refused, certificate…). The password is kept in `data/gitwebsyno.db`; leave the field empty to keep it.
+Tick **Envoyer les notifications par e-mail** (send notifications by email), then **Enregistrer et envoyer un e-mail de test** (save and send a test email; the form is saved first): on failure, the reason is shown (server unreachable, wrong port, password refused, certificate…). The password is kept in `data/gitwebsyno.db`; leave the field empty to keep it.
 
 Who gets what (never the person who acted; only active accounts that have an email, the "email me" box ticked and access to the repository):
 - **@mention** in an issue, a PR, a comment or a review: the person mentioned;
