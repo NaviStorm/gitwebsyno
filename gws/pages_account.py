@@ -7,7 +7,7 @@ from .i18n import browser_lang, LANGS, site_title, T
 from .config import (
     e, FormError, GitError, HTML, HTTP_CLONE_URL, NotFound, redirect, REQ, SSH_CLONE_URL,
     SSH_PORT, SSH_PUBLIC_PORT, url)
-from .db import _db_write, db, now_iso, public_url
+from .db import _db_write, db, kv_get, now_iso, public_url
 from .gitrepo import find_repos
 from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
@@ -18,7 +18,7 @@ from .accounts import (
 from .backup import (
     BACKUP_DIR, check_dir as bk_check_dir, dest_ok as bk_dest_ok, listing as bk_listing, run as bk_run, save_settings as bk_save,
     settings as bk_settings, status as bk_status)
-from . import twofa
+from . import magiclink, twofa
 from .mail import explain, last_status, mail_ready, save_smtp_settings, SECURITY, send_now, smtp_settings, status_text
 from .web import (
     admin_tabs, audit_box, auth_page, avatar, flash_from, human_size, ICON_KEY, ICON_ORG, ICON_REPO, ICON_TEAM, mini_form, page,
@@ -35,7 +35,9 @@ def page_login(q, err=""):
              f'<input type="password" name="password" class="wide" required autocomplete="current-password">'
              f'<input type="hidden" name="next" value="{e(nxt)}">'
              f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn green">{T("Se connecter")}</button></div></div></form>'
-             f'<p class="muted small" style="text-align:center">{T("Mot de passe perdu ? Demandez à un administrateur.")}</p>')
+             + (f'<p style="text-align:center"><a class="btn" href="/-/login/link?{urlencode({"next": nxt})}">'
+                f'✉ {T("Recevoir un lien de connexion par e-mail")}</a></p>' if magiclink.enabled() else "")
+             + f'<p class="muted small" style="text-align:center">{T("Mot de passe perdu ? Demandez à un administrateur.")}</p>')
     return auth_page(T("Connexion"), inner, q, err)
 
 
@@ -330,6 +332,14 @@ def post_admin(rest, f):
         return redirect("/-/admin/backup?" + urlencode({"msg": T("Réglages de sauvegarde enregistrés.")}))
     if rest == "mail":
         back = "/-/admin/mail?"
+        if f.get("do") == "magic":
+            on = bool(f.get("magic"))
+            if on != (kv_get("magic_login") == "1"):
+                magiclink.set_enabled(on)
+                with _db_write, db() as con:
+                    audit(con, "a activé la connexion par lien envoyé par e-mail" if on
+                          else "a désactivé la connexion par lien envoyé par e-mail")
+            return redirect(back + urlencode({"msg": T("Réglage de connexion enregistré.")}))
         # Le test enregistre d'abord le formulaire : il utilise donc les valeurs affichées, pas d'anciennes valeurs.
         err = save_smtp_settings(f)
         if err:
@@ -461,6 +471,15 @@ def page_admin_mail(q):
         '<script>(function(){var s=document.getElementById("smtp-sec"),p=document.getElementById("smtp-port"),'
         'd={starttls:587,ssl:465,none:25};s.addEventListener("change",function(){if(!p.value||[587,465,25].indexOf(+p.value)>=0)'
         'p.value=d[s.value]})})()</script>')
+    on = kv_get("magic_login") == "1"
+    body += ('<form method="post" action="/-/admin/mail" class="box setting"><input type="hidden" name="do" value="magic">'
+             f'<div class="boxhead"><b>{T("Connexion par lien envoyé par e-mail")}</b></div><div class="pad">'
+             f'<label><input type="checkbox" name="magic" value="1"{" checked" if on else ""}> '
+             f'{T("Proposer sur la page de connexion de recevoir un lien de connexion par e-mail")}</label>'
+             f'<p class="muted small">{T("Le lien est à usage unique et valable 15 minutes. Si la double authentification est activée sur le compte, son code est demandé ensuite. Qui a accès à la boîte e-mail d’un compte peut s’y connecter. Le git en HTTPS n’est pas concerné.")}</p>'
+             + (f'<p class="ko small">{T("L’envoi d’e-mails n’est pas activé : l’option restera sans effet tant que le serveur SMTP n’est pas configuré.")}</p>'
+                if on and not mail_ready() else "")
+             + f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn green">{T("Enregistrer")}</button></div></div></form>')
     return page(T("Administration · E-mails"), body, admin_tabs("mail"))
 
 

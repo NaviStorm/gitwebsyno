@@ -23,6 +23,7 @@ from .i18n import browser_lang, T, user_lang
 from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
+from .magiclink import page_request as page_link_request, post_link
 from .forks import page_fork, page_forks, post_fork, post_fork_sync
 from .pages_edit import page_edit, post_edit
 from .notifications import open_notification, page_notifications, post_notifications
@@ -90,6 +91,8 @@ def route(raw_path):
         return 200, HTML, page_login(q), {}
     if path == "/-/setup":
         return page_setup(q)
+    if path == "/-/login/link":
+        return page_link_request(q)
     if not REQ.user:
         if path.startswith("/api/"):
             raise AuthRequired()
@@ -209,6 +212,8 @@ def route_post(raw_path, form):
         return post_login(f)
     if path == "/-/setup":
         return post_setup(f)
+    if path == "/-/login/link":
+        return post_link(f)
     if not REQ.user:
         if path.startswith("/api/"):
             raise AuthRequired()
