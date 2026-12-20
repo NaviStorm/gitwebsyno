@@ -445,23 +445,27 @@ def ensure_ns_dir(ns):
     return p
 
 
+# Tables dont la colonne repo suit un renommage ou un transfert de dépôt.
+REPO_TABLES = ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit", "releases", "webhooks")
+
+
 def db_rename_repo(old, new):
     with _db_write, db() as con:
-        for t in ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit"):
+        for t in REPO_TABLES:
             con.execute(f"UPDATE {t} SET repo=? WHERE repo=?", (new, old))
 
 
 def db_rename_ns(old, new):
     n = len(old) + 1
     with _db_write, db() as con:
-        for t in ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit"):
+        for t in REPO_TABLES:
             con.execute(f"UPDATE {t} SET repo=?||substr(repo,?) WHERE substr(repo,1,?)=?",
                         (new + "/", n + 1, n, old + "/"))
 
 
 def db_forget_repo(name):
     with _db_write, db() as con:
-        for t in ("repo_users", "repo_teams", "ssh_keys"):
+        for t in ("repo_users", "repo_teams", "ssh_keys", "webhooks"):
             con.execute(f"DELETE FROM {t} WHERE repo=?", (name,))
     write_authorized_keys()
 

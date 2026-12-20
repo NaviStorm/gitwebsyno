@@ -12,6 +12,7 @@ from .db import _db_write, db, now_iso
 from .gitrepo import (
     branch_sha, default_branch, fix_ownership, git, is_archived, refs, repo_lock, repo_writable, resolve, VALID_BRANCH)
 from .accounts import acc, get_user, me, need_repo
+from .webhooks import fire_release
 from .web import flash_from, ICON_TAG, md_block, md_textarea, mini_form, page, repo_header, when, who_html
 
 ICON_ZIP = ('<svg class="ico" viewBox="0 0 16 16"><path d="M3.5 1.75v11.5c0 .09.048.173.126.217a.75.75 0 0 1-.752 1.298A1.748 '
@@ -226,6 +227,7 @@ def post_release(name, repo, sub, f):
     with _db_write, db() as con:
         con.execute("INSERT INTO releases(repo,tag,title,body,prerelease,author,created,updated) VALUES(?,?,?,?,?,?,?,?)",
                     (name, tag, title, body, pre, me(), t, t))
+    fire_release(name, tag, title, body, pre, me())
     return redirect(back + "?" + urlencode({"msg": T("Release {tag} publiée.", tag=tag)}) + "#" + tag)
 
 

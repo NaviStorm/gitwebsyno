@@ -551,7 +551,28 @@ A repository's **Releases** tab (and the “N releases” link above the code). 
 
 ---
 
-## 14. Troubleshooting
+## 14. Webhooks
+A repository's **Settings → Webhooks** (owners): gitwebsyno sends a message to **Slack**, **Discord** or any address you choose when something happens in the repository.
+
+1. Create the receiving address: in Slack, an app with “Incoming Webhooks” (`https://hooks.slack.com/services/…`); in Discord, channel settings → Integrations → Webhooks → **Copy Webhook URL**.
+2. In gitwebsyno, paste the URL, pick the **format** (Slack, Discord or generic JSON), the **message language** and the **events**, then **Add webhook**.
+3. Click **Test**: the result (`200`, `HTTP 404`, `error: …`) shows next to the webhook, like the result of the last delivery.
+
+| Event | Messages |
+|---|---|
+| **Push** | “theo pushed 3 commits to main”, with the latest commits |
+| **Issues** | opened, closed (including by a `Fixes #12` commit), reopened, commented, assigned. Never private notes. |
+| **Pull requests** | opened, merged, closed, reopened, commented, approved, changes requested, ready for review |
+| **Releases** | release published |
+
+- **JSON format**: body `{"event", "action", "repository", "sender", "text", "url", …}` (plus `commits` for a push, `number`, `title`, `state` for an issue or PR, `tag` for a release) and an `X-Gitwebsyno-Event` header. With a **secret**, the `X-Gitwebsyno-Signature-256: sha256=…` header holds the HMAC-SHA256 signature of the body, as on GitHub.
+- Deliveries run in the background (10-second timeout): a slow or unreachable service never slows down pushes or pages.
+- **Disable** pauses a webhook without deleting it. Adding and deleting are recorded in the repository's access history.
+- Links in messages use gitwebsyno's public address (`PUBLIC_URL`, otherwise the last address seen in the browser).
+
+---
+
+## 15. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -580,7 +601,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 15. Security
+## 16. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -589,7 +610,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 16. Code layout
+## 17. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -602,6 +623,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `transport.py` | git over SSH (forced command) and HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, merging, API called by the hooks |
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
+| `webhooks.py` | Webhooks to Slack, Discord or any URL |
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |

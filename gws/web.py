@@ -97,7 +97,7 @@ header.top a.site{color:var(--fg);font-weight:600;font-size:16px;display:flex;ga
 .ico{width:16px;height:16px;fill:var(--muted);vertical-align:text-bottom;flex:none}.ico.dir{fill:#54aeff}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
 .bar .grow{flex:1}
-select,input[type=text],input[type=search],input[type=password],input[type=email],input[type=number]{background:var(--bg2);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:5px 10px;font:inherit}
+select,input[type=text],input[type=search],input[type=password],input[type=email],input[type=url],input[type=number]{background:var(--bg2);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:5px 10px;font:inherit}
 .btn{display:inline-flex;gap:6px;align-items:center;background:var(--bg2);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:5px 12px;font:inherit;font-weight:500;cursor:pointer}
 .btn:hover{background:var(--hover);text-decoration:none}
 .btn.green{background:var(--accent);border-color:rgba(0,0,0,.15);color:#fff}
