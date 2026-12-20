@@ -229,6 +229,7 @@ The home page lists your organizations, then the repositories outside organizati
 ### Where to grant a role
 - **On the whole organization**: the organization's **Membres** tab (one user), or a **team** role "sur toute l'organisation" (on the whole organization).
 - **On a single repository**: repository → **Paramètres → Accès** (Settings → Access). Add **a user** or **a team** there, each with its own role. You pick among the **global teams** and, for an organization repository, that organization's teams. The role (read, write, owner) is chosen team by team.
+- **From a user's page**: **Administration → Users → (name)**, **Access** section. Each repository where they have direct access has a role menu (the change applies at once) and a **Remove** button; **Grant access** adds them to another repository. Access coming from a team is shown there (“through team …”) but is managed in the team. Every change is recorded in the **Log**.
 - **In a team**: team page → **Dépôts** (repositories: add a repository with a role; administrators and organization owners).
 
 When several permissions apply (organization member, teams, direct grant), **the highest one wins**. An administrator has every permission everywhere.
