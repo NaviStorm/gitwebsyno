@@ -27,6 +27,7 @@ from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action,
 from .pages_code import (
     page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
 from .pages_settings import page_settings, post_settings
+from .pages_search import page_search
 from .pages_orgs import (
     page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_global_teams, post_org)
 from .pages_account import (
@@ -101,6 +102,8 @@ def route(raw_path):
                  "admin/audit": page_admin_audit, "admin/mail": page_admin_mail}
         if sub in pages:
             return html_ok(pages[sub](q))
+        if sub == "search":
+            return html_ok(page_search(q))
         if sub.startswith("admin/users/"):
             return html_ok(page_admin_user(sub[12:], q))
         if sub == "teams":
@@ -127,6 +130,8 @@ def route(raw_path):
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
                 "pulls": page_pulls, "settings": page_settings, "issues": page_issues}
+    if action == "search" and not arg:
+        return html_ok(page_search(q, name))
     if action == "raw":
         return page_raw(name, repo, q)
     if action == "commit" and arg:
@@ -214,6 +219,7 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
         REQ.cookies = parse_cookies(self.headers.get("Cookie"))
         REQ.diff = REQ.cookies.get("gws_diff", "")
         REQ.user, REQ.cap, REQ.access = None, 0, None
+        REQ.search_q = ""
         accept = self.headers.get("Accept-Language", "")
         REQ.lang, REQ.headers_lang = browser_lang(accept), accept
         try:
