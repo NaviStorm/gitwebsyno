@@ -57,6 +57,11 @@ ICON_TAG = '<svg class="ico" viewBox="0 0 16 16"><path d="M1 7.78V2.75C1 1.78 1.
 ICON_RELEASE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8.75 1.75V5H12a.75.75 0 0 1 .53 1.28l-4 4a.75.75 0 0 1-1.06 0l-4-4A.75.75 0 0 1 4 5h3.25V1.75a.75.75 0 0 1 1.5 0ZM2.75 12.5h10.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5Z"/></svg>')
 ICON_CI = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215Z"/></svg>')
 ICON_BOARD = ('<svg class="ico" viewBox="0 0 16 16"><path d="M1.75 1h12.5c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25V2.75C0 1.784.784 1 1.75 1ZM1.5 2.75v10.5c0 .138.112.25.25.25H4.5v-11H1.75a.25.25 0 0 0-.25.25ZM6 13.5h4v-11H6Zm5.5 0h2.75a.25.25 0 0 0 .25-.25V2.75a.25.25 0 0 0-.25-.25H11.5Z"/></svg>')
+ICON_BOOK = ('<svg class="ico" viewBox="0 0 16 16"><path d="M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.743 '
+             '3.743 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621'
+             'a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253'
+             'A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574ZM8.755 4.75l-.004 7.322a3.752 3.752 0 0 1 1.992-.572'
+             'H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25Z"/></svg>')
 ICON_COMMIT = '<svg class="ico" viewBox="0 0 16 16"><path d="M11.93 8.5a4 4 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4 4 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Zm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z"/></svg>'
 
 CSS = """
@@ -102,8 +107,8 @@ header.top a.site{color:var(--fg);font-weight:600;font-size:16px;display:flex;ga
 @media (max-width:700px){.topsearch{display:none}.reposearch input{width:100%}}
 .repohead h1{margin:0 0 12px;font-size:20px;font-weight:400;display:flex;gap:8px;align-items:center}
 .repohead h1 b{font-weight:600}
-.tabs{display:flex;gap:4px;overflow-x:auto}
-.tabs a{color:var(--fg);padding:8px 12px;border-bottom:2px solid transparent;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.tabs{display:flex;gap:2px;flex-wrap:wrap}
+.tabs a{color:var(--fg);padding:8px 9px;border-bottom:2px solid transparent;display:flex;gap:6px;align-items:center;white-space:nowrap}
 .tabs a:hover{text-decoration:none;background:var(--hover);border-radius:6px 6px 0 0}
 .tabs a.on{border-bottom-color:#fd8c73;font-weight:600}
 .count{background:var(--badge);border-radius:20px;padding:0 7px;font-size:12px;color:var(--fg)}
@@ -245,6 +250,8 @@ h3.addc{font-size:16px;margin:24px 0 8px}.newcomment .box{margin-bottom:8px}.new
 .iside form.inline{display:flex;margin:0}
 .mdtab{background:none;border:1px solid transparent;border-radius:6px 6px 0 0;padding:6px 14px;margin:-4px 0 -5px;font:inherit;color:var(--muted);cursor:pointer}
 .mdtab.on{background:var(--bg);border-color:var(--border);border-bottom-color:var(--bg);color:var(--fg)}
+.wikiside ul{list-style:none;margin:0;padding:6px 0}.wikiside li a{display:block;padding:4px 16px}
+.wikiside li.on a{font-weight:600;background:var(--bg2)}.wikiside{margin-bottom:12px}
 @media (max-width:900px){.issue-grid{grid-template-columns:1fr}}
 .mdbar{display:flex;gap:2px;align-items:center;flex-wrap:wrap;border:1px solid var(--border);border-bottom:0;border-radius:6px 6px 0 0;padding:4px 6px;background:var(--bg2)}
 .mdbar .sep{width:1px;height:18px;background:var(--border);margin:0 4px}.mdbar .grow{flex:1}
@@ -633,6 +640,7 @@ def repo_header(name, tab, ref=None):
             ("issues", T("Demandes"), url(name, "issues"), ICON_ISSUE),
             ("board", T("Tableau Kanban"), url(name, "board"), ICON_BOARD),
             ("pulls", "Pull requests", url(name, "pulls"), ICON_PR),
+            ("wiki", "Wiki", url(name, "wiki"), ICON_BOOK),
             ("ci", "CI", url(name, "ci"), ICON_CI),
             ("settings", T("Paramètres"), url(name, "settings"), ICON_GEAR)]
     lvl = acc().repo(name)
@@ -643,6 +651,8 @@ def repo_header(name, tab, ref=None):
     repo_path = find_repos().get(name)
     if not (repo_path and gconf(repo_path, "gitwebsyno.ci").lower() == "true") and tab != "ci":
         tabs = [t for t in tabs if t[0] != "ci"]
+    if repo_path and gconf(repo_path, "gitwebsyno.wiki").lower() == "false" and tab != "wiki":
+        tabs = [t for t in tabs if t[0] != "wiki"]
     counts = {}
     try:
         counts["pulls"] = pr_counts(name)[0]
