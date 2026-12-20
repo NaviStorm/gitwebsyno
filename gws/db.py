@@ -189,6 +189,21 @@ CREATE TABLE IF NOT EXISTS webhooks(
   last_time TEXT,
   last_status TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS webhooks_repo ON webhooks(repo);
+CREATE TABLE IF NOT EXISTS pr_line_comments(
+  id INTEGER PRIMARY KEY,
+  pr_id INTEGER NOT NULL REFERENCES prs(id) ON DELETE CASCADE,
+  event_id INTEGER NOT NULL DEFAULT 0,
+  path TEXT NOT NULL,
+  side TEXT NOT NULL,
+  line INTEGER NOT NULL,
+  commit_sha TEXT NOT NULL,
+  code TEXT NOT NULL DEFAULT '',
+  author TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created TEXT NOT NULL,
+  resolved INTEGER NOT NULL DEFAULT 0,
+  applied TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS pr_line_comments_pr ON pr_line_comments(pr_id);
 CREATE TABLE IF NOT EXISTS reactions(
   id INTEGER PRIMARY KEY,
   issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
