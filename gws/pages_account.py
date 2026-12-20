@@ -627,7 +627,8 @@ def page_profile(q, new_token=None, setup=None, codes=None):
                    + (" · " + T("utilisé {when}", when=when(tk["last_used"])) if tk["last_used"] else " · " + T("jamais utilisé"))
                    + " " + mini_form("/-/profile", {"do": "del_token", "id": tk["id"]}, "", T("Révoquer"), "btn red", T("Révoquer ce jeton ?"))
                    + "</td></tr>" for tk in toks)
-    body += (f'<div class="box"><div class="boxhead"><b>{T("Jetons d'accès")}</b> <span class="muted small">{T("(à utiliser comme mot de passe pour git en HTTPS et pour l'API)")}</span></div>'
+    body += (f'<div class="box"><div class="boxhead"><b>{T("Jetons d'accès")}</b> <span class="muted small">{T("(à utiliser comme mot de passe pour git en HTTPS et pour l'API)")}</span>'
+             f'<a class="small" style="margin-left:auto" href="/-/api">{T("Documentation de l’API")}</a></div>'
              + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else f'<div class="empty">{T("Aucun jeton.")}</div>')
              + '<form method="post" action="/-/profile" class="pad bar" style="margin:0;border-top:1px solid var(--border)">'
                f'<input type="hidden" name="do" value="add_token"><input type="text" name="name" placeholder="{T("Nom du jeton (ex. MacBook)")}" required>'

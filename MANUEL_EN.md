@@ -626,6 +626,20 @@ curl -u theo:gws_xxxxx "http://NAS_IP:8200/api/prs?repo=novaos/app&state=open"
 ```
 The `X-Gitwebsyno` header is required for POST requests. Without authentication, the API answers 401.
 
+
+### REST API v1
+A complete JSON API, documented inside gitwebsyno at **/-/api** (**API documentation** link in My account → Tokens), with its OpenAPI 3 description at `/api/v1/openapi.json`. It covers repositories, branches, tags, commits, files, issues, pull requests (create, comment, merge), releases and forks.
+```sh
+curl -H "Authorization: Bearer gws_xxxxx" http://NAS_IP:8200/api/v1/repos
+curl -H "Authorization: Bearer gws_xxxxx" "http://NAS_IP:8200/api/v1/repos/novaos/app/issues?state=all"
+curl -H "Authorization: Bearer gws_xxxxx" -H "Content-Type: application/json" \
+     -d '{"title": "Bug", "labels": ["bug"]}' http://NAS_IP:8200/api/v1/repos/novaos/app/issues
+curl -H "Authorization: Bearer gws_xxxxx" -d method=squash http://NAS_IP:8200/api/v1/repos/novaos/app/pulls/12/merge
+```
+- Permissions are the account's, repository by repository. A read-only token only allows `GET`.
+- Writes follow the same rules as the interface: protected branches, required review, CI, notifications, webhooks.
+- Errors: HTTP status and `{"message": "…"}`.
+
 ---
 
 ## 12. Search
@@ -844,5 +858,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
