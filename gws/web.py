@@ -71,6 +71,11 @@ header.top{background:var(--bg2);border-bottom:1px solid var(--border);padding:1
 header.top a.site{color:var(--fg);font-weight:600;font-size:16px;display:flex;gap:8px;align-items:center}
 .wrap{max-width:1280px;margin:0 auto;padding:24px}
 .repohead{background:var(--bg2);border-bottom:1px solid var(--border);padding:16px 24px 0}
+.topsearch{flex:1;max-width:320px;margin-left:8px}.topsearch input{width:100%}
+.repotitle{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}.repotitle h1{flex:1}
+.reposearch input{width:240px}mark{background:#fff8c5;color:inherit;border-radius:3px;padding:0 1px}
+@media (prefers-color-scheme:dark){mark{background:#bb800966}}
+@media (max-width:700px){.topsearch{display:none}.reposearch input{width:100%}}
 .repohead h1{margin:0 0 12px;font-size:20px;font-weight:400;display:flex;gap:8px;align-items:center}
 .repohead h1 b{font-weight:600}
 .tabs{display:flex;gap:4px;overflow-x:auto}
@@ -541,11 +546,18 @@ def page(title, body, repo_header=""):
 <style>{CSS}</style>{CDN}
 {users_json()}<script>document.addEventListener('DOMContentLoaded',function(){{ {js_for(lang())} }});</script>
 </head><body>
-<header class="top"><a class="site" href="/">{ICON_REPO} {e(site_title())}</a>{user_menu()}</header>
+<header class="top"><a class="site" href="/">{ICON_REPO} {e(site_title())}</a>{search_box()}{user_menu()}</header>
 {repo_header}
 <main class="wrap">{body}</main>
 <footer class="foot">gitwebsyno {VERSION}</footer>
 </body></html>"""
+
+
+def search_box():
+    if not getattr(REQ, "user", None):
+        return ""
+    return (f'<form method="get" action="/-/search" class="topsearch"><input type="search" name="q" '
+            f'placeholder="{T("Rechercher…")}" aria-label="{T("Rechercher")}"></form>')
 
 
 def user_menu():
@@ -592,7 +604,10 @@ def repo_header(name, tab, ref=None):
     parts = name.split("/")
     title = " / ".join(f'<a href="/{quote(p)}">{e(p)}</a>' if i == 0 and ns_kind(p) else e(p) for i, p in enumerate(parts[:-1]))
     title = (title + " / " if title else "") + f'<b><a href="{url(name)}">{e(parts[-1])}</a></b>'
-    return f'<div class="repohead"><h1>{ICON_REPO} {title}{archived}</h1><nav class="tabs">{t}</nav></div>'
+    search = (f'<form method="get" action="{url(name, "search")}" class="reposearch"><input type="search" name="q" '
+              f'placeholder="{T("Rechercher dans ce dépôt")}" value="{e(REQ.search_q) if getattr(REQ, "search_q", "") else ""}"></form>')
+    return (f'<div class="repohead"><div class="repotitle"><h1>{ICON_REPO} {title}{archived}</h1>{search}</div>'
+            f'<nav class="tabs">{t}</nav></div>')
 
 
 def ref_selector(repo, name, action, ref, extra=None):

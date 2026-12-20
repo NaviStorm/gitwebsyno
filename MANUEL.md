@@ -510,7 +510,19 @@ L'en-tête `X-Gitwebsyno` est obligatoire pour les requêtes POST. Sans authenti
 
 ---
 
-## 12. Dépannage
+## 12. Recherche
+Champ **Rechercher…** en haut de chaque page (tous les dépôts que tu peux voir), et champ **Rechercher dans ce dépôt** dans l'en-tête d'un dépôt. Quatre onglets :
+
+- **Code** : contenu et noms des fichiers de la **branche par défaut** (sans tenir compte des majuscules). Chaque fichier montre jusqu'à trois lignes trouvées ; un clic sur un numéro ouvre le fichier à cette ligne.
+- **Demandes** : titre, description et commentaires. Les notes privées n'apparaissent que pour leur auteur et les administrateurs.
+- **Pull requests** : titre, description, nom de branche et commentaires.
+- **Commits** : messages de commit de toutes les branches.
+
+Le texte cherché est surligné. Au plus 100 résultats par onglet ; précise la recherche si la liste indique « premiers seulement ».
+
+---
+
+## 13. Dépannage
 La version installée est affichée en bas à droite de chaque page (`gitwebsyno 2026.12.20`). Si elle ne correspond pas à la dernière version, l'image n'a pas été reconstruite : `sudo docker compose up -d --build`.
 
 
@@ -539,7 +551,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 13. Sécurité
+## 14. Sécurité
 - Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
@@ -548,7 +560,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 14. Organisation du code
+## 15. Organisation du code
 `server.py` lance l'application, qui vit dans `gws/` :
 
 | Module | Contenu |
@@ -560,8 +572,9 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `keys.py` | Clés SSH et lancement du sshd intégré |
 | `transport.py` | git en SSH (commande forcée) et en HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
+| `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |

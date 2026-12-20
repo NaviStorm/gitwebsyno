@@ -512,7 +512,19 @@ The `X-Gitwebsyno` header is required for POST requests. Without authentication,
 
 ---
 
-## 12. Troubleshooting
+## 12. Search
+**Search…** box at the top of every page (all the repositories you can see), and **Search this repository** box in a repository's header. Four tabs:
+
+- **Code**: content and names of the files on the **default branch** (case-insensitive). Each file shows up to three matching lines; clicking a line number opens the file at that line.
+- **Issues**: title, description and comments. Private notes only show up for their author and administrators.
+- **Pull requests**: title, description, branch name and comments.
+- **Commits**: commit messages on all branches.
+
+The searched text is highlighted. At most 100 results per tab; narrow the search if the list says “first ones only”.
+
+---
+
+## 13. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -541,7 +553,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 13. Security
+## 14. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -550,7 +562,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 14. Code layout
+## 15. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -562,8 +574,9 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `keys.py` | SSH keys and starting the built-in sshd |
 | `transport.py` | git over SSH (forced command) and HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, merging, API called by the hooks |
+| `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
