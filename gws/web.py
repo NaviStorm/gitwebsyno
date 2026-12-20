@@ -145,6 +145,12 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .blob .nums a{color:inherit;display:block}
 .blob code{display:block;padding:0 16px;background:none!important}
 .blob img{max-width:100%;margin:16px auto;display:block}
+.blame{overflow:auto}.blame table{border-collapse:collapse;width:100%}.blame td{vertical-align:top;padding:0}
+.blame tr.bfirst td{border-top:1px solid var(--border)}
+.blame .bmeta{width:1%;max-width:380px;min-width:260px;padding:0 10px;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blame .bmeta .sha{padding:0 4px}.blame .bcode{width:100%}
+.blame .bnum{width:1%;text-align:right;padding:0 10px;color:var(--muted);border-right:1px solid var(--border);border-left:1px solid var(--border);user-select:none}
+.blame .bnum a{color:inherit;line-height:20px}.blame .bcode pre{margin:0;padding:0 12px;line-height:20px}
 .markdown{padding:24px 32px;line-height:1.6;font-size:15px}
 .markdown img{max-width:100%}.markdown pre{background:var(--bg2);padding:12px;border-radius:6px;overflow:auto}
 .markdown code{background:var(--badge);padding:2px 5px;border-radius:5px}.markdown pre code{background:none;padding:0}

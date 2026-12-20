@@ -25,7 +25,7 @@ from .web import page_error, safe_next
 from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_action, post_issue_new
 from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action, post_pull_new
 from .pages_code import (
-    page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
+    page_blame, page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
 from .pages_settings import page_settings, post_settings
 from .pages_search import page_search
 from .pages_board import page_board
@@ -139,7 +139,7 @@ def route(raw_path):
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
                 "pulls": page_pulls, "settings": page_settings, "issues": page_issues, "board": page_board,
-                "releases": page_releases}
+                "releases": page_releases, "blame": page_blame}
     if action == "ci":
         if not arg:
             return html_ok(page_ci_list(name, repo, q))
