@@ -28,6 +28,7 @@ from .pages_code import (
     page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
 from .pages_settings import page_settings, post_settings
 from .pages_search import page_search
+from .pages_board import page_board
 from .pages_orgs import (
     page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_global_teams, post_org)
 from .pages_account import (
@@ -129,7 +130,7 @@ def route(raw_path):
     action, _, arg = rest.partition("/")
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
-                "pulls": page_pulls, "settings": page_settings, "issues": page_issues}
+                "pulls": page_pulls, "settings": page_settings, "issues": page_issues, "board": page_board}
     if action == "search" and not arg:
         return html_ok(page_search(q, name))
     if action == "raw":

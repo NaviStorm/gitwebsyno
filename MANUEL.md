@@ -338,6 +338,20 @@ Mentionner une équipe envoie un e-mail à **tous ses membres** (s'ils ont une a
 | Créer, modifier, assigner, étiqueter, jalon, fermer, rouvrir | | ✓ | ✓ | ✓ |
 | Supprimer | | | | ✓ |
 
+### Tableau Kanban
+Bouton **▦ Tableau Kanban** dans la liste des demandes (adresse `…/-/board`). Trois colonnes :
+
+| Colonne | Demandes |
+|---|---|
+| **À faire** | ouvertes, pas encore commencées |
+| **En cours** | ouvertes, marquées en cours |
+| **Fait** | fermées (les 50 dernières) |
+
+- **Glisse une carte** d'une colonne à l'autre, ou utilise ses flèches **←** **→** (pratique sur téléphone). Vers **Fait**, la demande est fermée ; depuis **Fait**, elle est rouverte. Chaque déplacement apparaît dans le fil de la demande (« a déplacé la demande dans « En cours » »).
+- Les filtres par étiquette ou par jalon de la liste s'appliquent aussi au tableau.
+- Déplacer une carte demande le rôle Demandes (ou plus), comme fermer une demande. Avec le rôle Lecture, le tableau est en lecture seule.
+- Une demande fermée par un commit (`Fixes #12`) passe toute seule dans **Fait**.
+
 ### Fermer une demande depuis un commit
 Écris le numéro de la demande dans le message de commit, précédé d'un mot-clé :
 
@@ -576,5 +590,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
