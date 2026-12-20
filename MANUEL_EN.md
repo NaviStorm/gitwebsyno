@@ -218,13 +218,19 @@ The home page lists your organizations, then the repositories outside organizati
 
 ## 4. Roles, teams and repository access
 
-### The four roles
+### The six roles (as in GitLab)
 | Role | What it allows |
 |---|---|
-| **Lecture** (read) | View code, PRs and issues, clone, comment |
-| **Demandes** (issues) | Also: create, edit, assign, label, close and reopen issues, without being able to delete them. No push |
-| **Écriture** (write) | Also: push to unprotected branches, open, edit, close and merge PRs |
-| **Propriétaire** (owner) | Also: repository settings (access, branches, deploy keys, rename, transfer, delete). On an organization: members, teams, creating repositories |
+| **Invité** (Guest) | View issues and the Kanban board, create issues, comment, react. **No code access** (no clone, PRs or releases) |
+| **Planificateur** (Planner) | Also: edit, assign, label, set milestones, close and reopen issues, move board cards |
+| **Rapporteur** (Reporter) | Also: view and clone the code, commits, PRs, releases and CI. No push |
+| **Développeur** (Developer) | Also: push to unprotected branches, open, edit, close and merge PRs, create releases |
+| **Mainteneur** (Maintainer) | Also: repository settings (access, protected branches, webhooks, templates, deploy keys), except the Owner role; merge and push on protected branches reserved to maintainers |
+| **Propriétaire** (Owner) | Everything: also rename, transfer, archive, delete the repository, delete issues, grant the Owner role. On an organization: members, teams, creating repositories |
+
+Former roles were converted automatically (version 2026.12.20.25): **Lecture** (read) and **Demandes** (issues) → **Reporter**, **Écriture** (write) → **Developer**, **Owner** unchanged. Write access tokens follow their owner's role; read-only ones stop at Reporter.
+
+On protected branches (**Paramètres → Branches**), "who may merge" and "who may push directly" offer: developers, maintainers and owners; **maintainers and owners**; owners only; or a team.
 
 ### Where to grant a role
 - **On the whole organization**: the organization's **Membres** tab (one user), or a **team** role "sur toute l'organisation" (on the whole organization).
@@ -338,17 +344,17 @@ Type **@**: the list appears and narrows as you type. First the **teams** with a
 
 Mentioning a team emails **all its members** (if they have an address and notifications on). An issue can also be **assigned to a team** with access to the repository (the "Assignée à" list): all its members are then notified. When the assignment changes or is removed, the previous assignee (the person, or each member of the team) is emailed too.
 
-| Action | Lecture (read) | Demandes (issues) | Écriture (write) | Propriétaire (owner) |
+| Action | Guest | Planner | Reporter, Developer, Maintainer | Owner |
 |---|---|---|---|---|
-| View, comment | ✓ | ✓ | ✓ | ✓ |
-| Create, edit, assign, label, milestone, close, reopen | | ✓ | ✓ | ✓ |
+| View, create, comment | ✓ | ✓ | ✓ | ✓ |
+| Edit, assign, label, milestone, close, reopen | | ✓ | ✓ | ✓ |
 | Delete | | | | ✓ |
 
 ### Issue templates
 **New issue** first offers a choice of templates (as on GitHub): a template prefills the title, description and labels. **Open a blank issue** skips it.
 
 - Out of the box, two default templates: **Report a bug** (`bug` label, sections “What happens”, “What should happen”, “Steps to reproduce”…) and **Suggest an improvement** (`enhancement` label).
-- **Settings → Issue templates** (owners): add your own templates (name, short description, title prefix such as `[Bug] `, labels, suggested text), edit or delete them. As soon as a repository has templates of its own, the default ones are no longer offered. **Don't offer the default templates** opens the blank form directly.
+- **Settings → Issue templates** (maintainers and owners): add your own templates (name, short description, title prefix such as `[Bug] `, labels, suggested text), edit or delete them. As soon as a repository has templates of its own, the default ones are no longer offered. **Don't offer the default templates** opens the blank form directly.
 - The default branch's `.github/ISSUE_TEMPLATE/*.md` (or `.gitwebsyno/ISSUE_TEMPLATE/*.md`) files are read too, with their usual header:
 
 ```
@@ -362,7 +368,7 @@ Your question:
 ```
 
 ### Reactions
-Under the description and under each comment, the **☺⁺** button adds a reaction: 👍 👎 😄 🎉 😕 ❤️ 🚀 👀. Clicking an existing reaction adds or removes yours; hovering shows who reacted. The Read role is enough. Reactions don't send email.
+Under the description and under each comment, the **☺⁺** button adds a reaction: 👍 👎 😄 🎉 😕 ❤️ 🚀 👀. Clicking an existing reaction adds or removes yours; hovering shows who reacted. The Guest role is enough. Reactions don't send email.
 
 ### Kanban board
 The repository's **Board** tab, right of **Issues** (or the **▦ Board** button in the issue list; address `…/-/board`). Three columns:
@@ -375,7 +381,7 @@ The repository's **Board** tab, right of **Issues** (or the **▦ Board** button
 
 - **Drag a card** from one column to another, or use its **←** **→** arrows (handy on a phone). Moving it to **Done** closes the issue; moving it out of **Done** reopens it. Each move shows up in the issue's timeline (“moved this issue to “In progress””).
 - The list's label and milestone filters also apply to the board.
-- Moving a card needs the Issues role (or higher), like closing an issue. With the Read role, the board is read-only.
+- Moving a card needs the Planner role (or higher), like closing an issue. With the Guest role, the board is read-only.
 - An issue closed by a commit (`Fixes #12`) moves to **Done** by itself.
 
 ### Closing an issue from a commit
@@ -403,11 +409,11 @@ git push -o issue=12 -o issue.assignee=marie origin my-branch
 | `issue.title=…` | creates an issue with this title |
 | `issue.description=…` | its description (`\n` for a line break); on an existing issue, adds a comment |
 | `issue.labels=bug,urgent` | its labels |
-| `issue.assignee=username` | assigns it (a person with at least the Issues role) |
+| `issue.assignee=username` | assigns it (a person with at least the Planner role) |
 | `issue.milestone=v1.0` | its milestone |
 | `issue=12` | acts on issue #12 instead of creating one |
 
-You need the Issues role (or higher) on the repository. The result is shown in the terminal (`Issue #5 created: http://…`). `pr.…` and `issue.…` options can be combined in the same push.
+You need the Planner role (or higher) on the repository. The result is shown in the terminal (`Issue #5 created: http://…`). `pr.…` and `issue.…` options can be combined in the same push.
 
 ---
 
@@ -462,7 +468,7 @@ git pr "My title"
 The PR's **Revues** (reviews) box: a member with write access picks a reviewer (a person with access to the repository, or **a team**) then **Demander une revue** (request a review). Anyone with access to the repository, except the author, can then **Approuver** (approve) or **Demander des modifications** (request changes), with an optional comment. When a member of the requested team answers, their review counts for the team. Each request's status (pending, approved, changes requested) shows in the box and in the conversation. If the repository requires an approved review, the merge button only appears once the PR is approved.
 
 ### Merging
-Write role required (and, for a protected branch, the repository's "who may merge" rule, plus an approved review if the repository requires one).
+Developer role required (and, for a protected branch, the repository's "who may merge" rule, plus an approved review if the repository requires one).
 | Method | Result on the target |
 |---|---|
 | Commit de fusion (merge commit) | A "Fusion de la PR #n" commit with two parents, keeping the full history |
@@ -567,7 +573,7 @@ The searched text is highlighted. At most 100 results per tab; narrow the search
 ## 13. Releases
 A repository's **Releases** tab (and the “N releases” link above the code). A release adds a **title**, Markdown **release notes** and code **archives** to a tag.
 
-- **New release** (Write role): pick an existing tag, or type a new name (`v1.2.0`) and the branch to tag; gitwebsyno then creates the annotated tag, in your name.
+- **New release** (Developer role): pick an existing tag, or type a new name (`v1.2.0`) and the branch to tag; gitwebsyno then creates the annotated tag, in your name.
 - **Generated notes**: leave the notes empty and gitwebsyno writes them for you, from the pull requests merged and the commits since the previous tag. You can edit them afterwards (**✎ Edit**).
 - **Pre-release**: checkbox for a beta or release candidate. The most recent release that is not a pre-release gets the **Latest** badge.
 - **Assets**: each release offers the **source code** as `zip` and `tar.gz`, built on demand with `git archive` (folder `repo-1.2.0/`). Tags without a release are listed below, with the same archives and a **Create a release** button.
@@ -578,7 +584,7 @@ A repository's **Releases** tab (and the “N releases” link above the code). 
 ---
 
 ## 14. Webhooks
-A repository's **Settings → Webhooks** (owners): gitwebsyno sends a message to **Slack**, **Discord** or any address you choose when something happens in the repository.
+A repository's **Settings → Webhooks** (maintainers and owners): gitwebsyno sends a message to **Slack**, **Discord** or any address you choose when something happens in the repository.
 
 1. Create the receiving address: in Slack, an app with “Incoming Webhooks” (`https://hooks.slack.com/services/…`); in Discord, channel settings → Integrations → Webhooks → **Copy Webhook URL**.
 2. In gitwebsyno, paste the URL, pick the **format** (Slack, Discord or generic JSON), the **message language** and the **events**, then **Add webhook**.
