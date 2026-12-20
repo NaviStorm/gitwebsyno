@@ -364,7 +364,7 @@ Your question:
 Under the description and under each comment, the **☺⁺** button adds a reaction: 👍 👎 😄 🎉 😕 ❤️ 🚀 👀. Clicking an existing reaction adds or removes yours; hovering shows who reacted. The Read role is enough. Reactions don't send email.
 
 ### Kanban board
-**▦ Board** button in the issue list (address `…/-/board`). Three columns:
+The repository's **Board** tab, right of **Issues** (or the **▦ Board** button in the issue list; address `…/-/board`). Three columns:
 
 | Column | Issues |
 |---|---|
