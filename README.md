@@ -19,7 +19,7 @@ Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 - **CI légère** : `.gitwebsyno/ci.sh` lancé à chaque push (activé par un administrateur), ✓ ou ✗ sur les commits, branches et PR, fusion bloquée si la CI échoue (option).
 - **Webhooks** vers Slack, Discord ou une URL (JSON signé) : push, demandes, pull requests, releases.
 - **Recherche** : code de la branche par défaut, demandes, pull requests et commits, dans tous les dépôts ou dans un seul.
-- **Comptes** : connexion, jetons d'accès, clés SSH, administrateur initial, commande `reset-admin`.
+- **Comptes** : connexion, jetons d'accès (avec date d'expiration), clés SSH, administrateur initial, commande `reset-admin`.
 - **Organisations** : un dossier sous `/volume1/git` = une organisation (`novaos/app.git` → `/novaos/app`). Les dépôts de la racine et les espaces personnels fonctionnent aussi.
 - **Demandes** (issues) : étiquettes, assignation, commentaires et réponses, @mentions, barre Markdown avec aperçu, fermeture ; suppression réservée aux propriétaires. Modèles (bug, évolution) et réactions 👍. Tableau Kanban (À faire, En cours, Fait). Fermeture par commit (`Fixes #12`) et création ou assignation au push (`git push -o issue.title="…"`).
 - **E-mails** : notifications (@mentions, réponses, revues demandées, assignations, fusions) envoyées par un serveur SMTP externe (Gmail, OVH, box…), configuré dans Administration → E-mails avec un bouton de test.
@@ -72,7 +72,7 @@ The full user guide is in [MANUEL_EN.md](MANUEL_EN.md) (French: [MANUEL.md](MANU
 - **Lightweight CI**: `.gitwebsyno/ci.sh` run on every push (enabled by an administrator), ✓ or ✗ on commits, branches and PRs, merge blocked when CI fails (optional).
 - **Webhooks** to Slack, Discord or any URL (signed JSON): pushes, issues, pull requests, releases.
 - **Search**: code on the default branch, issues, pull requests and commits, across all repositories or in one.
-- **Accounts**: sign-in, access tokens, SSH keys, initial administrator, `reset-admin` command.
+- **Accounts**: sign-in, access tokens (with an expiry date), SSH keys, initial administrator, `reset-admin` command.
 - **Organizations**: a folder under `/volume1/git` is an organization (`novaos/app.git` → `/novaos/app`). Top-level repositories and personal spaces work too.
 - **Issues** (« Demandes »): labels, assignee, comments and replies, @mentions, Markdown toolbar with preview, closing; deletion reserved to owners. Templates (bug, enhancement) and 👍 reactions. Kanban board (To do, In progress, Done). Closing from a commit (`Fixes #12`) and creating or assigning on push (`git push -o issue.title="…"`).
 - **Email**: notifications (@mentions, replies, review requests, assignments, merges) sent through an external SMTP server (Gmail, OVH, your ISP…), set up in Administration → E-mails with a test button.

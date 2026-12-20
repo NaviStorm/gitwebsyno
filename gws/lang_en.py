@@ -978,4 +978,10 @@ EN = {
     "Réglages de la CI enregistrés.": "CI settings saved.",
     "a activé la CI de {repo}": "enabled CI on {repo}",
     "a désactivé la CI de {repo}": "disabled CI on {repo}",
+    "expire {when}": "expires {when}",
+    "sans expiration": "no expiration",
+    "expiré": "expired",
+    "Expiration": "Expiration",
+    "Expire dans {n} jours": "Expires in {n} days",
+    "N’expire jamais": "Never expires",
 }

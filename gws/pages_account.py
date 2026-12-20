@@ -7,14 +7,14 @@ from .i18n import browser_lang, LANGS, site_title, T
 from .config import (
     e, FormError, GitError, HTML, HTTP_CLONE_URL, NotFound, redirect, REQ, SSH_CLONE_URL,
     SSH_PORT, SSH_PUBLIC_PORT, url)
-from .db import _db_write, db, public_url
+from .db import _db_write, db, now_iso, public_url
 from .gitrepo import find_repos
 from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
     _auth_cache, acc, Access, audit, audit_rows, check_pw, create_org, create_repo, create_user, get_user, is_local_ip,
     list_users, me, namespaces, need_admin, note_fail, org_members, org_teams, password_login,
     ROLE_LABEL, ROLE_NAMES, session_cookie, session_create, session_delete, set_password, throttled,
-    token_create, user_count)
+    token_create, TOKEN_DAYS, user_count)
 from .mail import explain, last_status, mail_ready, save_smtp_settings, SECURITY, send_now, smtp_settings, status_text
 from .web import (
     admin_tabs, audit_box, auth_page, avatar, flash_from, ICON_KEY, ICON_ORG, ICON_REPO, mini_form, page,
@@ -402,7 +402,15 @@ def page_profile(q, new_token=None):
                f'<label class="lbl">{T("Clé publique")} <span class="muted">{T("(contenu de ~/.ssh/id_ed25519.pub)")}</span></label>'
                f'<textarea name="key" rows="3" required placeholder="ssh-ed25519 AAAA… {T("moi@mac")}"></textarea>'
                f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn green">{T("Ajouter la clé")}</button></div></form></div>')
-    rows = "".join(f'<tr><td class="n">{ICON_KEY}<b>{e(tk["name"])}</b><span class="badge">{T("lecture et écriture") if tk["write"] else T("lecture seule")}</span></td>'
+    now = now_iso()
+
+    def expiry(tk):
+        if not tk.get("expires"):
+            return f' <span class="badge">{T("sans expiration")}</span>'
+        if tk["expires"] <= now:
+            return f' <span class="badge ko">{T("expiré")}</span>'
+        return f' <span class="badge" title="{e(tk["expires"][:10])}">{T("expire {when}", when=when(tk["expires"]))}</span>'
+    rows = "".join(f'<tr><td class="n">{ICON_KEY}<b>{e(tk["name"])}</b><span class="badge">{T("lecture et écriture") if tk["write"] else T("lecture seule")}</span>{expiry(tk)}</td>'
                    f'<td class="right muted small">{T("créé {when}", when=when(tk["created"]))}'
                    + (" · " + T("utilisé {when}", when=when(tk["last_used"])) if tk["last_used"] else " · " + T("jamais utilisé"))
                    + " " + mini_form("/-/profile", {"do": "del_token", "id": tk["id"]}, "", T("Révoquer"), "btn red", T("Révoquer ce jeton ?"))
@@ -412,7 +420,11 @@ def page_profile(q, new_token=None):
              + '<form method="post" action="/-/profile" class="pad bar" style="margin:0;border-top:1px solid var(--border)">'
                f'<input type="hidden" name="do" value="add_token"><input type="text" name="name" placeholder="{T("Nom du jeton (ex. MacBook)")}" required>'
                f'<label><input type="checkbox" name="write" value="1" checked> {T("Écriture (push)")}</label>'
-               f'<span class="grow"></span><button class="btn green">{T("Créer un jeton")}</button></form></div>')
+               f'<select name="days" title="{T("Expiration")}">'
+               + "".join(f'<option value="{d}"{" selected" if d == 90 else ""}>'
+                         + (T("Expire dans {n} jours", n=d) if d else T("N’expire jamais")) + "</option>" for d in TOKEN_DAYS)
+               + "</select>"
+               + f'<span class="grow"></span><button class="btn green">{T("Créer un jeton")}</button></form></div>')
     host = urlsplit(public_url()).hostname or "IP_DU_NAS"
     ex = [f"git clone {(HTTP_CLONE_URL or public_url())}/{T('organisation/depot.git')}   # {T('identifiant + mot de passe ou jeton')}"]
     if SSH_PORT > 0:
@@ -458,7 +470,8 @@ def post_profile(f):
             write_authorized_keys()
             return done(T("Clé supprimée."))
         if do == "add_token":
-            tok = token_create(u["id"], f.get("name", ""), bool(f.get("write")))
+            days = int(f["days"]) if f.get("days", "").isdigit() and int(f["days"]) in TOKEN_DAYS else 0
+            tok = token_create(u["id"], f.get("name", ""), bool(f.get("write")), days)
             return 200, HTML, page_profile({"msg": T("Jeton créé.")}, tok), {}
         if do == "del_token":
             with _db_write, db() as con:

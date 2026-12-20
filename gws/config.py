@@ -26,7 +26,7 @@ import threading
 from urllib.parse import quote, urlencode
 
 
-VERSION = "2026.12.20.19"  # affiché en bas de chaque page : permet de vérifier la version déployée
+VERSION = "2026.12.20.20"  # affiché en bas de chaque page : permet de vérifier la version déployée
 REPOS_DIR = os.path.abspath(os.environ.get("REPOS_DIR", "/repos"))
 PORT = int(os.environ.get("PORT", "8080"))
 SITE_TITLE = os.environ.get("SITE_TITLE", "Dépôts Git")
