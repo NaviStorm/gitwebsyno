@@ -22,6 +22,7 @@ from .codeowners import required as codeowners_required
 from .wiki import enabled as wiki_enabled
 from .mirrors import post_settings as post_mirrors, settings_box as mirrors_box
 from .lfs import post_settings as post_lfs, settings_box as lfs_box
+from .sitepages import post_settings as post_pages, settings_inner as pages_inner
 from .web import (
     branch_select, flash_from, ICON_KEY, ICON_TEAM, mini_form, page, repo_header, role_select,
     audit_box, user_select, when, who_html)
@@ -185,6 +186,7 @@ def page_settings(name, repo, q):
                     f'{T("Activer le wiki (onglet Wiki : pages Markdown avec historique)")}</label>'
                     f'<p class="muted small">{T("Désactiver le wiki masque l’onglet sans effacer les pages.")}</p>'
                     f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
+    body += section("pages", T("Pages statiques"), pages_inner(name, repo, is_owner, dis))
     body += templates_box(name, repo, act)
     body += webhooks_box(name, act)
     body += mirrors_box(name, act)
@@ -432,6 +434,8 @@ def post_settings(name, repo, f):
         return post_mirrors(name, f, done)
     if sec == "lfs":
         return post_lfs(name, f, done)
+    if sec == "pages":
+        return post_pages(name, repo, f, is_owner, done)
     if sec == "deploy":
         try:
             if do == "add":

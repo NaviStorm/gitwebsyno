@@ -837,7 +837,17 @@ Le wiki se désactive dans **Paramètres → Wiki** : l'onglet disparaît, les p
 
 ---
 
-## 22. Dépannage
+## 22. Pages statiques (site web)
+Un dépôt peut publier un site statique, comme GitHub Pages : documentation, page d'un projet, rapport HTML…
+
+- **Activer** : **Paramètres → Pages statiques**, coche **Publier un site statique**, choisis la **branche** (par défaut `gh-pages` si elle existe, sinon la branche principale) et le **dossier** (`/` ou `/docs`), puis **Enregistrer**. Un lien **🌐 Site** apparaît sur la page du code.
+- **Adresse** : `https://NAS/organisation/depot/-/pages/`. Le site est servi tel quel (HTML, CSS, JavaScript, images, fichiers Git LFS compris) : `index.html` pour un dossier, `a-propos` trouve `a-propos.html`, et `404.html` s'affiche pour une page absente. Les fichiers et dossiers qui commencent par un point ne sont pas servis. Il n'y a pas de génération (Jekyll, Hugo…) : pousse le site déjà construit, par exemple depuis la CI.
+- **Qui le voit** : par défaut, ceux qui peuvent lire le dépôt (rôle Rapporteur ou plus). L'adresse s'ouvre avec un lien à jeton valable 12 heures, lié à ton compte : ne le partage pas. Un propriétaire peut cocher **Site public** : le site s'ouvre alors sans compte, à l'adresse `…/-/site/public/`.
+- **Sécurité** : le site s'ouvre dans un bac à sable (en-tête `Content-Security-Policy: sandbox`) : son JavaScript fonctionne mais ne peut ni lire ta session, ni appeler gitwebsyno en ton nom. En contrepartie, `localStorage` et les cookies ne sont pas disponibles pour le site.
+
+---
+
+## 23. Dépannage
 La version installée est affichée en bas à droite de chaque page (`gitwebsyno 2026.12.20`). Si elle ne correspond pas à la dernière version, l'image n'a pas été reconstruite : `sudo docker compose up -d --build`.
 
 
@@ -866,7 +876,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 23. Sécurité
+## 24. Sécurité
 - Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
@@ -875,7 +885,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 
 ---
 
-## 24. Organisation du code
+## 25. Organisation du code
 `server.py` lance l'application, qui vit dans `gws/` :
 
 | Module | Contenu |
@@ -895,5 +905,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |

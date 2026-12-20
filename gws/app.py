@@ -25,7 +25,7 @@ from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
 from .passkeys import post_login_passkey
-from . import extauth, restapi
+from . import extauth, restapi, sitepages
 from .mirrors import tick as mirrors_tick
 from .stats import page_stats
 from .devicelogin import api_code as api_device_code, api_token as api_device_token, page_device, page_tool, post_device
@@ -111,6 +111,10 @@ def route(raw_path):
                 return redirect("/-/login")
             return extauth.start(path.rsplit("/", 1)[-1], "/-/profile", REQ.user["id"])
         return extauth.start(path.rsplit("/", 1)[-1], q.get("next", "/"))
+    if "/-/site/" in path:
+        site = sitepages.serve(raw_path)
+        if site:
+            return site
     if not REQ.user:
         if path.startswith("/api/"):
             raise AuthRequired()
@@ -191,6 +195,8 @@ def route(raw_path):
         return page_raw(name, repo, q)
     if action == "wiki":
         return html_ok(page_wiki(name, repo, arg, q))
+    if action == "pages":
+        return sitepages.enter(name, repo, arg)
     if action == "stats" and not arg:
         return html_ok(page_stats(name, repo, q))
     if action == "fork" and not arg:
@@ -377,7 +383,8 @@ class Handler(GitHTTP, BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             if ctype == HTML:
                 self.send_header("X-Frame-Options", "DENY")
-                self.send_header("Referrer-Policy", "same-origin")
+                if "Referrer-Policy" not in headers:
+                    self.send_header("Referrer-Policy", "same-origin")
             for k, v in headers.items():
                 self.send_header(k, v)
             self.end_headers()

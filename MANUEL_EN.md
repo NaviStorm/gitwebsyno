@@ -839,7 +839,17 @@ The wiki can be turned off in **Settings → Wiki**: the tab disappears, the pag
 
 ---
 
-## 22. Troubleshooting
+## 22. Static pages (website)
+A repository can publish a static site, like GitHub Pages: documentation, a project page, an HTML report…
+
+- **Enable**: **Settings → Static pages**, tick **Publish a static site**, choose the **branch** (`gh-pages` by default if it exists, otherwise the main branch) and the **folder** (`/` or `/docs`), then **Save**. A **🌐 Site** link appears on the code page.
+- **Address**: `https://NAS/organization/repo/-/pages/`. The site is served as is (HTML, CSS, JavaScript, images, Git LFS files included): `index.html` for a folder, `about` finds `about.html`, and `404.html` is shown for a missing page. Files and folders starting with a dot are not served. There is no build step (Jekyll, Hugo…): push the built site, for example from CI.
+- **Who sees it**: by default, anyone who can read the repository (Reporter role or above). The address opens with a token link valid for 12 hours and tied to your account: do not share it. An owner can tick **Public site**: the site then opens without an account at `…/-/site/public/`.
+- **Security**: the site opens in a sandbox (`Content-Security-Policy: sandbox` header): its JavaScript runs but can neither read your session nor call gitwebsyno on your behalf. In exchange, `localStorage` and cookies are not available to the site.
+
+---
+
+## 23. Troubleshooting
 The installed version is shown at the bottom right of every page (`gitwebsyno 2026.12.20`). If it does not match the latest version, the image was not rebuilt: `sudo docker compose up -d --build`.
 
 
@@ -868,7 +878,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 23. Security
+## 24. Security
 - Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
@@ -877,7 +887,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 
 ---
 
-## 24. Code layout
+## 25. Code layout
 `server.py` starts the application, which lives in `gws/`:
 
 | Module | Contents |
@@ -897,5 +907,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
