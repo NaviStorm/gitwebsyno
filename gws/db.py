@@ -189,6 +189,21 @@ CREATE TABLE IF NOT EXISTS webhooks(
   last_time TEXT,
   last_status TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS webhooks_repo ON webhooks(repo);
+CREATE TABLE IF NOT EXISTS mirrors(
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  direction TEXT NOT NULL,
+  url TEXT NOT NULL,
+  username TEXT NOT NULL DEFAULT '',
+  secret TEXT NOT NULL DEFAULT '',
+  interval_min INTEGER NOT NULL DEFAULT 60,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created TEXT NOT NULL,
+  last_run TEXT,
+  last_status TEXT NOT NULL DEFAULT '',
+  last_error TEXT NOT NULL DEFAULT '',
+  fingerprint TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS mirrors_repo ON mirrors(repo);
 CREATE TABLE IF NOT EXISTS passkeys(
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
