@@ -104,4 +104,4 @@ def page_board(name, repo, q):
               f'<span class="grow"></span>{new_btn}</div>' + hint
             + f'<div class="board"{" data-manage=1" if manage else ""} data-err="{e(T("Déplacement refusé."))}">{"".join(html_cols)}</div>'
             + f"<script>{BOARD_JS}</script>")
-    return page(f"{T('Tableau Kanban')} · {name}", body, repo_header(name, "issues"))
+    return page(f"{T('Tableau Kanban')} · {name}", body, repo_header(name, "board"))

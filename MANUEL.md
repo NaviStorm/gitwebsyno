@@ -362,7 +362,7 @@ Votre question :
 Sous la description et sous chaque commentaire, le bouton **☺⁺** ajoute une réaction : 👍 👎 😄 🎉 😕 ❤️ 🚀 👀. Un clic sur une réaction existante l'ajoute ou la retire ; le survol montre qui a réagi. Il suffit du rôle Lecture. Les réactions n'envoient pas d'e-mail.
 
 ### Tableau Kanban
-Bouton **▦ Tableau Kanban** dans la liste des demandes (adresse `…/-/board`). Trois colonnes :
+Onglet **Tableau Kanban** du dépôt, à droite de **Demandes** (ou bouton **▦ Tableau Kanban** dans la liste des demandes ; adresse `…/-/board`). Trois colonnes :
 
 | Colonne | Demandes |
 |---|---|
