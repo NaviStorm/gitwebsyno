@@ -13,6 +13,7 @@ from .accounts import acc, get_user, me
 from .mail import notify_pr
 from .keywords import push_issue, scan_merge, scan_push
 from .webhooks import fire_push
+from .ci import enqueue as ci_enqueue
 
 
 def pr_list(repo_name, state="open"):
@@ -297,6 +298,12 @@ def api_push(form):
             traceback.print_exc()
         try:
             fire_push(name, repo, branch, old, new, pusher)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+        try:
+            line = ci_enqueue(name, repo, branch, new, pusher)
+            if line:
+                out.append(line)
         except Exception:  # noqa: BLE001
             traceback.print_exc()
         existing = pr_open_for(name, branch)

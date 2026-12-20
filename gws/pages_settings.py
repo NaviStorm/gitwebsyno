@@ -9,7 +9,8 @@ from .config import e, FormError, GitError, NotFound, redirect, REPOS_DIR, url
 from .db import _db_write, db, now_iso
 from .gitrepo import (
     branch_sha, default_branch, find_repos, fix_ownership, gconf, git, hook_status, install_hooks,
-    is_archived, merge_rule, push_rule, read_only_notice, review_required, refs, repo_description, repo_lock, repo_writable)
+    ci_required, is_archived, merge_rule, push_rule, read_only_notice, review_required, refs, repo_description, repo_lock, repo_writable)
+from .ci import enabled as ci_enabled, SCRIPT as CI_SCRIPT, timeout_min as ci_timeout
 from .templates import db_templates, defaults_disabled, file_templates
 from .pages_issues import clean_labels
 from .webhooks import EVENTS as WH_EVENTS, hooks_of, KINDS as WH_KINDS, test_hook, URL_RE as WH_URL, valid_lang as wh_lang
@@ -81,6 +82,8 @@ def page_settings(name, repo, q):
                         f'{T("Les pushes par le SSH de DSM restent refusés : passez par une pull request.")}</p>'
                         f'<label><input type="checkbox" name="require_review" value="1"{" checked" if review_required(repo) else ""}{dis}> '
                         f'{T("Exiger une revue approuvée (et aucune demande de modifications) pour fusionner dans une branche protégée")}</label><br>'
+                        f'<label><input type="checkbox" name="require_ci" value="1"{" checked" if ci_required(repo) else ""}{dis}> '
+                        f'{T("Exiger que la CI réussisse sur le dernier commit pour fusionner dans une branche protégée")}</label><br>'
                         f'<p></p><label><input type="checkbox" name="deny_ff" value="1"{" checked" if noff else ""}{dis}> '
                         f'{T("Interdire les force-push (sur tout le dépôt)")}</label>'
                         f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
@@ -148,6 +151,17 @@ def page_settings(name, repo, q):
                f'<label class="lbl">{T("Clé publique")}</label><textarea name="key" rows="2" required placeholder="ssh-ed25519 AAAA…"></textarea>'
                f'<div class="bar" style="margin:0"><label><input type="checkbox" name="write" value="1"> {T("Autoriser le push")}</label>'
                f'<span class="grow"></span><button class="btn green">{T("Ajouter la clé")}</button></div></form></div>')
+    on = ci_enabled(repo)
+    if acc().admin:
+        ci_inner = (f'<label><input type="checkbox" name="enabled" value="1"{" checked" if on else ""}{dis}> '
+                    + T("Lancer {script} à chaque push", script=f'<span class="mono">{CI_SCRIPT}</span>') + '</label>'
+                    f'<label class="lbl">{T("Délai maximal (minutes)")}</label>'
+                    f'<input type="number" name="timeout" min="1" max="120" value="{ci_timeout(repo)}"{dis}>'
+                    f'<p class="muted small">{T("Le script vient du dépôt : toute personne qui peut y pousser choisit ce qui s’exécute sur le NAS. Il tourne dans le conteneur, sous un compte sans droits, dans une copie du code.")}</p>'
+                    f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
+    else:
+        ci_inner = (f'<p>{T("CI activée : chaque push lance {script}.", script=f"<span class=mono>{CI_SCRIPT}</span>") if on else T("CI désactivée. Seul un administrateur peut l’activer.")}</p>')
+    body += section("ci", "CI", ci_inner)
     body += templates_box(name, repo, act)
     body += webhooks_box(name, act)
     body += section("hooks", T("Hooks Git"),
@@ -438,11 +452,28 @@ def post_settings(name, repo, f):
                               branches=new[0] or tr("aucune"), merge=rule_ref(new[1]),
                               push=rule_ref(new[2]) if new[2] else tr("personne"),
                               review=tr("exigée") if new[3] else tr("facultative"))
+                if f.get("require_ci"):
+                    git(repo, "config", "gitwebsyno.requireci", "true")
+                else:
+                    git(repo, "config", "--unset", "gitwebsyno.requireci", check=False)
                 if f.get("deny_ff"):
                     git(repo, "config", "receive.denyNonFastForwards", "true")
                 else:
                     git(repo, "config", "--unset", "receive.denyNonFastForwards", check=False)
                 return done(T("Réglages des branches enregistrés."))
+            if sec == "ci":
+                if not acc().admin:
+                    raise PermissionError(T("Réservé aux administrateurs."))
+                if f.get("enabled"):
+                    git(repo, "config", "gitwebsyno.ci", "true")
+                else:
+                    git(repo, "config", "--unset", "gitwebsyno.ci", check=False)
+                t = f.get("timeout", "")
+                if t.isdigit() and 1 <= int(t) <= 120:
+                    git(repo, "config", "gitwebsyno.citimeout", t)
+                with _db_write, db() as con:
+                    audit(con, "a activé la CI de {repo}" if f.get("enabled") else "a désactivé la CI de {repo}", repo=name)
+                return done(T("Réglages de la CI enregistrés."))
             if sec == "hooks":
                 install_hooks(repo)
                 return done(T("Hooks installés."))

@@ -9,7 +9,7 @@ from .config import (
     CLONE_PREFIX, e, HTTP_CLONE_URL, MOIS, REQ, SSH_CLONE_URL, SSH_PORT, SSH_PUBLIC_PORT,
     url, VERSION)
 from .db import db, public_url
-from .gitrepo import find_repos, is_archived, refs
+from .gitrepo import find_repos, gconf, is_archived, refs
 from .accounts import acc, audit_text, get_user, list_users, ns_kind, ROLE_LABEL, visible_teams
 from .prs import pr_counts
 
@@ -55,6 +55,7 @@ ICON_REPO = '<svg class="ico" viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 
 ICON_BRANCH = '<svg class="ico" viewBox="0 0 16 16"><path d="M9.5 3.25a2.25 2.25 0 1 1 3 2.12V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.13a2.25 2.25 0 1 1-1.5 0V5.37a2.25 2.25 0 1 1 1.5 0v1.66A2.49 2.49 0 0 1 6 7h4a1 1 0 0 0 1-1v-.63A2.25 2.25 0 0 1 9.5 3.25Zm-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Zm8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z"/></svg>'
 ICON_TAG = '<svg class="ico" viewBox="0 0 16 16"><path d="M1 7.78V2.75C1 1.78 1.78 1 2.75 1h5.03c.46 0 .91.18 1.24.51l6.25 6.25a1.75 1.75 0 0 1 0 2.48l-5.03 5.03a1.75 1.75 0 0 1-2.48 0L1.51 9.02A1.75 1.75 0 0 1 1 7.78Zm1.5 0c0 .07.03.13.07.18l6.25 6.25c.1.1.26.1.36 0l5.03-5.03a.25.25 0 0 0 0-.36L7.96 2.57a.25.25 0 0 0-.18-.07H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"/></svg>'
 ICON_RELEASE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8.75 1.75V5H12a.75.75 0 0 1 .53 1.28l-4 4a.75.75 0 0 1-1.06 0l-4-4A.75.75 0 0 1 4 5h3.25V1.75a.75.75 0 0 1 1.5 0ZM2.75 12.5h10.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5Z"/></svg>')
+ICON_CI = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215Z"/></svg>')
 ICON_COMMIT = '<svg class="ico" viewBox="0 0 16 16"><path d="M11.93 8.5a4 4 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4 4 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Zm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z"/></svg>'
 
 CSS = """
@@ -81,6 +82,9 @@ header.top a.site{color:var(--fg);font-weight:600;font-size:16px;display:flex;ga
 .reactpick summary::-webkit-details-marker{display:none}
 .reactpick>div{position:absolute;z-index:5;bottom:calc(100% + 4px);left:0;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px;display:flex;gap:4px;box-shadow:0 4px 12px #0002}
 .reactpick>div .react{border:0;background:none;font-size:16px;padding:2px 4px}
+.ci{font-weight:700;text-decoration:none;display:inline-flex;gap:4px;align-items:center}.ci:hover{text-decoration:none}
+.ci-ok{color:#1a7f37}.ci-ko{color:#d1242f}.ci-wait{color:#9a6700}.ci-run{color:#9a6700;animation:cipulse 1s infinite alternate}
+@keyframes cipulse{from{opacity:1}to{opacity:.3}}.cilog{margin:0;padding:12px 16px;white-space:pre-wrap;max-height:70vh;overflow:auto}
 .board{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:12px;align-items:start;overflow-x:auto}
 .kcol{background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:8px;min-height:120px}
 .kcol.over{outline:2px dashed var(--link);outline-offset:-2px}
@@ -603,9 +607,13 @@ def repo_header(name, tab, ref=None):
             ("compare", T("Comparer"), url(name, "compare", head=ref), ICON_BRANCH),
             ("issues", T("Demandes"), url(name, "issues"), ICON_ISSUE),
             ("pulls", "Pull requests", url(name, "pulls"), ICON_PR),
+            ("ci", "CI", url(name, "ci"), ICON_CI),
             ("settings", T("Paramètres"), url(name, "settings"), ICON_GEAR)]
     if acc().repo(name) < 3:
         tabs.pop()
+    repo_path = find_repos().get(name)
+    if not (repo_path and gconf(repo_path, "gitwebsyno.ci").lower() == "true") and tab != "ci":
+        tabs = [t for t in tabs if t[0] != "ci"]
     counts = {}
     try:
         counts["pulls"] = pr_counts(name)[0]
@@ -698,6 +706,8 @@ def empty_repo(name):
 
 
 def commit_rows(name, commits):
+    from .ci import badge, latest_many
+    ci = latest_many(name, [c["sha"] for c in commits])
     out, day = [], None
     for c in commits:
         d = c["date"][:10]
@@ -709,7 +719,7 @@ def commit_rows(name, commits):
                        '<div class="box"><table class="list"><tbody>')
         out.append(f'<tr class="commit-row"><td class="n"><a class="t" href="{url(name, "commit/" + c["sha"])}">{e(c["subject"])}</a>'
                    f'<span class="muted">{avatar(c["author"], c["email"])} <b>{e(c["author"])}</b> · {when(c["date"])}</span></td>'
-                   f'<td class="right"><a class="sha" href="{url(name, "commit/" + c["sha"])}">{e(c["short"])}</a> '
+                   f'<td class="right">{badge(ci.get(c["sha"]), name)} <a class="sha" href="{url(name, "commit/" + c["sha"])}">{e(c["short"])}</a> '
                    f'<a class="btn" title="{T("Parcourir les fichiers")}" href="{url(name, "tree", ref=c["sha"])}">&lt;&gt;</a></td></tr>')
     if day is not None:
         out.append("</tbody></table></div>")

@@ -9,7 +9,8 @@ from .gitrepo import (
     read_only_notice, refs, repo_writable)
 from .config import REQ
 from .db import _db_write, db, now_iso
-from .gitrepo import review_required
+from .gitrepo import ci_required, is_protected, review_required
+from .ci import badge as ci_badge, latest as ci_latest
 from .accounts import (
     acc, Access, get_user, me, merge_denied, need_repo, repo_access_list, review_status, team_label, teams_for_repo,
     teams_with_access)
@@ -398,6 +399,15 @@ def page_pull(name, repo, number, q):
                  + (md_block(desc, "prbody") if desc else f'<div class="pad muted"><i>{T("Pas de description.")}</i></div>') + "</div>")
         body += '<div class="timeline">' + "".join(timeline_item(ev, name) for ev in events) + "</div>"
         body += review_box(name, repo, pr)
+        if pr["state"] == "open":
+            run = ci_latest(name, branch_sha(repo, pr["source"]) or "")
+            if run:
+                body += (f'<div class="box pad cibox">{ci_badge(run, name, True)} <span class="muted">'
+                         + T("sur le dernier commit de {branch}", branch=f'<span class="mono">{e(pr["source"])}</span>')
+                         + (" · " + T("exigée pour fusionner dans une branche protégée") if ci_required(repo) else "")
+                         + "</span></div>")
+            elif ci_required(repo) and is_protected(repo, pr["target"]):
+                body += f'<div class="box pad cibox muted">{T("La CI n’a pas encore tourné sur le dernier commit : elle est exigée pour fusionner.")}</div>'
         body += merge_box(name, repo, pr)
         actions = ""
         if not can_edit:

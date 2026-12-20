@@ -19,7 +19,7 @@ from .config import (
     ADMIN_PASSWORD, ADMIN_USER, FormError, GIT_ENV, MERGE_EMAIL, NotFound, REPOS_DIR, REQ,
     SECURE_COOKIES, url)
 from .db import _db_write, db, now_iso, sha256
-from .gitrepo import find_repos, fix_ownership, git, install_hooks, SCAN_CALLBACKS, is_protected, merge_rule, push_rule, review_required, VALID_BRANCH
+from .gitrepo import find_repos, fix_ownership, git, install_hooks, SCAN_CALLBACKS, is_protected, merge_rule, push_rule, review_required, VALID_BRANCH, ci_required
 from .keys import write_authorized_keys
 
 
@@ -446,7 +446,7 @@ def ensure_ns_dir(ns):
 
 
 # Tables dont la colonne repo suit un renommage ou un transfert de dépôt.
-REPO_TABLES = ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit", "releases", "webhooks", "issue_templates")
+REPO_TABLES = ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit", "releases", "webhooks", "issue_templates", "ci_runs")
 
 
 def db_rename_repo(old, new):
@@ -582,6 +582,12 @@ def merge_denied(name, repo, target, pr=None):
     msg = rule_denied(acc(), name, merge_rule(repo), T("fusionner dans {target}", target=target))
     if msg:
         return msg
+    if pr is not None and ci_required(repo):
+        from .ci import latest
+        head = git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{pr['source']}", check=False).strip()
+        run = latest(name, head) if head else None
+        if not run or run["state"] != "success":
+            return T("La CI doit réussir sur le dernier commit pour fusionner dans {target}.", target=target)
     if pr is not None and review_required(repo):
         revs = review_status(pr["id"])
         if any(r["state"] == "changes" for r in revs):

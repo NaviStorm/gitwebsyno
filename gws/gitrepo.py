@@ -367,6 +367,10 @@ def review_required(repo):
     return gconf(repo, "gitwebsyno.requirereview").lower() == "true"
 
 
+def ci_required(repo):
+    return gconf(repo, "gitwebsyno.requireci").lower() == "true"
+
+
 def is_protected(repo, branch):
     pats = [p.strip() for p in gconf(repo, "gitwebsyno.protected").split(",") if p.strip()]
     return any(fnmatch.fnmatchcase(branch, p) for p in pats)
