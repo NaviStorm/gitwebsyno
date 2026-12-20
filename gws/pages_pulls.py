@@ -18,6 +18,7 @@ from .prs import (
     comment_counts, do_merge, mark_closed, mark_merged, merge_check, pr_counts, pr_create, pr_event,
     pr_events, pr_get, pr_list, pr_open_for, pr_shas, pr_update, pr_url)
 from .diff import parse_diff, render_diff
+from .linecomments import comments_for, form_js, notes_for, post_line_action, render_comment
 from .web import (
     branch_select, commit_rows, empty_repo, flash_from, ICON_BRANCH, ICON_COMMIT, ICON_PR, ICON_TEAM, md_block,
     md_textarea, mini_form, name_input, page, repo_header, state_badge, when, who_html)
@@ -353,7 +354,7 @@ def page_pull(name, repo, number, q):
     commits = parse_log(git(repo, "log", f"--format={LOG_FMT}", "--max-count=250", f"{base}..{head}")) \
         if base and head and obj_exists(repo, head) else []
     events = pr_events(pr["id"])
-    ncom = sum(1 for ev in events if ev["kind"] == "comment")
+    ncom = sum(1 for ev in events if ev["kind"] in ("comment", "line_comment"))
     nfiles = len(git(repo, "diff", "--name-only", f"{base}...{head}", check=False).splitlines()) if commits else 0
     many = len(commits) > 1
     verb = {"open": ("{who} veut fusionner {n} commits de {source} dans {target}" if many else
@@ -390,7 +391,11 @@ def page_pull(name, repo, number, q):
     elif tab == "files":
         if base and head and obj_exists(repo, head):
             diff, trunc = git(repo, "diff", "-M", "--no-color", "--no-ext-diff", f"{base}...{head}", limit=MAX_DIFF)
-            body += render_diff(parse_diff(diff), trunc)
+            files = parse_diff(diff)
+            commentable = pr["state"] == "open" and REQ.user is not None
+            body += render_diff(files, trunc, notes_for(name, repo, pr, head, files), commentable)
+            if commentable:
+                body += form_js(name, pr, head)
         else:
             body += f'<div class="box empty">{T("Les commits de cette pull request ne sont plus disponibles.")}</div>'
     else:
@@ -398,7 +403,10 @@ def page_pull(name, repo, number, q):
         body += (f'<div class="comment"><div class="chead">{who_html(pr["author"])} '
                  f'<span class="muted">{T("a ouvert la PR")} {when(pr["created"])}</span></div>'
                  + (md_block(desc, "prbody") if desc else f'<div class="pad muted"><i>{T("Pas de description.")}</i></div>') + "</div>")
-        body += '<div class="timeline">' + "".join(timeline_item(ev, name) for ev in events) + "</div>"
+        lcs = {c["event_id"]: c for c in comments_for(pr["id"])}
+        body += '<div class="timeline">' + "".join(
+            render_comment(name, repo, pr, lcs[ev["id"]], head, in_timeline=True) if ev["kind"] == "line_comment" and ev["id"] in lcs
+            else timeline_item(ev, name) for ev in events) + "</div>"
         body += review_box(name, repo, pr)
         if pr["state"] == "open":
             run = ci_latest(name, branch_sha(repo, pr["source"]) or "")
@@ -443,6 +451,8 @@ def post_pull_action(name, repo, number, action, f):
     back = pr_url(name, number)
     if action in ("review", "reviewers"):
         return post_review(name, pr, action, f)
+    if action in ("linecomment", "lcresolve", "suggestion"):
+        return post_line_action(name, repo, pr, action, f)
     can_edit = acc().repo(name) >= 2 or (pr["author"] and pr["author"] == who)
     if action != "comment" and not can_edit or action == "comment" and f.get("do", "comment") != "comment" and not can_edit:
         raise PermissionError(T("Vos droits sur ce dépôt ne permettent pas cette action."))

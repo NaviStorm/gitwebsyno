@@ -169,6 +169,16 @@ table.diff{width:100%;border-collapse:collapse;font-family:ui-monospace,monospac
 table.diff td{padding:0 8px;line-height:20px;vertical-align:top}
 table.diff td.ln{width:1%;min-width:44px;text-align:right;color:var(--muted);user-select:none}
 table.diff td.code{white-space:pre-wrap;word-break:break-all}
+table.diff td.code{position:relative}.lcadd{position:absolute;left:-10px;top:1px;width:18px;height:18px;line-height:16px;padding:0;
+border:0;border-radius:4px;background:#0969da;color:#fff;font-weight:700;cursor:pointer;opacity:0}
+table.diff tr:hover .lcadd,.lcadd:focus{opacity:1}
+tr.lcrow>td{padding:8px 12px!important;background:var(--bg2,#f6f8fa);white-space:normal!important;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+tr.lcrow .suggest table.diff,tr.lcrow pre{font-family:ui-monospace,monospace;font-size:12px}
+.lc.comment{margin:0 0 8px;background:var(--bg,#fff)}.lc .chead{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+details.lc.resolved{margin:0 0 8px;font-size:13px}details.lc.resolved>summary{cursor:pointer;color:var(--muted)}
+.suggest{border:1px solid var(--border);border-radius:6px;margin:8px 12px;overflow:hidden}
+.suggest .shead{font-size:12px;font-weight:600;padding:4px 10px;background:var(--bg2,#f6f8fa);border-bottom:1px solid var(--border)}
+.lcform textarea{font-family:inherit}
 tr.add td{background:var(--add-bg)}tr.add td.ln{background:var(--add-ln)}
 tr.rem td{background:var(--rem-bg)}tr.rem td.ln{background:var(--rem-ln)}
 tr.hunk td{background:var(--hunk);color:var(--muted);padding:4px 8px}
