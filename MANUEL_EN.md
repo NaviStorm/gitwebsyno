@@ -190,6 +190,16 @@ As an option, the sign-in page offers **Email me a sign-in link**: enter your us
 - Security relies on the mailbox: anyone with access to it can sign in. 2FA protects against that.
 - Git over HTTPS is not affected: it still asks for the password or a token.
 
+### Passkeys
+A passkey signs you in without a password, using your device's fingerprint, face or PIN: Touch ID, Face ID, Windows Hello, phone or security key.
+
+- **Add**: **My account → Passkeys**, name the key ("MacBook"), then **Add a passkey** and confirm on the device. You can have several, one per device. With iCloud or Google, the key syncs to your other devices.
+- **Sign in**: on the sign-in page, **Sign in with a passkey**, without typing a username.
+- When the device verifies it is you (fingerprint, face, PIN), the passkey also replaces the 2FA code. Otherwise, for example with a USB key without a PIN, the 2FA code is asked if you turned it on.
+- **Delete**: **Delete** button next to the key. The password always keeps working.
+- ⚠ Browsers only accept passkeys on a secure page: gitwebsyno must be opened over **HTTPS** (for example behind the DSM reverse proxy with a certificate), not `http://192.168.…`.
+- Git over HTTPS is not affected.
+
 ### In-app notifications (the bell)
 The **bell** in the header shows the number of unread notifications; it opens the **Notifications** page (**Unread** / **All** tabs, **✓** to mark a line as read, **Mark all as read**).
 - They go to the same people as emails: mentions, assignment, review requests (including CODEOWNERS), participants, subscriptions. The person who acted isn't notified, nor anyone without access (a guest gets nothing about pull requests).
@@ -810,5 +820,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
