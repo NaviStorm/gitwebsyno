@@ -340,6 +340,26 @@ Mentioning a team emails **all its members** (if they have an address and notifi
 | Create, edit, assign, label, milestone, close, reopen | | ✓ | ✓ | ✓ |
 | Delete | | | | ✓ |
 
+### Issue templates
+**New issue** first offers a choice of templates (as on GitHub): a template prefills the title, description and labels. **Open a blank issue** skips it.
+
+- Out of the box, two default templates: **Report a bug** (`bug` label, sections “What happens”, “What should happen”, “Steps to reproduce”…) and **Suggest an improvement** (`enhancement` label).
+- **Settings → Issue templates** (owners): add your own templates (name, short description, title prefix such as `[Bug] `, labels, suggested text), edit or delete them. As soon as a repository has templates of its own, the default ones are no longer offered. **Don't offer the default templates** opens the blank form directly.
+- The default branch's `.github/ISSUE_TEMPLATE/*.md` (or `.gitwebsyno/ISSUE_TEMPLATE/*.md`) files are read too, with their usual header:
+
+```
+---
+name: Question
+about: Ask a question
+title: "[Q] "
+labels: question, help
+---
+Your question:
+```
+
+### Reactions
+Under the description and under each comment, the **☺⁺** button adds a reaction: 👍 👎 😄 🎉 😕 ❤️ 🚀 👀. Clicking an existing reaction adds or removes yours; hovering shows who reacted. The Read role is enough. Reactions don't send email.
+
 ### Kanban board
 **▦ Board** button in the issue list (address `…/-/board`). Three columns:
 
@@ -481,6 +501,8 @@ Repository → **Paramètres** tab (repository owners only).
 | Qui a accès (who has access) | Each person's effective role and where it comes from |
 | Historique des accès (access history) | Who granted or removed which permissions on this repository, and when |
 | Clés de déploiement (deploy keys) | SSH keys limited to this repository (read-only or push) |
+| Webhooks | Messages to Slack, Discord or any URL (see the Webhooks section) |
+| Modèles de demande (issue templates) | Templates offered when creating an issue (see Issues) |
 | Hooks Git | Hook status, button to (re)install |
 | Transférer (transfer) | Moves the repository to another organization, your personal space or the top level (admin). Teams from the old organization lose their access (global teams keep it) |
 | Archiver (archive) | Refuses every push and disables merging |
@@ -623,6 +645,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `transport.py` | git over SSH (forced command) and HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, merging, API called by the hooks |
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
+| `templates.py` | Issue templates (default, saved, repository files) |
 | `webhooks.py` | Webhooks to Slack, Discord or any URL |
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |

@@ -73,6 +73,14 @@ header.top a.site{color:var(--fg);font-weight:600;font-size:16px;display:flex;ga
 .wrap{max-width:1280px;margin:0 auto;padding:24px}
 .repohead{background:var(--bg2);border-bottom:1px solid var(--border);padding:16px 24px 0}
 .release .boxhead h3{font-size:18px}.badge.latest{border-color:#1a7f37;color:#1a7f37}.badge.pre{border-color:#9a6700;color:#9a6700}
+.reactions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 16px 12px}.reactions form{display:inline}
+.react{display:inline-flex;gap:4px;align-items:center;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:1px 8px;font:inherit;font-size:13px;cursor:pointer;color:var(--fg)}
+.react.on{background:#ddf4ff;border-color:#54aeff}.react span{font-size:12px;color:var(--muted)}
+@media (prefers-color-scheme:dark){.react.on{background:#121d2f;border-color:#1f6feb}}
+.reactpick{position:relative;display:inline-block}.reactpick summary{list-style:none;cursor:pointer;color:var(--muted);border:1px solid var(--border);border-radius:20px;padding:1px 8px;font-size:13px}
+.reactpick summary::-webkit-details-marker{display:none}
+.reactpick>div{position:absolute;z-index:5;bottom:calc(100% + 4px);left:0;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px;display:flex;gap:4px;box-shadow:0 4px 12px #0002}
+.reactpick>div .react{border:0;background:none;font-size:16px;padding:2px 4px}
 .board{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:12px;align-items:start;overflow-x:auto}
 .kcol{background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:8px;min-height:120px}
 .kcol.over{outline:2px dashed var(--link);outline-offset:-2px}

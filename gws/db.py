@@ -188,6 +188,24 @@ CREATE TABLE IF NOT EXISTS webhooks(
   last_time TEXT,
   last_status TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS webhooks_repo ON webhooks(repo);
+CREATE TABLE IF NOT EXISTS reactions(
+  id INTEGER PRIMARY KEY,
+  issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+  event_id INTEGER NOT NULL DEFAULT 0,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  created TEXT NOT NULL,
+  UNIQUE(issue_id, event_id, user_id, emoji));
+CREATE TABLE IF NOT EXISTS issue_templates(
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  name TEXT NOT NULL,
+  about TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  labels TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS issue_templates_repo ON issue_templates(repo);
 """
 
 _db_write = threading.Lock()
