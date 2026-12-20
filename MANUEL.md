@@ -460,7 +460,19 @@ git pr "Mon titre"
 ### Mettre à jour, relire, commenter
 - Pousser de nouveaux commits sur la branche source met la PR à jour. Le diff se recalcule à chaque affichage.
 - Page d'une PR : **Conversation**, **Commits**, **Fichiers modifiés** (unifié ou côte à côte).
-- Tout membre en lecture peut commenter. L'auteur de la PR et les membres en écriture peuvent la **modifier**, la **fermer**, la **rouvrir** ou la passer en brouillon.
+- Tout rapporteur (ou plus) peut commenter. L'auteur de la PR et les développeurs peuvent la **modifier**, la **fermer**, la **rouvrir** ou la passer en brouillon.
+
+### Commenter une ligne et suggérer une modification
+- Onglet **Fichiers modifiés** (vue unifiée) : survole une ligne, clique le **+** bleu, écris ton commentaire, **Commenter**. Le commentaire s'affiche sous la ligne, et dans la **Conversation** avec le fichier, le numéro et le code de la ligne. Il prévient par e-mail les participants de la PR.
+- **Suggérer une modification** (lignes ajoutées ou inchangées) insère un bloc :
+  ````
+  ```suggestion
+  nouveau texte de la ligne
+  ```
+  ````
+  Il s'affiche comme un mini-diff « avant / après ». **Appliquer la suggestion** fait le commit sur la branche source, au nom de la personne qui applique, avec l'auteur de la suggestion en `Co-authored-by` (rôle Développeur ; branche source non protégée, ou push direct autorisé). La suggestion peut tenir sur plusieurs lignes : elles remplacent la ligne commentée.
+- Après de nouveaux commits, un commentaire reste sous sa ligne tant qu'elle a le même numéro et le même texte ; sinon il n'apparaît plus que dans la Conversation, marqué **ancienne version**.
+- **Marquer comme résolu** replie le commentaire (l'auteur de la PR, celui du commentaire, ou un développeur). Une suggestion appliquée est résolue d'office.
 
 ### Demander une revue (à une personne ou à une équipe)
 Encadré **Revues** de la PR : un membre en écriture choisit un relecteur (une personne qui a accès au dépôt, ou **une équipe**) puis **Demander une revue**. Toute personne qui a accès au dépôt, sauf l'auteur, peut ensuite **Approuver** ou **Demander des modifications**, avec un commentaire facultatif. Quand c'est un membre de l'équipe demandée qui répond, son avis vaut pour l'équipe. L'état de chaque demande (en attente, approuvée, modifications demandées) s'affiche dans l'encadré et dans la conversation. Si le dépôt exige une revue approuvée, le bouton Fusionner n'apparaît qu'une fois la PR approuvée.
@@ -731,5 +743,5 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
