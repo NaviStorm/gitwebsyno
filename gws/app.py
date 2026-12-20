@@ -23,6 +23,7 @@ from .i18n import browser_lang, T, user_lang
 from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .pages_edit import page_edit, post_edit
+from .notifications import open_notification, page_notifications, post_notifications
 from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_action, post_issue_new
 from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action, post_pull_new
 from .pages_code import (
@@ -111,6 +112,10 @@ def route(raw_path):
             return html_ok(pages[sub](q))
         if sub == "search":
             return html_ok(page_search(q))
+        if sub == "notifications":
+            return html_ok(page_notifications(q))
+        if sub == "notifications/open":
+            return open_notification(q)
         if sub.startswith("admin/users/"):
             return html_ok(page_admin_user(sub[12:], q))
         if sub == "teams":
@@ -211,6 +216,8 @@ def route_post(raw_path, form):
             return post_new_repo(f)
         if sub == "profile":
             return post_profile(f)
+        if sub == "notifications":
+            return post_notifications(f)
         if sub.startswith("admin/"):
             return post_admin(sub[6:], f)
         if sub == "teams" or sub.startswith("teams/"):

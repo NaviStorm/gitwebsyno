@@ -146,6 +146,11 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .blob code{display:block;padding:0 16px;background:none!important}
 .blob img{max-width:100%;margin:16px auto;display:block}
 textarea.editor{font-size:12px;line-height:18px;tab-size:4;white-space:pre;overflow:auto;margin-top:8px}
+.bell{position:relative;display:inline-flex;align-items:center}.bell .ico{width:18px;height:18px}
+.bellcount{position:absolute;top:-6px;right:-8px;background:#0969da;color:#fff;border-radius:10px;font-size:10px;line-height:15px;
+min-width:15px;padding:0 4px;text-align:center;font-weight:600}
+table.notifs tr.unread{background:#f0f6ff}table.notifs tr.unread .t{font-weight:600}
+@media (prefers-color-scheme:dark){table.notifs tr.unread{background:#121d2f}}
 .blame{overflow:auto}.blame table{border-collapse:collapse;width:100%}.blame td{vertical-align:top;padding:0}
 .blame tr.bfirst td{border-top:1px solid var(--border)}
 .blame .bmeta{width:1%;max-width:380px;min-width:260px;padding:0 10px;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -611,6 +616,8 @@ def user_menu():
     items.append(f'<a href="/-/teams">{ICON_TEAM} {T("Équipes")}</a>')
     if u["is_admin"]:
         items.append(f'<a href="/-/admin">{ICON_GEAR} {T("Administration")}</a>')
+    from .notifications import bell_html
+    items.append(bell_html())
     items.append(f'<a href="/-/profile" title="{T("Mon compte")}">{avatar(u["username"])} {e(u["username"])}</a>')
     items.append(f'<form method="post" action="/-/logout" class="inline"><button class="btn">{T("Déconnexion")}</button></form>')
     return '<nav class="usermenu">' + "".join(items) + "</nav>"

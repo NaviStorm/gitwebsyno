@@ -175,6 +175,12 @@ Click your name at the top right ("Mon compte"):
 - **SSH keys** ("Clés SSH");
 - **access tokens** ("Jetons d'accès", read-only or read-write), used as the password for git over HTTPS and for the API. A token is only shown once, when it is created. It **expires** after 30, 90 (default) or 365 days, or never: the list shows when (“expires in 2 months”, “expired”). An expired token is refused; create a new one and revoke the old one.
 
+### In-app notifications (the bell)
+The **bell** in the header shows the number of unread notifications; it opens the **Notifications** page (**Unread** / **All** tabs, **✓** to mark a line as read, **Mark all as read**).
+- They go to the same people as emails: mentions, assignment, review requests (including CODEOWNERS), participants, subscriptions. The person who acted isn't notified, nor anyone without access (a guest gets nothing about pull requests).
+- They work **even without an SMTP server** and without an email address.
+- Opening the issue or pull request marks its notifications as read. Read notifications are deleted after 90 days.
+
 ### Emails and notifications (external SMTP server)
 The NAS cannot send email, so gitwebsyno connects to an external SMTP server. Administration → **E-mails**:
 
@@ -757,5 +763,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

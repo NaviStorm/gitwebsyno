@@ -189,6 +189,18 @@ CREATE TABLE IF NOT EXISTS webhooks(
   last_time TEXT,
   last_status TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS webhooks_repo ON webhooks(repo);
+CREATE TABLE IF NOT EXISTS notifications(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  repo TEXT NOT NULL,
+  type TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  verb TEXT NOT NULL,
+  actor TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  read INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, read);
 CREATE TABLE IF NOT EXISTS pr_line_comments(
   id INTEGER PRIMARY KEY,
   pr_id INTEGER NOT NULL REFERENCES prs(id) ON DELETE CASCADE,
