@@ -340,6 +340,20 @@ Mentioning a team emails **all its members** (if they have an address and notifi
 | Create, edit, assign, label, milestone, close, reopen | | ✓ | ✓ | ✓ |
 | Delete | | | | ✓ |
 
+### Kanban board
+**▦ Board** button in the issue list (address `…/-/board`). Three columns:
+
+| Column | Issues |
+|---|---|
+| **To do** | open, not started yet |
+| **In progress** | open, marked in progress |
+| **Done** | closed (the 50 most recent) |
+
+- **Drag a card** from one column to another, or use its **←** **→** arrows (handy on a phone). Moving it to **Done** closes the issue; moving it out of **Done** reopens it. Each move shows up in the issue's timeline (“moved this issue to “In progress””).
+- The list's label and milestone filters also apply to the board.
+- Moving a card needs the Issues role (or higher), like closing an issue. With the Read role, the board is read-only.
+- An issue closed by a commit (`Fixes #12`) moves to **Done** by itself.
+
 ### Closing an issue from a commit
 Write the issue number in the commit message, after a keyword:
 
@@ -578,5 +592,5 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |

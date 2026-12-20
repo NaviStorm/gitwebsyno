@@ -198,7 +198,8 @@ def page_issues(name, repo, q):
             f'{T("Jalon :")} <b>{e(milestone)}</b> ' if milestone else "")
         filt = f'<span class="muted">{what}<a href="{url(name, "issues", state=state)}">{T("retirer le filtre")}</a></span>'
     body = (flash_from(q)
-            + f'<div class="bar"><input type="search" id="filter" placeholder="{T("Filtrer les demandes…")}">{filt}'
+            + f'<div class="bar"><input type="search" id="filter" placeholder="{T("Filtrer les demandes…")}">'
+              f'<a class="btn" href="{url(name, "board", **lq)}">▦ {T("Tableau Kanban")}</a>{filt}'
               f'<span class="grow"></span>{new_btn}</div>'
             + f'<div class="box"><div class="boxhead subtabs">{tabs}</div>'
             + (f'<table class="list"><tbody>{"".join(rows)}</tbody></table>' if rows else f'<div class="empty">{T("Aucune demande ici.")}</div>')
@@ -309,6 +310,10 @@ def issue_timeline_item(name, ev, replies=(), reply_form="", can_reply=False):
                     f'<span class="muted">{e(subject)}</span>')
             txt = (T("a fermé la demande avec le commit {commit}", commit=link) if k == "commit_closed"
                    else T("a mentionné cette demande dans le commit {commit}", commit=link))
+    elif k == "moved":
+        icon = ICON_ISSUE
+        col = {"doing": T("En cours"), "todo": T("À faire")}.get(ev["body"], ev["body"])
+        txt = T("a déplacé la demande dans « {col} »", col=f'<a href="{url(name, "board")}"><b>{e(col)}</b></a>')
     elif k == "retitled":
         icon = ICON_PENCIL
         txt = T("a changé le titre : {title}", title=f'<span class="muted">{e(ev["body"])}</span>')
@@ -667,6 +672,26 @@ def post_issue_action(name, repo, number, action, f):
         return redirect(f"{back}#c{cid}")
     if not manage:
         raise PermissionError(T("Il faut le rôle Demandes (ou plus) pour modifier une demande."))
+    if action == "status":
+        # Tableau : colonne « todo », « doing » ou « done » (fermée).
+        col = f.get("col", "")
+        if col not in ("todo", "doing", "done"):
+            raise NotFound(T("Colonne inconnue"))
+        if col == "done":
+            if i["state"] == "open":
+                issue_update(i["id"], state="closed", closed_at=now_iso(), closed_by=who)
+                issue_event(i["id"], "closed", who)
+        else:
+            status = "doing" if col == "doing" else ""
+            if i["state"] != "open":
+                issue_update(i["id"], state="open", closed_at=None, closed_by=None, status=status)
+                issue_event(i["id"], "reopened", who)
+            elif status != (i.get("status") or ""):
+                issue_update(i["id"], status=status)
+                issue_event(i["id"], "moved", who, col)
+        if f.get("ajax"):
+            return 200, "text/plain; charset=utf-8", "ok", {}
+        return redirect(url(name, "board"))
     if action == "publish":
         if private:
             issue_update(i["id"], private=0)

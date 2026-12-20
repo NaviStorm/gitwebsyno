@@ -71,6 +71,15 @@ header.top{background:var(--bg2);border-bottom:1px solid var(--border);padding:1
 header.top a.site{color:var(--fg);font-weight:600;font-size:16px;display:flex;gap:8px;align-items:center}
 .wrap{max-width:1280px;margin:0 auto;padding:24px}
 .repohead{background:var(--bg2);border-bottom:1px solid var(--border);padding:16px 24px 0}
+.board{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:12px;align-items:start;overflow-x:auto}
+.kcol{background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:8px;min-height:120px}
+.kcol.over{outline:2px dashed var(--link);outline-offset:-2px}
+.khead{display:flex;gap:8px;align-items:center;padding:4px 6px 10px}.kcards{display:flex;flex-direction:column;gap:8px}
+.kcard{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.board[data-manage] .kcard{cursor:grab}.kcard.dragging{opacity:.5}.kcard .t{font-weight:600;color:var(--fg)}
+.kfoot{display:flex;gap:6px;align-items:center}.karrows form{display:inline}.karrows .btn{padding:0 6px}
+.klabels:empty{display:none}.kempty{padding:8px 6px}
+@media (max-width:700px){.board{grid-template-columns:1fr}}
 .topsearch{flex:1;max-width:320px;margin-left:8px}.topsearch input{width:100%}
 .repotitle{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}.repotitle h1{flex:1}
 .reposearch input{width:240px}mark{background:#fff8c5;color:inherit;border-radius:3px;padding:0 1px}
