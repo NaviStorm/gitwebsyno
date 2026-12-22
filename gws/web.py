@@ -2,6 +2,7 @@
 import json
 import re
 import sqlite3
+from itertools import groupby
 from urllib.parse import quote, urlsplit
 
 from .i18n import lang, lang_as, site_title, T, TDict
@@ -142,9 +143,26 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .badge.label{color:var(--fg);background:var(--badge);margin-left:4px;text-decoration:none}
 .badge.green{color:var(--accent);border-color:var(--accent)}.badge.red{color:var(--minus);border-color:var(--minus)}
 .badge.private{color:#9a6700;border-color:#d4a72c;background:#fff8c5;margin-left:6px;display:inline-flex;align-items:center;gap:3px}.badge.private .ico{fill:currentColor;width:12px;height:12px}
-.day{margin:20px 0 8px;color:var(--muted);display:flex;gap:8px;align-items:center}
-.commit-row td.n{flex-direction:column;align-items:flex-start;gap:2px}
-.commit-row .t{font-weight:600;color:var(--fg)}
+.cday{position:relative;padding:0 0 1px 41px}.cday h3{margin:0 0 12px;font-size:14px;font-weight:400;color:var(--muted)}
+.cday h3 .ico{position:absolute;left:8px;top:3px}.cday:before{content:"";position:absolute;left:15px;top:26px;bottom:4px;width:2px;background:var(--border)}
+.crow{display:flex;gap:16px;align-items:center;padding:10px 16px;border-top:1px solid var(--border)}.crow:first-child{border-top:0}
+.crow:hover{background:var(--hover)}.cmain{flex:1;min-width:0}.crow .t{font-weight:600;font-size:15px;color:var(--fg);overflow-wrap:anywhere}
+.cby{display:flex;gap:6px;align-items:center;font-size:12px;margin-top:3px}.cby b{font-weight:500}
+.cact{display:flex;gap:8px;align-items:center;flex:none}.csha{color:var(--fg);margin-right:4px}
+.cact .iconbtn{background:none;border:0;cursor:pointer;padding:6px}.cact .iconbtn .ico{fill:currentColor}.cact .iconbtn.done{color:var(--plus)}
+.ctitle{font-size:24px;font-weight:400;margin:0 0 16px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.menu{position:relative}.menu>summary{list-style:none;max-width:280px}.menu>summary::-webkit-details-marker{display:none}
+.mlabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.caret{border:4px solid transparent;border-top-color:currentColor;margin-top:4px;flex:none}
+.mbox{position:absolute;z-index:20;top:calc(100% + 4px);left:0;width:280px;max-width:calc(100vw - 48px);background:var(--bg);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:8px}
+.menu.mright .mbox{left:auto;right:0}.mbox>input{width:100%;margin-bottom:6px}.mlist{max-height:300px;overflow:auto}
+.mlist a{display:block;padding:6px 8px 6px 26px;border-radius:6px;color:var(--fg);overflow-wrap:anywhere;position:relative}.mlist a:hover{background:var(--hover);text-decoration:none}
+.mlist a.on{font-weight:600}.mlist a.on:before{content:"✓";position:absolute;left:8px}.mlist [hidden]{display:none}
+.mhead{padding:6px 8px 2px;font-size:12px;font-weight:600;color:var(--muted)}
+.mdates{border-top:1px solid var(--border);margin-top:6px;padding:8px 8px 0;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
+.mdates input{color-scheme:light dark;width:100%;background:var(--bg2);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font:inherit}
+.mdates .btn{grid-column:1/-1;justify-content:center}
+@media (max-width:600px){.cday{padding-left:28px}.cday h3 .ico{left:0}.cday:before{left:7px}.crow{padding:10px 12px;gap:8px}.cact{gap:0}
+.bar.cfilters>.grow{display:none}.cfilters .menu.mright .mbox{right:auto;left:0}.cfilters{position:relative}.cfilters .menu{position:static}.cfilters .mbox{top:100%}}
 .pager{display:flex;gap:8px;justify-content:center;margin:16px 0}
 .blob{display:flex;overflow:auto}
 .blob pre{margin:0;padding:8px 0;line-height:20px}
@@ -470,6 +488,28 @@ JS = r"""
       else{var t=document.createElement('textarea');t.value=u;document.body.appendChild(t);t.select();
         try{document.execCommand('copy');done()}catch(x){} t.remove()}});
   });
+  document.querySelectorAll('[data-copytext]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var v=b.getAttribute('data-copytext'),o=b.title;
+      var done=function(){b.classList.add('done');b.title='Copié ✓';setTimeout(function(){b.classList.remove('done');b.title=o},1500)};
+      if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(v).then(done)}
+      else{var t=document.createElement('textarea');t.value=v;t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();
+        try{if(document.execCommand('copy')) done()}catch(x){} t.remove();b.focus()}});
+  });
+  // Menus déroulants : un seul ouvert, fermeture par clic à côté ou Échap, filtre à la saisie.
+  var menus=document.querySelectorAll('details.menu');
+  menus.forEach(function(m){
+    var f=m.querySelector('.mbox>input');
+    m.addEventListener('toggle',function(){ if(!m.open) return;
+      menus.forEach(function(x){if(x!==m) x.open=false}); if(f) f.focus()});
+    if(f) f.addEventListener('input',function(){var q=f.value.trim().toLowerCase();
+      m.querySelectorAll('.mlist a').forEach(function(a){a.hidden=a.textContent.toLowerCase().indexOf(q)<0})});
+  });
+  if(menus.length){
+    document.addEventListener('click',function(ev){menus.forEach(function(m){if(!m.contains(ev.target)) m.open=false})});
+    document.addEventListener('keydown',function(ev){if(ev.key==='Escape') menus.forEach(function(m){
+      if(m.open){m.open=false;m.querySelector('summary').focus()}})});
+  }
   document.querySelectorAll('[data-reply]').forEach(function(b){
     b.addEventListener('click',function(){
       var f=document.getElementById(b.getAttribute('data-reply')); if(!f) return;
@@ -749,24 +789,42 @@ def empty_repo(name):
 
 
 def commit_rows(name, commits):
+    """Commits groupés par jour, le long d'une ligne verticale."""
     from .ci import badge, latest_many
     ci = latest_many(name, [c["sha"] for c in commits])
-    out, day = [], None
-    for c in commits:
-        d = c["date"][:10]
-        if d != day:
-            if day is not None:
-                out.append("</tbody></table></div>")
-            day = d
-            out.append(f'<div class="day">{ICON_COMMIT} {T("Commits du {date}", date=e(fdate(c["date"])))}</div>'
-                       '<div class="box"><table class="list"><tbody>')
-        out.append(f'<tr class="commit-row"><td class="n"><a class="t" href="{url(name, "commit/" + c["sha"])}">{e(c["subject"])}</a>'
-                   f'<span class="muted">{avatar(c["author"], c["email"])} <b>{e(c["author"])}</b> · {when(c["date"])}</span></td>'
-                   f'<td class="right">{badge(ci.get(c["sha"]), name)} <a class="sha" href="{url(name, "commit/" + c["sha"])}">{e(c["short"])}</a> '
-                   f'<a class="btn" title="{T("Parcourir les fichiers")}" href="{url(name, "tree", ref=c["sha"])}">&lt;&gt;</a></td></tr>')
-    if day is not None:
-        out.append("</tbody></table></div>")
+    out = []
+    for day, group in groupby(commits, key=lambda c: c["cdate"][:10]):
+        rows = "".join(
+            f'<div class="crow"><div class="cmain"><a class="t" href="{url(name, "commit/" + c["sha"])}">{e(c["subject"])}</a>'
+            f'<div class="cby muted">{avatar(c["author"], c["email"])}<span>'
+            + T("{who} a validé {when}", who=f'<b>{e(c["author"])}</b>', when=when(c["cdate"]))
+            + f'</span>{badge(ci.get(c["sha"]), name)}</div></div>'
+            f'<div class="cact"><a class="mono csha" href="{url(name, "commit/" + c["sha"])}">{e(c["short"])}</a>'
+            f'<button type="button" class="iconbtn" data-copytext="{e(c["sha"])}" title="{T("Copier le hash complet")}" '
+            f'aria-label="{T("Copier le hash complet")}">{ICON_COPY}</button>'
+            f'<a class="iconbtn" title="{T("Parcourir le code à ce commit")}" aria-label="{T("Parcourir le code à ce commit")}" '
+            f'href="{url(name, "tree", ref=c["sha"])}">{ICON_CODE}</a></div></div>'
+            for c in group)
+        out.append(f'<section class="cday"><h3>{ICON_COMMIT}{T("Commits du {date}", date=e(fdate(day)))}</h3>'
+                   f'<div class="box">{rows}</div></section>')
     return "".join(out)
+
+
+def menu(icon, label, title, items, extra="", search=False, right=False):
+    """Bouton à menu déroulant. items : [(texte, adresse, choisi)] ou (texte, None, False) pour un intertitre."""
+    rows = "".join(
+        f'<a href="{e(h)}"{" class=on aria-current=true" if on else ""}>{e(txt)}</a>' if h else f'<div class="mhead">{e(txt)}</div>'
+        for txt, h, on in items)
+    box = f'<input type="search" placeholder="{T("Filtrer…")}" aria-label="{T("Filtrer…")}">' if search else ""
+    return (f'<details class="menu{" mright" if right else ""}"><summary class="btn" title="{e(title)}">{icon}'
+            f'<span class="mlabel">{e(label)}</span><span class="caret"></span></summary>'
+            f'<div class="mbox">{box}<div class="mlist">{rows}</div>{extra}</div></details>')
+
+
+ICON_COPY = ('<svg class="ico" viewBox="0 0 16 16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"/>'
+             '<path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"/></svg>')
+ICON_CODE = '<svg class="ico" viewBox="0 0 16 16"><path d="m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.749.749 0 1 1-1.06-1.06L13.94 8l-3.72-3.72a.749.749 0 1 1 1.06-1.06Zm-6.56 0a.75.75 0 0 1 1.06 1.06L2.06 8l3.72 3.72a.749.749 0 1 1-1.06 1.06L.47 8.53a.75.75 0 0 1 0-1.06Z"/></svg>'
+ICON_CAL = '<svg class="ico" viewBox="0 0 16 16"><path d="M4.75 0a.75.75 0 0 1 .75.75V2h5V.75a.75.75 0 0 1 1.5 0V2h1.25c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 13.25 16H2.75A1.75 1.75 0 0 1 1 14.25V3.75C1 2.784 1.784 2 2.75 2H4V.75A.75.75 0 0 1 4.75 0ZM2.5 7.5v6.75c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25V7.5Zm10.75-4H2.75a.25.25 0 0 0-.25.25V6h11V3.75a.25.25 0 0 0-.25-.25Z"/></svg>'
 
 
 def page_error(status, message):

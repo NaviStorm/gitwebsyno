@@ -1,13 +1,14 @@
 """Pages de navigation dans le code : arborescence, fichiers, commits, branches, tags, comparaison."""
 import mimetypes
+from datetime import date, timedelta
 
 from .i18n import T
 from .config import e, MAX_BLOB, MAX_DIFF, NotFound, PER_PAGE, url
-from .gitrepo import branch_sha, clean_path, default_branch, git, log, LOG_FMT, ls_tree, parse_log, refs, resolve
+from .gitrepo import authors, branch_sha, clean_path, default_branch, git, log, LOG_FMT, ls_tree, parse_log, refs, resolve
 from .diff import parse_diff, render_diff
 from .web import (
-    avatar, clone_box, commit_rows, crumbs, empty_repo, human_size, ICON_BRANCH, ICON_COMMIT, ICON_DIR,
-    flash_from, ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, lang_of, md_block, mini_form, page, ref_selector, repo_header, when)
+    avatar, clone_box, commit_rows, crumbs, empty_repo, fdate, human_size, ICON_BRANCH, ICON_CAL, ICON_COMMIT, ICON_DIR,
+    flash_from, ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, ICON_TEAM, lang_of, md_block, menu, mini_form, page, ref_selector, repo_header, when)
 from .pages_pulls import pr_suggestions
 from .pages_edit import can_edit
 from .stats import stats_link
@@ -226,31 +227,89 @@ def page_raw(name, repo, q):
                              "X-Content-Type-Options": "nosniff"}
 
 
+def _day(s):
+    """Jour AAAA-MM-JJ valide, sinon chaîne vide."""
+    try:
+        return date.fromisoformat((s or "").strip()).isoformat()
+    except ValueError:
+        return ""
+
+
+def _period_label(since, until):
+    if since and until:
+        return fdate(since) if since == until else f"{fdate(since)} – {fdate(until)}"
+    if since:
+        return T("Depuis le {date}", date=fdate(since))
+    return T("Jusqu’au {date}", date=fdate(until)) if until else T("Toute la période")
+
+
+def _commit_filters(name, repo, sha, ref, path, author, since, until):
+    """Barre de la page des commits : branche ou tag, auteur, période. Chaque menu garde les autres choix."""
+    cur = dict(ref=ref, path=path, author=author, since=since, until=until)
+
+    def to(**kw):
+        return url(name, "commits", **(cur | kw))
+
+    heads, tags = [b["name"] for b in refs(repo)], [t["name"] for t in refs(repo, "tags")]
+    known = ref in heads or ref in tags
+    items = [] if known else [(ref[:12], to(), True)]
+    items += [("Branches", None, False)] + [(b, to(ref=b), b == ref) for b in heads]
+    if tags:
+        items += [("Tags", None, False)] + [(t, to(ref=t), t == ref and ref not in heads) for t in tags]
+    icon = ICON_BRANCH if ref in heads else ICON_TAG if known else ICON_COMMIT
+    out = menu(icon, ref if known else ref[:12], T("Changer de branche ou de tag"), items, search=True)
+    if path:
+        out += f'<span class="muted">{T("Historique de {path}", path=f"""<span class="mono">{e(path)}</span>""")}</span>'
+    everyone = T("Tous les auteurs")
+    people = [(everyone, to(author=""), not author)] + [(a, to(author=a), a == author) for a in authors(repo, sha, path)]
+    out += '<span class="grow"></span>' + menu(ICON_TEAM, author or everyone, T("Filtrer par auteur"), people, search=True, right=True)
+    today = date.today()
+    presets = [(T("Toute la période"), "")] + [
+        (label, (today - timedelta(days=n)).isoformat())
+        for label, n in ((T("7 derniers jours"), 6), (T("30 derniers jours"), 29), (T("12 derniers mois"), 364))]
+    hidden = "".join(f'<input type="hidden" name="{k}" value="{e(cur[k])}">' for k in ("ref", "path", "author") if cur[k])
+    form = (f'<form method="get" action="{url(name, "commits")}" class="mdates">{hidden}'
+            f'<label for="since">{T("Du")}</label><input type="date" id="since" name="since" value="{since}">'
+            f'<label for="until">{T("Au")}</label><input type="date" id="until" name="until" value="{until}">'
+            f'<button class="btn">{T("Appliquer")}</button></form>')
+    chosen = next((label for label, s in presets if s == since and not until), None)
+    out += menu(ICON_CAL, chosen or _period_label(since, until), T("Filtrer par date"),
+                [(label, to(since=s, until=""), label == chosen) for label, s in presets], extra=form, right=True)
+    return f'<div class="bar cfilters">{out}</div>'
+
+
 def page_commits(name, repo, q):
     ref = q.get("ref") or default_branch(repo)
     if not ref:
         return empty_repo(name)
     sha = resolve(repo, ref)
     path = clean_path(q.get("path"))
+    author = " ".join((q.get("author") or "").split("\n")).replace("\0", "").strip()[:200]
+    since, until = _day(q.get("since")), _day(q.get("until"))
+    if since and until and since > until:
+        since, until = until, since
     try:
         pg = max(1, int(q.get("page", "1")))
     except ValueError:
         pg = 1
-    commits = log(repo, sha, path, skip=(pg - 1) * PER_PAGE)
+    commits = log(repo, sha, path, skip=(pg - 1) * PER_PAGE, author=author, since=since, until=until)
     more = len(commits) > PER_PAGE
     commits = commits[:PER_PAGE]
-    bar = f'<div class="bar">{ref_selector(repo, name, "commits", ref, {"path": path})}'
-    if path:
-        bar += f'<span class="muted">{T("Historique de {path}", path=f"""<span class="mono">{e(path)}</span>""")}</span>'
-    bar += "</div>"
-    body = commit_rows(name, commits) or f'<div class="box empty">{T("Aucun commit.")}</div>'
+    body = ('<h2 class="ctitle">Commits</h2>' + _commit_filters(name, repo, sha, ref, path, author, since, until)
+            + commit_rows(name, commits))
+    if not commits:
+        filtered = author or since or until
+        body += (f'<div class="box empty">{T("Aucun commit ne correspond à ces filtres.") if filtered else T("Aucun commit.")}'
+                 + (f' <a href="{url(name, "commits", ref=ref, path=path)}">{T("Effacer les filtres")}</a>' if filtered else "")
+                 + "</div>")
+    keep = dict(ref=ref, path=path, author=author, since=since, until=until)
     pager = '<div class="pager">'
     if pg > 1:
-        pager += f'<a class="btn" href="{url(name, "commits", ref=ref, path=path, page=pg - 1)}">← {T("Plus récents")}</a>'
+        pager += f'<a class="btn" href="{e(url(name, "commits", **keep, page=pg - 1))}">← {T("Plus récents")}</a>'
     if more:
-        pager += f'<a class="btn" href="{url(name, "commits", ref=ref, path=path, page=pg + 1)}">{T("Plus anciens")} →</a>'
+        pager += f'<a class="btn" href="{e(url(name, "commits", **keep, page=pg + 1))}">{T("Plus anciens")} →</a>'
     pager += "</div>"
-    return page(f"Commits · {name}", bar + body + pager, repo_header(name, "commits", ref))
+    return page(f"Commits · {name}", body + pager, repo_header(name, "commits", ref))
 
 
 def page_commit(name, repo, sha_arg):
