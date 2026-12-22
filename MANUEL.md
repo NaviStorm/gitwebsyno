@@ -772,6 +772,7 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 
 ## 17. Parcourir et modifier le code
 
+- **Commits** (onglet du dépôt) : commits groupés par jour, avec l'auteur et l'ancienneté. En haut, le menu de la branche ou du tag, puis les filtres **auteur** et **période** (7 jours, 30 jours, 12 mois ou dates au choix) ; ils se combinent. À droite de chaque commit : son hash court, un bouton pour **copier le hash complet** et un bouton **<>** pour parcourir le code à ce commit.
 - **Historique** (sur un fichier) : les commits qui l'ont modifié.
 - **Blame** (sur un fichier) : pour chaque ligne, le dernier commit qui l'a modifiée, avec son auteur et sa date. Les lignes consécutives du même commit sont regroupées ; un clic sur le commit l'ouvre. Pas de blame pour un fichier binaire ou trop volumineux.
 - **Brut** : le fichier tel quel.

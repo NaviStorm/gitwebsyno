@@ -774,6 +774,7 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 
 ## 17. Browsing and editing code
 
+- **Commits** (repository tab): commits grouped by day, with author and age. At the top, the branch or tag menu, then the **author** and **period** filters (7 days, 30 days, 12 months or custom dates); they can be combined. To the right of each commit: its short hash, a button to **copy the full hash** and a **<>** button to browse the code at that commit.
 - **Historique** (History, on a file): the commits that changed it.
 - **Blame** (on a file): for each line, the last commit that changed it, with its author and date. Consecutive lines from the same commit are grouped; clicking the commit opens it. No blame for a binary or too large file.
 - **Brut** (Raw): the file as is.

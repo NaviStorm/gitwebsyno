@@ -5,6 +5,9 @@ import re
 import subprocess
 import threading
 import time
+from collections import Counter
+from datetime import date, timedelta
+from functools import lru_cache
 
 from .i18n import T
 from .config import AUTO_HOOKS, GIT_ENV, GitError, HOOK_URL, NotFound, PER_PAGE, REPOS_DIR
@@ -112,7 +115,7 @@ def clean_path(path):
     return "/".join(parts)
 
 
-LOG_FMT = "%H%x1f%h%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%P%x1e"
+LOG_FMT = "%H%x1f%h%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%P%x1f%cI%x1e"
 
 
 def parse_log(out):
@@ -123,15 +126,46 @@ def parse_log(out):
             continue
         f = rec.split("\x1f")
         commits.append(dict(sha=f[0], short=f[1], author=f[2], email=f[3],
-                            date=f[4], subject=f[5], parents=f[6].split()))
+                            date=f[4], subject=f[5], parents=f[6].split(), cdate=f[7]))
     return commits
 
 
-def log(repo, rev, path="", skip=0, count=PER_PAGE + 1):
-    args = ["log", f"--format={LOG_FMT}", f"--skip={skip}", f"--max-count={count}", rev]
-    if path:
-        args += ["--", path]
-    return parse_log(git(repo, *args))
+def log(repo, rev, path="", skip=0, count=PER_PAGE + 1, author="", since="", until=""):
+    """Commits de rev. author : nom exact de l'auteur ; since, until : jours AAAA-MM-JJ inclus (date de validation)."""
+    page = [f"--skip={skip}", f"--max-count={count}"]
+    sel = []
+    if author:  # git compare le motif (expression régulière simple) à « Nom <e-mail> »
+        sel += ["--no-mailmap", "--basic-regexp", "--author=^" + re.sub(r"([\\.*\[\]^$])", r"\\\1", author) + " <"]
+    paths = ["--", path] if path else []
+    if not (since or until):
+        return parse_log(git(repo, "log", f"--format={LOG_FMT}", *page, *sel, rev, *paths))
+    # Le jour est celui du fuseau du commit (comme à l'affichage), pas celui du serveur :
+    # git présélectionne avec un jour de marge, puis on compare les jours.
+    if since:
+        sel.append(f"--since={_shift_day(since, -1)}T00:00:00Z")
+    if until:
+        sel.append(f"--until={_shift_day(until, 1)}T23:59:59Z")
+    shas = []
+    for line in git(repo, "log", "--format=%H %cI", *sel, rev, *paths).splitlines():
+        sha, _, d = line.partition(" ")
+        if (not since or d[:10] >= since) and (not until or d[:10] <= until):
+            shas.append(sha)
+    shas = shas[skip:skip + count]
+    return parse_log(git(repo, "log", "--no-walk=unsorted", f"--format={LOG_FMT}", *shas)) if shas else []
+
+
+def _shift_day(day, n):
+    try:
+        return (date.fromisoformat(day) + timedelta(days=n)).isoformat()
+    except OverflowError:
+        return day
+
+
+@lru_cache(maxsize=64)
+def authors(repo, sha, path=""):
+    """Noms des auteurs des commits de sha (qui touchent path), du plus actif au moins actif."""
+    out = git(repo, "log", "--no-mailmap", "--format=%an", sha, *(["--", path] if path else []))
+    return [n for n, _ in Counter(n for n in out.splitlines() if n).most_common()]
 
 
 def ls_tree(repo, sha, path):
