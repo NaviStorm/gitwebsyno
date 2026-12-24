@@ -291,10 +291,8 @@ def parse_push_options(opts):
     return o
 
 
-def api_push(form):
-    name, repo = repo_from_path(form.get("path", [""])[0])
-    if not repo:
-        return "gitwebsyno : " + T("dépôt non reconnu, pull requests ignorées.") + "\n"
+def push_account(form):
+    """Compte de la personne qui pousse (appel d'un hook) ; les messages passent dans sa langue."""
     pusher = form.get("pusher", [""])[0] or T("inconnu")
     if form.get("internal", [""])[0] != "1":
         # Push par le SSH de DSM : on retrouve le compte gitwebsyno associé au compte DSM.
@@ -306,6 +304,14 @@ def api_push(form):
     if pu:
         # Messages affichés par git dans la langue de la personne qui pousse.
         REQ.lang = user_lang(pu)
+    return pusher
+
+
+def api_push(form):
+    name, repo = repo_from_path(form.get("path", [""])[0])
+    if not repo:
+        return "gitwebsyno : " + T("dépôt non reconnu, pull requests ignorées.") + "\n"
+    pusher = push_account(form)
     opts = parse_push_options(form.get("opt", []))
     default = default_branch(repo)
     out = []

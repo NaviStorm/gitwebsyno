@@ -18,6 +18,7 @@ Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 - **Releases** : notes de version (générées à partir des PR et des commits si on le souhaite) et archives zip / tar.gz liées aux tags.
 - **Sauvegarde automatique** quotidienne des dépôts (`git bundle`) et de la base vers un autre volume, avec rotation.
 - **CI légère** : `.gitwebsyno/ci.sh` lancé à chaque push (activé par un administrateur), ✓ ou ✗ sur les commits, branches et PR, fusion bloquée si la CI échoue (option).
+- **Détection de secrets** : un push qui contient une clé privée, un jeton ou un mot de passe quasi certain est refusé ; analyse de l'historique pour les administrateurs.
 - **Webhooks** vers Slack, Discord ou une URL (JSON signé) : push, demandes, pull requests, releases.
 - **Recherche** : code de la branche par défaut, demandes, pull requests et commits, dans tous les dépôts ou dans un seul.
 - **Comptes** : connexion, jetons d'accès (avec date d'expiration), clés SSH, administrateur initial, commande `reset-admin`.
@@ -72,6 +73,7 @@ The full user guide is in [MANUEL_EN.md](MANUEL_EN.md) (French: [MANUEL.md](MANU
 - **Releases**: release notes (optionally generated from PRs and commits) and zip / tar.gz archives tied to tags.
 - **Automatic daily backup** of repositories (`git bundle`) and database to another volume, with rotation.
 - **Lightweight CI**: `.gitwebsyno/ci.sh` run on every push (enabled by an administrator), ✓ or ✗ on commits, branches and PRs, merge blocked when CI fails (optional).
+- **Secret detection**: a push containing a private key, a token or a near-certain password is refused; history scan for administrators.
 - **Webhooks** to Slack, Discord or any URL (signed JSON): pushes, issues, pull requests, releases.
 - **Search**: code on the default branch, issues, pull requests and commits, across all repositories or in one.
 - **Accounts**: sign-in, access tokens (with an expiry date), SSH keys, initial administrator, `reset-admin` command.

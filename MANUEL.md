@@ -608,6 +608,7 @@ Dépôt → onglet **Paramètres** (propriétaires du dépôt seulement).
 | Miroirs | Copie automatique vers un autre serveur (GitHub…) ou depuis un autre serveur (voir Miroirs) |
 | Webhooks | Messages vers Slack, Discord ou une URL (voir la section Webhooks) |
 | Wiki | Activer ou désactiver le wiki (les pages sont conservées) |
+| Détection de secrets | Chercher les secrets déjà présents dans l'historique (administrateurs ; voir Les hooks) |
 | Hooks Git | État des hooks, bouton pour (ré)installer |
 | Transférer | Déplace le dépôt vers une autre organisation, ton espace personnel ou la racine (admin). Les équipes de l'ancienne organisation perdent leur accès (les équipes globales le gardent) |
 | Archiver | Refuse tous les push et désactive la fusion |
@@ -623,7 +624,7 @@ remote: gitwebsyno : la branche main est protégée. Poussez une autre branche e
 
 ## 10. Les hooks
 Chaque dépôt reçoit deux fichiers :
-- `hooks/pre-receive` : branches protégées et dépôt archivé. Il lit la config du dépôt et fonctionne même si gitwebsyno est arrêté.
+- `hooks/pre-receive` : branches protégées et dépôt archivé (il lit la config du dépôt : cela fonctionne même si gitwebsyno est arrêté), puis détection de secrets (voir plus bas).
 - `hooks/post-receive` : création et mise à jour des PR. Il appelle gitwebsyno avec `curl` et sa clé (`data/hook-secret`). Si gitwebsyno ne répond pas, le push réussit quand même.
 
 Si un hook existait déjà, il est renommé en `*.local` et reste exécuté.
@@ -635,6 +636,26 @@ sudo sh install-hooks.sh                # tous les dépôts
 sudo sh install-hooks.sh novaos/app     # un seul dépôt
 ```
 `sudo` est nécessaire pour lire `data/hook-secret` (le script cherche `data/` à côté de lui ; ailleurs, utilise l'interface). Si gitwebsyno n'écoute pas sur `http://127.0.0.1:8200` (VM), précise l'adresse : `sudo GWS_URL=http://IP_DE_LA_VM:8200 sh install-hooks.sh`. Tu peux aussi passer par Paramètres → Hooks Git → Réinstaller.
+
+### Détection de secrets
+Chaque push est analysé par le hook `pre-receive`, **avant** que git enregistre les commits dans le dépôt. Les lignes ajoutées par chaque nouveau commit sont lues : un secret ajouté puis effacé dans le commit suivant est donc trouvé aussi. Les fichiers et les pages de wiki enregistrés depuis le navigateur, et les suggestions appliquées, passent par le même contrôle.
+
+| Résultat | Cas |
+|---|---|
+| **Refusé** | Clés privées (SSH, TLS, PGP) ; jetons GitHub, GitLab, AWS, Slack, Stripe, Anthropic, OpenAI, npm, PyPI et gitwebsyno (`gws_…`) ; mot de passe dans une URL (`postgres://theo:…@nas/db`) ; mot de passe ou clé d'aspect aléatoire dans un fichier de configuration (`.env`, `docker-compose.yml`, `.ini`, `.json`…) |
+| **Avertissement** | Cas douteux : `password = "soleil"`, valeur aléatoire dans du code, fichiers d'exemple (`.env.example`) ou de tests, URL vers `localhost` |
+| **Rien** | Valeurs vides, `changeme`, `xxxx`, `<mot de passe>`, `${DB_PASS}`, `os.environ["DB_PASS"]` |
+
+```
+remote:   Push refusé : secret détecté
+remote:     config.py:12  jeton GitHub (ghp_…x9Qz)  [commit a1b2c3d]
+```
+
+- **Corriger** : retire le secret du commit (`git commit --amend`, ou `git rebase -i` s'il est plus ancien), puis repousse.
+- **Fausse alerte, une fois** : `git push -o secret.allow origin ma-branche`, ou la case « Fausse alerte » dans l'éditeur. L'exception est notée dans le journal. Utile aussi pour importer un dépôt existant dont l'historique contient déjà des secrets.
+- **Fausse alerte, toujours** : un fichier `.gitwebsyno-secrets` à la racine du dépôt, avec un motif par ligne : `tests/` (tout un dossier), `*.pem` (un nom de fichier), `docs/*.md` (un chemin).
+- **Secrets déjà présents** : **Paramètres → Détection de secrets → Analyser l'historique** (administrateurs seulement). La liste montre le fichier, le commit et l'auteur ; le secret n'y est jamais écrit en entier. Un secret trouvé là doit être **révoqué** : l'effacer du dépôt ne suffit pas.
+- **Limites** : un mot de passe simple sans contexte, comme `connect("theo", "soleil")`, passe inaperçu. Les fichiers binaires ou de plus de 20 Mo, Git LFS, les paquets, les miroirs entrants et les textes des demandes et des PR ne sont pas analysés. Si gitwebsyno est arrêté, si `curl` manque sur le NAS (push DSM) ou si l'analyse dépasse 100 secondes, le push passe avec un avertissement.
 
 ---
 
@@ -882,6 +903,8 @@ La version installée est affichée en bas à droite de chaque page (`gitwebsyno
 | `Authentication failed` en HTTPS | Mauvais mot de passe ou jeton révoqué. Sur Mac, efface l'entrée dans Trousseau d'accès |
 | `the receiving end does not support push options` | Hooks absents sur ce dépôt : Paramètres → Hooks Git → Installer |
 | `clé des hooks absente ou invalide` au push | Anciens hooks (v1) : ils sont mis à jour automatiquement dans la minute, ou Paramètres → Hooks Git → Réinstaller |
+| `Push refusé : secret détecté` | Voir Les hooks → Détection de secrets. Fausse alerte : `git push -o secret.allow …` |
+| `recherche de secrets impossible` au push | gitwebsyno arrêté ou injoignable depuis le NAS, ou `curl` absent (push DSM). Le push est passé sans contrôle |
 | Aucune ligne `remote: gitwebsyno` au push | Push sans nouveau commit, `curl` absent du NAS (push DSM), ou gitwebsyno arrêté |
 | « Échec : Permission denied » dans Paramètres ou à la fusion | ACL Synology : le conteneur doit tourner en `user: "0:0"` |
 | Push DSM refusé après un push HTTPS/SSH gitwebsyno (`insufficient permission … objects`) | Des fichiers appartiennent à root : `sudo chown -R UTILISATEUR:users /volume1/git/depot.git` (normalement gitwebsyno s'en charge après chaque push) |
@@ -919,6 +942,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
 | `templates.py` | Modèles de demande (par défaut, enregistrés, fichiers du dépôt) |
 | `ci.py`, `pages_ci.py` | CI légère : exécution de `.gitwebsyno/ci.sh` au push, journal, pastilles ✓ ✗ |
+| `secretscan.py`, `pages_secrets.py` | Détection de secrets : règles, analyse des commits, page de l'historique |
 | `backup.py` | Sauvegarde automatique des dépôts et de la base |
 | `webhooks.py` | Webhooks vers Slack, Discord ou une URL |
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |

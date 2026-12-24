@@ -60,10 +60,10 @@ def page_settings(name, repo, q):
                 f'<div class="pad">{inner}</div></form>')
 
     hooks_ok = hs["pre"] and hs["post"] and hs["options"]
-    hook_line = (f'<span class="ok">✓ {T("Hooks installés")}</span> : {T("création de PR au push, branches protégées et archivage actifs.")}'
+    hook_line = (f'<span class="ok">✓ {T("Hooks installés")}</span> : {T("création de PR au push, branches protégées, archivage et détection de secrets actifs.")}'
                  if hooks_ok else
                  f'<span class="ko">⚠ {T("Hooks absents ou anciens")}</span> : '
-                 + T("la protection des branches, l'archivage et {cmd} ne fonctionneront pas.",
+                 + T("la protection des branches, l'archivage, la détection de secrets et {cmd} ne fonctionneront pas.",
                      cmd='<span class="mono">git push -o pr.title=…</span>'))
     body = f'<h2 style="margin-top:0">{T("Paramètres")}</h2>' + flash_from(q) + ("" if writable else read_only_notice())
     body += section("general", T("Général"),
@@ -191,6 +191,11 @@ def page_settings(name, repo, q):
     body += webhooks_box(name, act)
     body += mirrors_box(name, act)
     body += lfs_box(name, repo, act)
+    if acc().admin:
+        body += (f'<div class="box setting"><div class="boxhead"><b>{T("Détection de secrets")}</b></div><div class="pad"><p>'
+                 + T("Chaque push est analysé. Les secrets déjà présents dans l'historique se cherchent ici.")
+                 + f'</p><div class="bar"><span class="grow"></span><a class="btn" href="{url(name, "secrets")}">'
+                   f'{T("Analyser l'historique")}</a></div></div></div>')
     body += section("hooks", T("Hooks Git"),
                     f'<p>{hook_line}</p><p class="muted small">'
                     + T("Les hooks sont placés dans {pre} et {post}. Un hook existant est conservé sous le nom {local} et reste appelé.",

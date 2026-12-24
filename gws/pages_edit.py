@@ -10,11 +10,12 @@ import tempfile
 from urllib.parse import urlencode
 
 from .i18n import T
-from .config import e, GIT_ENV, GitError, MAX_BLOB, MERGE_EMAIL, NotFound, redirect, url
+from .config import e, GIT_ENV, GitError, HTML, MAX_BLOB, MERGE_EMAIL, NotFound, redirect, url
 from .gitrepo import (
     branch_sha, clean_path, default_branch, fix_ownership, git, is_archived, is_protected, refs, repo_lock, repo_writable,
     VALID_BRANCH)
 from .accounts import acc, get_user, me, need_repo, protected_push_ok, WRITE
+from .secretscan import allow_box, check_web, refusal, warning as secret_warning
 from .web import crumbs, flash_from, ICON_BRANCH, page, repo_header
 
 
@@ -84,7 +85,8 @@ def _norm(text, crlf):
 
 # --------------------------------------------------------------------------- pages
 
-def page_edit(name, repo, q, new=False):
+def page_edit(name, repo, q, new=False, draft=None):
+    """draft : formulaire refusé (secret détecté), réaffiché avec la saisie."""
     need_repo(name, WRITE)
     if not can_edit(name, repo):
         raise PermissionError(T("Ce dépôt est archivé ou en lecture seule."))
@@ -109,14 +111,18 @@ def page_edit(name, repo, q, new=False):
     direct = direct_ok(name, repo, branch)
     short = (me() or "user").split("@")[0]
     newb = f"{short}-patch-{base[:6]}"
+    d = draft or {}
+    if draft:
+        text, crlf, newb, base = d.get("content", ""), bool(d.get("crlf")), d.get("new_branch") or newb, d.get("base") or base
+    in_branch = not direct or d.get("mode") == "branch"
     title = T("Nouveau fichier") if new else T("Modifier {name}", name=fname)
     default_msg = (T("Crée {path}", path=(folder + "/" if folder else "") + "…") if new else T("Modifie {path}", path=path))
     choice = (
-        f'<label class="chk"><input type="radio" name="mode" value="direct" checked> '
+        f'<label class="chk"><input type="radio" name="mode" value="direct"{"" if in_branch else " checked"}> '
         f'{T("Committer directement sur {branch}", branch=f"<b>{e(branch)}</b>")}</label>'
         if direct else
         f'<p class="muted small">{T("La branche {branch} est protégée : les changements passent par une nouvelle branche et une pull request.", branch=f"<b>{e(branch)}</b>")}</p>')
-    choice += (f'<label class="chk"><input type="radio" name="mode" value="branch"{"" if direct else " checked"}> '
+    choice += (f'<label class="chk"><input type="radio" name="mode" value="branch"{" checked" if in_branch else ""}> '
                f'{T("Créer une nouvelle branche et ouvrir une pull request")}</label> '
                f'<input type="text" name="new_branch" value="{e(newb)}" class="mono" style="width:260px">')
     act = url(name, "edit")
@@ -125,13 +131,13 @@ def page_edit(name, repo, q, new=False):
             f'<input type="hidden" name="old_path" value="{"" if new else e(path)}">'
             f'<div class="boxhead"><b>{e(title)}</b> <span class="muted">{ICON_BRANCH} {e(branch)}</span></div><div class="pad">'
             f'<label class="lbl">{T("Chemin du fichier")}</label>'
-            f'<input type="text" name="path" class="wide mono" required value="{e(q.get("newpath") or ((folder + "/") if new and folder else path))}"'
+            f'<input type="text" name="path" class="wide mono" required value="{e(d.get("path") or q.get("newpath") or ((folder + "/") if new and folder else path))}"'
             f' placeholder="dossier/fichier.txt"{" autofocus" if new else ""}>'
             f'<textarea name="content" class="wide mono editor" rows="28" spellcheck="false"{"" if new else " autofocus"}>{e(text)}</textarea>'
             f'<input type="hidden" name="crlf" value="{"1" if crlf else ""}">'
-            f'<label class="lbl">{T("Message du commit")}</label><input type="text" name="message" class="wide" placeholder="{e(default_msg)}">'
-            f'<textarea name="description" class="wide" rows="3" placeholder="{T("Description (facultative)")}"></textarea>'
-            f'<div style="margin:10px 0">{choice}</div>'
+            f'<label class="lbl">{T("Message du commit")}</label><input type="text" name="message" class="wide" value="{e(d.get("message", ""))}" placeholder="{e(default_msg)}">'
+            f'<textarea name="description" class="wide" rows="3" placeholder="{T("Description (facultative)")}">{e(d.get("description", ""))}</textarea>'
+            f'<div style="margin:10px 0">{choice}</div>{allow_box() if draft else ""}'
             f'<div class="bar" style="margin:0"><a class="btn" href="{url(name, "tree" if new else "blob", ref=branch, path=folder if new else path)}">{T("Annuler")}</a>'
             f'<span class="grow"></span><button class="btn green" name="do" value="save">{T("Enregistrer les changements")}</button></div>'
             "</div></form>"
@@ -190,13 +196,19 @@ def post_edit(name, repo, f):
         if path != old_path:
             if git(repo, "cat-file", "-t", f"{base}:{path}", check=False).strip():
                 return fail(T("Un fichier ou dossier {path} existe déjà.", path=path))
-        changes = []
+        changes, warned = [], []
         if delete:
             changes.append((old_path, None, None))
         else:
             if old_path and old_path != path:
                 changes.append((old_path, None, None))
             changes.append((path, _norm(f.get("content", ""), bool(f.get("crlf"))), omode or "100644"))
+            old_text = git(repo, "cat-file", "blob", oblob) if oblob else ""
+            block, warned = check_web(name, repo, base, path, f.get("content", ""), old_text, bool(f.get("secret_allow")), who)
+            if block:
+                if not old_path:
+                    back_q["path"] = path.rpartition("/")[0]
+                return 422, HTML, page_edit(name, repo, dict(back_q, err=refusal(block)), not old_path, f), {}
         try:
             new = make_commit(repo, base, changes, msg, who)
             if mode == "direct":
@@ -211,10 +223,11 @@ def post_edit(name, repo, f):
             fix_ownership(repo)
     after_push(name, repo, who, target, base if mode == "direct" else "0" * 40, new)
     if mode == "branch":
-        return redirect(url(name, "pulls/new", source=target, target=branch, title=msg.split("\n")[0]))
+        return redirect(url(name, "pulls/new", source=target, target=branch, title=msg.split("\n")[0],
+                            err=secret_warning(warned).strip()))
     if delete:
         folder = path.rsplit("/", 1)[0] if "/" in path else ""
         while folder and git(repo, "cat-file", "-t", f"{new}:{folder}", check=False).strip() != "tree":
             folder = folder.rsplit("/", 1)[0] if "/" in folder else ""  # dossier vidé : on remonte
         return redirect(url(name, "tree", ref=branch, path=folder) + "&" + urlencode({"msg": T("Fichier supprimé.")}))
-    return redirect(url(name, "blob", ref=branch, path=path) + "&" + urlencode({"msg": T("Changements enregistrés.")}))
+    return redirect(url(name, "blob", ref=branch, path=path) + "&" + urlencode({"msg": T("Changements enregistrés.") + secret_warning(warned)}))

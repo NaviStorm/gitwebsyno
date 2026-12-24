@@ -42,6 +42,8 @@ from .pages_search import page_search
 from .pages_board import page_board
 from .pages_ci import page_ci_list, page_ci_run, post_ci
 from .ci import recover as ci_recover
+from .secretscan import api_secret_scan
+from .pages_secrets import page_secrets, post_secrets, recover as secrets_recover
 from .backup import tick as backup_tick
 from .pages_releases import page_archive, page_release_form, page_releases, post_release
 from .pages_orgs import (
@@ -203,6 +205,8 @@ def route(raw_path):
         return sitepages.enter(name, repo, arg)
     if action == "packages" and not arg:
         return html_ok(packages.page_packages(name, repo, q))
+    if action == "secrets" and not arg:
+        return html_ok(page_secrets(name, repo, q))
     if action == "stats" and not arg:
         return html_ok(page_stats(name, repo, q))
     if action == "fork" and not arg:
@@ -245,6 +249,8 @@ def route_post(raw_path, form):
     f = {k: v[0] for k, v in form.items()}
     if path == "/api/push":
         return 200, "text/plain; charset=utf-8", api_push(form), {}
+    if path == "/api/secret-scan":
+        return 200, "text/plain; charset=utf-8", api_secret_scan(form), {}
     if path == "/api/install-hooks":
         return 200, "text/plain; charset=utf-8", api_install_hooks(form), {}
     if path == "/-/login":
@@ -306,6 +312,8 @@ def route_post(raw_path, form):
         return post_edit(name, repo, f)
     if action == "wiki" and not arg:
         return post_wiki(name, repo, f)
+    if action == "secrets" and not arg:
+        return post_secrets(name, repo, f)
     if action == "packages" and not arg:
         return packages.post_packages(name, repo, f)
     if action == "fork" and not arg:
@@ -450,7 +458,7 @@ class Handler(GitHTTP, packages.PackagesHTTP, BaseHTTPRequestHandler):
             # En-tête personnalisé : un site tiers ne peut pas l'envoyer depuis un navigateur.
             if not self.headers.get("X-Gitwebsyno"):
                 raise PermissionError(T("En-tête X-Gitwebsyno manquant."))
-            if path in ("/api/push", "/api/install-hooks"):
+            if path in ("/api/push", "/api/secret-scan", "/api/install-hooks"):
                 key = self.headers.get("X-Gitwebsyno-Key", "")
                 if not (key and hmac.compare_digest(key, hook_secret())) and \
                         not (path == "/api/install-hooks" and REQ.user and REQ.user["is_admin"]):
@@ -476,6 +484,7 @@ def main():
     print(f"Base : {os.path.join(DATA_DIR, 'gitwebsyno.db')}", flush=True)
     bootstrap_admin()
     ci_recover()
+    secrets_recover()
     write_hook_secret_file()
     print(f"{len(find_repos(True))} dépôt(s) trouvé(s), {len(namespaces(True)[0])} organisation(s)", flush=True)
     if not user_count():

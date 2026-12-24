@@ -174,6 +174,7 @@ def post_line_action(name, repo, pr, action, f):
 
 def apply_suggestion(name, repo, pr, c, who):
     from .pages_edit import after_push, EditError, make_commit
+    from .secretscan import check_web, refusal
     pu = url(name, f"pull/{pr['number']}")
 
     def fail(msg):
@@ -197,6 +198,9 @@ def apply_suggestion(name, repo, pr, c, who):
         content = "\n".join(lines)
         if crlf:
             content = content.replace("\n", "\r\n")
+        block, _ = check_web(name, repo, head, c["path"], content, data, False, who)
+        if block:
+            return fail(refusal(block))
         msg = T("Applique la suggestion de {who}", who=c["author"])
         if c["author"] != who:
             from .accounts import get_user

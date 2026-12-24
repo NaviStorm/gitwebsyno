@@ -137,7 +137,7 @@ def page_blob(name, repo, q):
                 content = (f'<div class="blob"><pre class="nums">{nums}</pre>'
                            f'<pre><code data-lang="{e(lang_of(fname))}">{e(chr(10).join(lines))}</code></pre></div>')
     bar = f'<div class="bar">{ref_selector(repo, name, "blob", ref, {"path": path})}</div>'
-    return page(f"{fname} · {name}", bar + crumbs(name, ref, path, True)
+    return page(f"{fname} · {name}", flash_from(q) + bar + crumbs(name, ref, path, True)
                 + f'<div class="box">{head}{content}</div>', repo_header(name, "code", ref))
 
 

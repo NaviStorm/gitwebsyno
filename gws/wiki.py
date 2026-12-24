@@ -12,9 +12,10 @@ import subprocess
 from urllib.parse import quote, urlencode
 
 from .i18n import T
-from .config import e, GIT_ENV, GitError, NotFound, redirect, url
+from .config import e, GIT_ENV, GitError, HTML, NotFound, redirect, url
 from .gitrepo import fix_ownership, gconf, git, is_archived, repo_lock, repo_writable
 from .accounts import acc, me, need_repo, READ, WRITE
+from .secretscan import allow_box, check_web, refusal, warning as secret_warning
 from .web import flash_from, md_block, md_textarea, mini_form, page, repo_header, when, who_html
 
 WIKI_REF = "refs/gws/wiki"
@@ -248,11 +249,12 @@ def page_history(name, repo, slug):
                else f'<div class="box empty">{T("Aucune révision.")}</div>'))
 
 
-def page_form(name, repo, slug, q):
+def page_form(name, repo, slug, q, draft=None):
+    """draft : formulaire refusé (secret détecté), réaffiché avec la saisie."""
     need_repo(name, WRITE)
     if not can_edit(name, repo):
         raise PermissionError(T("Ce dépôt est archivé ou en lecture seule."))
-    sha = head(repo)
+    sha = draft["base"] if draft else head(repo)
     content = q.get("content")
     if content is None:
         content = (read(repo, sha, slug) or "") if slug else ""
@@ -271,8 +273,8 @@ def page_form(name, repo, slug, q):
             f'{T("Markdown ; lien vers une autre page : [[Titre de la page]] ou [[texte|Titre]]")}</span></label>'
             + md_textarea("content", rows=20, value=content)
             + f'<label class="lbl">{T("Message de modification")}</label>'
-              f'<input type="text" name="message" class="wide" placeholder="{T("(facultatif)")}">'
-              f'<div class="bar"><span class="grow"></span>'
+              f'<input type="text" name="message" class="wide" value="{e((draft or {}).get("message", ""))}" placeholder="{T("(facultatif)")}">'
+              f'{allow_box() if draft else ""}<div class="bar"><span class="grow"></span>'
               f'<a class="btn" href="{page_url(name, slug) if slug else url(name, "wiki")}">{T("Annuler")}</a>'
               f'<button class="btn green">{T("Enregistrer la page")}</button></div></form>')
 
@@ -313,7 +315,7 @@ def post_wiki(name, repo, f):
             return fail(T("Page introuvable"))
         if slug != old and _exists(repo, cur, slug):
             return fail(T("Une page « {title} » existe déjà.", title=title_of(slug)))
-        changes = []
+        changes, warned = [], []
         if do == "delete":
             changes.append((old + ".md", None, None))
             msg = T("Supprime la page {title}", title=title_of(old))
@@ -324,6 +326,12 @@ def post_wiki(name, repo, f):
             if text and not text.endswith("\n"):
                 text += "\n"
             changes.append((slug + ".md", text.encode("utf-8"), "100644"))
+            block, warned = check_web(name, repo, cur, slug + ".md", text, read(repo, cur, old) or "" if old else "",
+                                      bool(f.get("secret_allow")), who)
+            if block:
+                body = page_form(name, repo, old, {"title": title, "content": f.get("content", ""), "err": refusal(block)},
+                                 dict(f, base=base))
+                return 422, HTML, page(f"Wiki · {name}", body, repo_header(name, "wiki")), {}
             msg = " ".join(f.get("message", "").split()) or (
                 T("Crée la page {title}", title=title_of(slug)) if not old else
                 T("Renomme la page {old} en {new}", old=title_of(old), new=title_of(slug)) if old != slug else
@@ -341,4 +349,4 @@ def post_wiki(name, repo, f):
             fix_ownership(repo)
     if do == "delete":
         return redirect(url(name, "wiki/_pages", msg=T("Page supprimée.")))
-    return redirect(page_url(name, slug, msg=T("Page enregistrée.")))
+    return redirect(page_url(name, slug, msg=T("Page enregistrée.") + secret_warning(warned)))

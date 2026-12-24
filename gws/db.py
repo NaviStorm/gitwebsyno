@@ -311,6 +311,15 @@ CREATE TABLE IF NOT EXISTS ci_runs(
   exit_code INTEGER,
   log TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ci_runs_repo_sha ON ci_runs(repo, sha);
+CREATE TABLE IF NOT EXISTS secret_scans(
+  repo TEXT PRIMARY KEY,
+  state TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT '',
+  started TEXT NOT NULL,
+  finished TEXT,
+  commits INTEGER NOT NULL DEFAULT 0,
+  complete INTEGER NOT NULL DEFAULT 0,
+  findings TEXT NOT NULL DEFAULT '[]');
 """
 
 _db_write = threading.Lock()

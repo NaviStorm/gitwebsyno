@@ -610,6 +610,7 @@ Repository → **Paramètres** tab (repository owners only).
 | Webhooks | Messages to Slack, Discord or any URL (see the Webhooks section) |
 | Modèles de demande (issue templates) | Templates offered when creating an issue (see Issues) |
 | Wiki | Turn the wiki on or off (pages are kept) |
+| Secret detection | Look for secrets already in the history (administrators; see Hooks) |
 | Hooks Git | Hook status, button to (re)install |
 | Transférer (transfer) | Moves the repository to another organization, your personal space or the top level (admin). Teams from the old organization lose their access (global teams keep it) |
 | Archiver (archive) | Refuses every push and disables merging |
@@ -625,7 +626,7 @@ remote: gitwebsyno : la branche main est protégée. Poussez une autre branche e
 
 ## 10. Hooks
 Each repository gets two files:
-- `hooks/pre-receive`: protected branches and archived repository. It reads the repository config and works even when gitwebsyno is stopped.
+- `hooks/pre-receive`: protected branches and archived repository (it reads the repository config, so this works even when gitwebsyno is stopped), then secret detection (see below).
 - `hooks/post-receive`: creating and updating PRs. It calls gitwebsyno with `curl` and its key (`data/hook-secret`). If gitwebsyno does not answer, the push still succeeds.
 
 If a hook already existed, it is renamed to `*.local` and still runs.
@@ -637,6 +638,26 @@ sudo sh install-hooks.sh                # all repositories
 sudo sh install-hooks.sh novaos/app     # a single repository
 ```
 `sudo` is needed to read `data/hook-secret` (the script looks for `data/` next to itself; elsewhere, use the web interface). If gitwebsyno does not listen on `http://127.0.0.1:8200` (VM), give the address: `sudo GWS_URL=http://VM_IP:8200 sh install-hooks.sh`. You can also use Paramètres → Hooks Git → Réinstaller (reinstall).
+
+### Secret detection
+Every push is scanned by the `pre-receive` hook, **before** git stores the commits in the repository. The lines added by each new commit are read, so a secret added and then deleted in the next commit is found too. Files and wiki pages saved from the browser, and applied suggestions, go through the same check.
+
+| Result | Cases |
+|---|---|
+| **Refused** | Private keys (SSH, TLS, PGP); GitHub, GitLab, AWS, Slack, Stripe, Anthropic, OpenAI, npm, PyPI and gitwebsyno (`gws_…`) tokens; password in a URL (`postgres://theo:…@nas/db`); random-looking password or key in a configuration file (`.env`, `docker-compose.yml`, `.ini`, `.json`…) |
+| **Warning** | Doubtful cases: `password = "sunshine"`, random value in code, sample (`.env.example`) or test files, URL to `localhost` |
+| **Nothing** | Empty values, `changeme`, `xxxx`, `<password>`, `${DB_PASS}`, `os.environ["DB_PASS"]` |
+
+```
+remote:   Push refused: secret detected
+remote:     config.py:12  GitHub token (ghp_…x9Qz)  [commit a1b2c3d]
+```
+
+- **Fixing it**: remove the secret from the commit (`git commit --amend`, or `git rebase -i` if it is older), then push again.
+- **False alarm, once**: `git push -o secret.allow origin my-branch`, or the "False alarm" box in the editor. The exception is recorded in the log. Also useful to import an existing repository whose history already contains secrets.
+- **False alarm, always**: a `.gitwebsyno-secrets` file at the root of the repository, one pattern per line: `tests/` (a whole folder), `*.pem` (a file name), `docs/*.md` (a path).
+- **Secrets already present**: **Settings → Secret detection → Scan history** (administrators only). The list shows the file, commit and author; the secret is never written in full. A secret found there must be **revoked**: deleting it from the repository is not enough.
+- **Limits**: a simple password without context, such as `connect("theo", "sunshine")`, goes unnoticed. Binary files, files over 20 MB, Git LFS, packages, incoming mirrors and the text of issues and PRs are not scanned. If gitwebsyno is stopped, if `curl` is missing on the NAS (DSM push) or if the scan takes more than 100 seconds, the push goes through with a warning.
 
 ---
 
@@ -884,6 +905,8 @@ The installed version is shown at the bottom right of every page (`gitwebsyno 20
 | `Authentication failed` over HTTPS | Wrong password or revoked token. On a Mac, delete the entry in Keychain Access |
 | `the receiving end does not support push options` | Hooks missing on this repository: Paramètres → Hooks Git → Installer |
 | `clé des hooks absente ou invalide` (hook key missing or invalid) on push | Old (v1) hooks: they are updated automatically within a minute, or Paramètres → Hooks Git → Réinstaller |
+| `Push refused: secret detected` | See Hooks → Secret detection. False alarm: `git push -o secret.allow …` |
+| `recherche de secrets impossible` on push | gitwebsyno stopped or unreachable from the NAS, or `curl` missing (DSM push). The push went through unchecked |
 | No `remote: gitwebsyno` line on push | Push without new commits, `curl` missing on the NAS (DSM push), or gitwebsyno stopped |
 | "Échec : Permission denied" in settings or when merging | Synology ACLs: the container must run as `user: "0:0"` |
 | DSM push refused after a gitwebsyno HTTPS/SSH push (`insufficient permission … objects`) | Some files belong to root: `sudo chown -R USER:users /volume1/git/repo.git` (gitwebsyno normally does this after each push) |
@@ -921,6 +944,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
 | `templates.py` | Issue templates (default, saved, repository files) |
 | `ci.py`, `pages_ci.py` | Lightweight CI: runs `.gitwebsyno/ci.sh` on push, log, ✓ ✗ badges |
+| `secretscan.py`, `pages_secrets.py` | Secret detection: rules, commit scan, history page |
 | `backup.py` | Automatic backup of repositories and database |
 | `webhooks.py` | Webhooks to Slack, Discord or any URL |
 | `mail.py` | Sending email through an external SMTP server, and notifications |
