@@ -274,7 +274,7 @@ VALID_BRANCH = re.compile(r"^(?!/)(?!.*//)(?!.*\.\.)(?!.*@\{)[^\x00-\x20~^:?*\[\
 HOOK_MARK = "# gitwebsyno-hook"
 
 PRE_RECEIVE = r"""#!/bin/sh
-# gitwebsyno-hook v2 (pre-receive) : dépôt archivé et branches protégées.
+# gitwebsyno-hook v3 (pre-receive) : dépôt archivé, branches protégées et détection de secrets.
 # Réglages dans gitwebsyno → Paramètres. Ne pas modifier : ce fichier est réécrit à la réinstallation.
 input=$(cat)
 if [ "$(git config --bool gitwebsyno.archived 2>/dev/null)" = "true" ]; then
@@ -294,6 +294,26 @@ if [ -n "$protected" ] && [ "${GWS_PROTECTED_PUSH:-}" != "1" ]; then
       esac
     done
   done || exit 1
+fi
+# Secrets : gitwebsyno analyse les commits reçus. S'il ne répond pas, le push passe avec un avertissement.
+set --
+i=0
+while [ "$i" -lt "${GIT_PUSH_OPTION_COUNT:-0}" ]; do
+  eval "o=\${GIT_PUSH_OPTION_$i}"
+  set -- "$@" --data-urlencode "opt=$o"
+  i=$((i + 1))
+done
+if res=$(printf '%s\n' "$input" | curl -fsS -m 120 -H "X-Gitwebsyno: hook" -H "X-Gitwebsyno-Key: __HOOK_KEY__" \
+    --data-urlencode "refs@-" \
+    --data-urlencode "path=$(pwd)" \
+    --data-urlencode "quarantine=${GIT_QUARANTINE_PATH##*/}" \
+    --data-urlencode "pusher=${GWS_PUSHER:-${USER:-$(id -un 2>/dev/null)}}" \
+    --data-urlencode "internal=${GWS_INTERNAL:-}" \
+    "$@" "${GWS_HOOK_URL:-__HOOK_URL__}/api/secret-scan" 2>/dev/null); then
+  printf '%s\n' "$res" | sed 1d >&2
+  case "$res" in gws-block*) exit 1 ;; esac
+else
+  echo "gitwebsyno : recherche de secrets impossible (gitwebsyno ne répond pas), push non vérifié." >&2
 fi
 if [ -x hooks/pre-receive.local ]; then
   printf '%s\n' "$input" | hooks/pre-receive.local || exit $?
@@ -335,7 +355,7 @@ def hook_status(repo):
         try:
             with open(p, encoding="utf-8", errors="replace") as fh:
                 txt = fh.read(8192)
-            res[kind] = HOOK_MARK in txt and (("hook v2 (pre-receive)" in txt) if kind == "pre" else ("hook v2" in txt and hook_secret() in txt))
+            res[kind] = HOOK_MARK in txt and ("hook v3 (pre" if kind == "pre" else "hook v2 (post") in txt and hook_secret() in txt
         except OSError:
             res[kind] = False
     res["options"] = gconf(repo, "receive.advertisePushOptions").lower() == "true"
@@ -347,7 +367,8 @@ def install_hooks(repo):
         raise GitError(T("dépôt en lecture seule"))
     hooks = os.path.join(repo, "hooks")
     os.makedirs(hooks, exist_ok=True)
-    for kind, content in (("pre-receive", PRE_RECEIVE), ("post-receive", POST_RECEIVE.replace("__HOOK_URL__", HOOK_URL).replace("__HOOK_KEY__", hook_secret()))):
+    for kind, content in (("pre-receive", PRE_RECEIVE), ("post-receive", POST_RECEIVE)):
+        content = content.replace("__HOOK_URL__", HOOK_URL).replace("__HOOK_KEY__", hook_secret())
         p = os.path.join(hooks, kind)
         if os.path.exists(p):
             with open(p, encoding="utf-8", errors="replace") as fh:
