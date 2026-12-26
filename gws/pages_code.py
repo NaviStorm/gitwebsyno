@@ -1,10 +1,16 @@
-"""Pages de navigation dans le code : arborescence, fichiers, commits, branches, tags, comparaison."""
+"""Pages de navigation dans le code : arborescence, fichiers, commits, branches, tags."""
+import json
 import mimetypes
 from datetime import date, timedelta
+from urllib.parse import urlencode
 
 from .i18n import T
-from .config import e, MAX_BLOB, MAX_DIFF, NotFound, PER_PAGE, url
-from .gitrepo import authors, branch_sha, clean_path, default_branch, git, log, LOG_FMT, ls_tree, parse_log, refs, resolve
+from .config import e, MAX_BLOB, MAX_DIFF, NotFound, PER_PAGE, redirect, url
+from .gitrepo import (
+    authors, branch_sha, clean_path, default_branch, git, is_archived, log, ls_tree, read_only_notice, refs,
+    repo_writable, resolve)
+from .accounts import acc, need_repo, WRITE
+from .branches import delete_merged, merged_branches, pull_mirror
 from .diff import parse_diff, render_diff
 from .web import (
     avatar, clone_box, commit_rows, crumbs, empty_repo, fdate, human_size, ICON_BRANCH, ICON_CAL, ICON_COMMIT, ICON_DIR,
@@ -319,6 +325,7 @@ def page_commit(name, repo, sha_arg):
     full, author, email, date, committer, parents, msg = f
     parents = parents.split()
     subject, _, rest = msg.strip().partition("\n")
+    default = default_branch(repo)
     if parents:
         diff, trunc = git(repo, "diff", "-M", "--no-color", "--no-ext-diff", parents[0], sha, limit=MAX_DIFF)
     else:
@@ -331,6 +338,7 @@ def page_commit(name, repo, sha_arg):
             + f'<span class="muted">{when(date)}</span><span class="grow" style="flex:1"></span>'
             + (f'<span class="muted">{T("Parents") if len(parents) > 1 else T("Parent")}</span> {plinks}' if parents else "")
             + f'{ci_badge(ci_latest(name, full), name, True)}<span class="muted">commit</span> <span class="sha">{full}</span>'
+            + (f'<a class="btn" href="{e(url(name, "compare", base=full, head=default))}">{T("Comparer avec {tag}", tag=e(default))}</a>' if default else "")
             + f'<a class="btn" href="{url(name, "tree", ref=full)}">{T("Parcourir les fichiers")}</a></div></div>')
     if len(parents) > 1:
         head += f'<div class="flash">{T("Commit de fusion : le diff est affiché par rapport au premier parent.")}</div>'
@@ -357,7 +365,9 @@ def page_branches(name, repo, q):
                     f'<td class="muted">{e(b["subject"][:70])}</td>'
                     f'<td class="right muted">{when(b["date"])}</td><td class="right">{ahead}</td>'
                     f'<td class="right"><a href="{url(name, "commits", ref=b["name"])}">Commits</a> {cmp}</td></tr>')
-    body = (f'<div class="bar"><h2 class="grow" style="margin:0">Branches <span class="count">{len(heads)}</span></h2>'
+    clean = (f'<a class="btn" href="{url(name, "branches/merged")}">{T("Branches fusionnées")}</a>'
+             if len(heads) > 1 and acc().repo(name) >= WRITE else "")
+    body = (f'<div class="bar"><h2 class="grow" style="margin:0">Branches <span class="count">{len(heads)}</span></h2>{clean}'
             f'<input type="search" id="filter" placeholder="{T("Filtrer…")}"></div>')
     body += (f'<div class="box"><table class="list"><tbody>'
              + "".join(r.replace("<tr>", f'<tr data-name="{e(b["name"].lower())}">', 1) for r, b in zip(rows, heads))
@@ -365,51 +375,76 @@ def page_branches(name, repo, q):
     return page(f"Branches · {name}", body, repo_header(name, "branches"))
 
 
+def page_merged_branches(name, repo, q):
+    """Liste des branches déjà fusionnées, à cocher, avant de les supprimer d'un coup."""
+    need_repo(name, WRITE)
+    default = default_branch(repo)
+    found = merged_branches(name, repo)
+    mirror = pull_mirror(name)
+    note = ""
+    if not repo_writable(repo):
+        note = read_only_notice()
+    elif is_archived(repo):
+        note = f'<div class="flash warn">{T("Ce dépôt est archivé.")}</div>'
+    elif mirror:
+        note = (f'<div class="flash warn">{T("Ce dépôt est recopié de {url} (miroir entrant) : une branche supprimée ici reviendrait à la synchronisation suivante. Supprimez-la sur ce serveur, elle disparaîtra d’ici toute seule.", url=e(mirror["url"]))}'
+                + (f' {T("Sur GitHub, l’option « Automatically delete head branches » (Settings → General) le fait à chaque fusion.")}' if "github.com/" in mirror["url"] else "")
+                + "</div>")
+    rows = ""
+    for b in found:
+        why = (f'<a href="{url(name, "pull/" + str(b["pr"]))}">{T("PR #{n} fusionnée", n=b["pr"])}</a>' if b["pr"]
+               else T("contenue dans {branch}", branch=e(default)))
+        box = "" if note else f'<input type="checkbox" name="branch" value="{b["sha"]} {e(b["name"])}" checked aria-label="{e(b["name"])}"> '
+        rows += (f'<tr><td class="n"><label>{box}{ICON_BRANCH}<span class="mono">{e(b["name"])}</span></label></td>'
+                 f'<td class="muted">{e(b["subject"][:70])}</td><td class="muted">{why}</td><td class="right muted">{when(b["date"])}</td></tr>')
+    table = f'<div class="box"><table class="list"><tbody>{rows}</tbody></table></div>'
+    if not found:
+        table = f'<div class="box empty">{T("Aucune branche fusionnée à supprimer.")}</div>'
+    elif not note:
+        ask = e(json.dumps(T("Supprimer les branches cochées ?")))
+        table = (f'<form method="post" action="{url(name, "branches/merged")}" onsubmit="return confirm({ask})">{table}'
+                 f'<div class="bar"><span class="grow"></span><button class="btn red">{T("Supprimer les branches cochées")}</button></div></form>')
+    body = (f'<div class="bar"><h2 class="grow" style="margin:0">{T("Branches fusionnées")} <span class="count">{len(found)}</span></h2>'
+            f'<a class="btn" href="{url(name, "branches")}">{T("Toutes les branches")}</a></div>{flash_from(q)}{note}'
+            f'<p class="muted">{T("Tout leur contenu est déjà dans {branch}. Ne sont jamais proposées : la branche par défaut, les branches protégées, celle du site statique, celles d’une PR ouverte et celles qui ont reçu des commits après leur fusion.", branch=f"<b class=mono>{e(default or '')}</b>")}</p>{table}')
+    return page(f"{T('Branches fusionnées')} · {name}", body, repo_header(name, "branches"))
+
+
+def post_merged_branches(name, repo, form):
+    need_repo(name, WRITE)
+    back = url(name, "branches/merged")
+
+    def done(**kw):
+        return redirect(back + "?" + urlencode(kw))
+    if not repo_writable(repo):
+        return done(err=T("Les dépôts sont montés en lecture seule."))
+    if is_archived(repo):
+        return done(err=T("Ce dépôt est archivé."))
+    if pull_mirror(name):
+        return done(err=T("Ce dépôt est recopié d’un autre serveur (miroir entrant) : une branche supprimée ici revient à la synchronisation suivante."))
+    wanted = {(b, sha) for sha, _, b in (v.partition(" ") for v in form.get("branch", []))}
+    if not wanted:
+        return done(err=T("Aucune branche cochée."))
+    gone = delete_merged(name, repo, wanted)
+    left = len(wanted) - len(gone)
+    msg = T("Branches supprimées : {names}.", names=", ".join(gone[:10]) + ("…" if len(gone) > 10 else "")) if gone else ""
+    if left:
+        return done(err=(msg + " " + T("Gardées, car elles ont changé entre-temps : {n}.", n=left)).strip())
+    return done(msg=msg)
+
+
 def page_tags(name, repo, q):
     tags = refs(repo, "tags")
+    default = default_branch(repo)
+
+    def compare(tag):
+        return f'<a class="btn" href="{e(url(name, "compare", base=tag, head=default))}">{T("Comparer")}</a>' if default else ""
     rows = "".join(
         f'<tr><td class="n">{ICON_TAG}<a class="mono" href="{url(name, "tree", ref=t["name"])}">{e(t["name"])}</a></td>'
         f'<td class="muted">{e(t["subject"][:80])}</td><td class="right muted">{when(t["date"])}</td>'
-        f'<td class="right"><a class="sha" href="{url(name, "commit/" + t["sha"])}">{t["sha"][:8]}</a></td></tr>'
+        f'<td class="right"><a class="sha" href="{url(name, "commit/" + t["sha"])}">{t["sha"][:8]}</a></td><td class="right">{compare(t["name"])}</td></tr>'
         for t in tags)
     body = f'<h2 style="margin-top:0">Tags <span class="count">{len(tags)}</span></h2>'
     body += f'<div class="box"><table class="list"><tbody>{rows}</tbody></table></div>' if tags \
         else f'<div class="box empty">{T("Aucun tag.")}</div>'
     return page(f"Tags · {name}", body, repo_header(name, "tags"))
-
-
-def page_compare(name, repo, q):
-    heads = refs(repo)
-    default = default_branch(repo, heads)
-    if not default:
-        return empty_repo(name)
-    base = q.get("base") or default
-    head = q.get("head") or ""
-    if head == base:
-        head = ""
-
-    def sel(field, cur):
-        opts = "".join(f'<option value="{e(b["name"])}"{" selected" if b["name"] == cur else ""}>{e(b["name"])}</option>'
-                       for b in heads)
-        if cur and cur not in {b["name"] for b in heads}:
-            opts = f'<option selected value="{e(cur)}">{e(cur)}</option>' + opts
-        if field == "head" and not cur:
-            opts = f'<option value="" selected>{T("— choisir —")}</option>' + opts
-        return f'<select name="{field}" onchange="this.form.submit()">{opts}</select>'
-
-    form = (f'<form method="get" action="{url(name, "compare")}" class="bar">{ICON_BRANCH}'
-            f'<span class="muted">{T("base :")}</span>{sel("base", base)}<span>←</span>'
-            f'<span class="muted">{T("comparer :")}</span>{sel("head", head)}</form>')
-    if not head:
-        body = form + f'<div class="box empty">{T("Choisissez une branche à comparer avec la base.")}</div>'
-        return page(f"{T('Comparer')} · {name}", body, repo_header(name, "compare"))
-    bsha, hsha = resolve(repo, base), resolve(repo, head)
-    commits = parse_log(git(repo, "log", f"--format={LOG_FMT}", "--max-count=250", f"{bsha}..{hsha}"))
-    diff, trunc = git(repo, "diff", "-M", "--no-color", "--no-ext-diff", f"{bsha}...{hsha}", limit=MAX_DIFF)
-    files = parse_diff(diff)
-    summary = ('<div class="flash">' + T("{n} commits dans {head} absents de {base}." if len(commits) > 1 else
-                                         "{n} commit dans {head} absent de {base}.",
-                                         n=f"<b>{len(commits)}</b>", head=f'<span class="mono">{e(head)}</span>',
-                                         base=f'<span class="mono">{e(base)}</span>') + '</div>')
-    body = form + summary + commit_rows(name, commits) + f'<h3>{T("Fichiers modifiés")}</h3>' + render_diff(files, trunc)
-    return page(f"{base}...{head} · {name}", body, repo_header(name, "compare", head))

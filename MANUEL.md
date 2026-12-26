@@ -589,12 +589,19 @@ Rôle écriture requis (et, pour une branche protégée, la règle « Qui peut f
 | Rebase | Les commits de la PR sont rejoués un par un au-dessus de la cible (historique linéaire, sans commit de fusion). Les auteurs sont gardés ; en cas de conflit, la fusion est refusée |
 | Avance rapide | La cible avance jusqu'à la source, sans commit de fusion. Proposée seulement si c'est possible |
 
-Le commit de fusion porte ton nom complet et ton e-mail (Mon compte). La case **Supprimer la branche source** est cochée par défaut. Ensuite, sur le Mac :
+Le commit de fusion porte ton nom complet et ton e-mail (Mon compte). La case **Supprimer la branche source** est cochée par défaut (voir **Branches fusionnées** plus bas). Ensuite, sur le Mac :
 ```sh
 git switch main && git pull
 git branch -d feature/login
 git fetch --prune
 ```
+
+### Branches fusionnées
+- **Paramètres → Branches → Supprimer la branche source après la fusion d'une PR** : règle la case de la page de la PR (on peut toujours la changer pour une fusion) et vaut pour une fusion par l'API qui ne précise pas `delete_branch`. Tant que ces réglages n'ont jamais été enregistrés, la case est cochée et l'API garde la branche.
+- **Branches → Branches fusionnées** (rôle Développeur) : la liste des branches dont tout le contenu est déjà dans la branche par défaut, PR en squash ou rebase comprises. Décoche celles à garder, puis **Supprimer les branches cochées**.
+- Ne sont jamais proposées : la branche par défaut, les branches protégées, celle du site statique, celles d'une PR ouverte et celles qui ont reçu des commits après leur fusion. Un squash fait hors de gitwebsyno n'est pas reconnu : sa branche reste.
+- L'**Historique des accès** garde le nom et le commit de chaque branche supprimée : `git push origin COMMIT:refs/heads/NOM` depuis un clone qui a encore ce commit la recrée.
+- Sur un **miroir entrant**, la suppression est désactivée : la branche reviendrait à la synchronisation suivante. Supprime-la sur l'autre serveur.
 
 ### Conflits
 La boîte de fusion liste les fichiers en conflit. Résous-les en local :
@@ -628,7 +635,7 @@ Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les 
 | Description | Texte affiché sur les cartes du dépôt |
 | Renommer | Change le nom dans la même organisation. Les PR, droits et clés suivent |
 | Branche par défaut | Branche affichée à l'ouverture du dépôt et visée par les nouvelles PR (page **Général**) |
-| Branches | Branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, interdiction des force-push |
+| Branches | Branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, interdiction des force-push, suppression de la branche source après une fusion |
 | Accès | Utilisateurs et équipes ajoutés directement au dépôt, avec leur rôle |
 | Qui a accès | Rôle effectif de chaque personne et d'où il vient |
 | Historique des accès | Qui a donné ou retiré quels droits sur ce dépôt, et quand |
@@ -938,6 +945,7 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 - **Historique** (sur un fichier) : les commits qui l'ont modifié.
 - **Blame** (sur un fichier) : pour chaque ligne, le dernier commit qui l'a modifiée, avec son auteur et sa date. Les lignes consécutives du même commit sont regroupées ; un clic sur le commit l'ouvre. Pas de blame pour un fichier binaire ou trop volumineux.
 - **Brut** : le fichier tel quel.
+- **Comparer** (onglet du dépôt) : choisis deux branches, tags ou commits, dans n'importe quelle combinaison, sans ouvrir de pull request. Un commit se saisit par son hash (court ou complet) en bas de chaque menu ; **⇄** inverse les deux côtés. La page liste les commits en plus et les fichiers modifiés. Si les deux côtés ont avancé, **Depuis l'ancêtre commun** ne montre que les changements du côté comparé (comme une pull request) et **Entre les deux versions** montre toutes les différences. Entre deux branches, **Ouvrir une pull request** est proposé. Les boutons **Comparer** des pages Branches, Tags et d'un commit mènent au même endroit.
 
 ### Modifier dans le navigateur (rôle Développeur ou plus)
 - **✎ Modifier** (sur un fichier) : éditeur texte (Tab insère 4 espaces). Le chemin peut être changé pour **renommer ou déplacer** le fichier. Message du commit (proposé par défaut), description facultative, puis **Enregistrer les changements**.
@@ -945,6 +953,22 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 - **Supprimer** (sur un fichier) : un commit qui retire le fichier, après confirmation.
 - **Committer directement** sur la branche, ou **créer une nouvelle branche** (nom proposé `pseudo-patch-…`) : la page de nouvelle pull request s'ouvre alors. Sur une **branche protégée**, seule la seconde voie est possible, sauf pour ceux que la règle « Qui peut pousser directement » autorise.
 - Le commit est à ton nom, et traité comme un push : PR mises à jour, `Fixes #12` ferme la demande, webhooks et CI. Si la branche a bougé entre-temps, l'enregistrement est refusé (recharge la page). Fichiers binaires ou trop gros : non modifiables ici.
+
+### Extraits de code partagés
+**Extraits**, en haut de chaque page : un bout de code, une commande, un journal à garder ou à montrer, sans créer de dépôt (l'équivalent de Gist). Un extrait appartient à ton compte et contient un ou plusieurs fichiers texte (20 fichiers et 1 million de caractères au plus), avec coloration, boutons **Copier** et **Brut**, et téléchargement en ZIP.
+
+| Visibilité | Qui peut le lire |
+|---|---|
+| 🔒 **Privé** (par défaut) | toi seul ; les administrateurs ne le voient pas dans l'interface |
+| 👥 **Comptes choisis** | toi et les comptes cochés (onglet **Partagés avec moi** chez eux) |
+| 🏠 **Tous les comptes** | toute personne qui a un compte (onglet **Ouverts à tous**) |
+| 🌍 **Public** | toute personne qui a le lien, **sans se connecter** ; les comptes le voient aussi dans **Ouverts à tous** |
+
+- Passer en **Public** demande de cocher une confirmation. Si une clé, un jeton ou un mot de passe est repéré, l'enregistrement est refusé, sauf si tu confirmes la fausse alerte. L'extrait public affiche ton identifiant et demande aux moteurs de recherche de ne pas l'indexer.
+- Repasser un extrait en **Privé** coupe aussitôt l'accès par le lien. Désactiver un compte coupe ses liens publics ; le supprimer efface ses extraits.
+- Seul l'auteur modifie un extrait. Un administrateur peut supprimer un extrait ouvert à tous ou public.
+- Les extraits sont dans la base SQLite (donc dans les sauvegardes), sans chiffrement : n'y range pas de mot de passe.
+- Les anciennes versions ne sont pas gardées, et un extrait ne se clone pas avec git.
 
 ---
 
@@ -1072,7 +1096,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 ---
 
 ## 25. Sécurité
-- Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
+- Toutes les pages demandent une connexion, sauf les extraits de code que leur auteur a rendus publics et les sites statiques publics. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
 - Pour exposer gitwebsyno sur Internet, passe par le reverse proxy HTTPS de DSM et mets `SECURE_COOKIES=1`. Le port 8200 en HTTP simple ne devrait pas être ouvert vers l'extérieur. Le port 2222 peut l'être (SSH chiffré, clés uniquement).
@@ -1092,6 +1116,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `keys.py` | Clés SSH et lancement du sshd intégré |
 | `transport.py` | git en SSH (commande forcée) et en HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
+| `branches.py` | Branches déjà fusionnées : lesquelles supprimer sans rien perdre |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
 | `templates.py` | Modèles de demande (par défaut, enregistrés, fichiers du dépôt) |
 | `ci.py`, `pages_ci.py` | CI : file d'attente, tâches sur le NAS, journal, pastilles ✓ ✗ |
@@ -1104,9 +1129,10 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `webhooks.py` | Webhooks vers Slack, Discord ou une URL |
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
+| `pages_compare.py` | Page Comparer (branches, tags, commits) |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
 | `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
 
 ### Tests

@@ -25,7 +25,7 @@ from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
 from .passkeys import post_login_passkey
-from . import extauth, packages, restapi, sitepages
+from . import extauth, packages, pages_snippets, restapi, sitepages
 from .mirrors import tick as mirrors_tick
 from .stats import page_stats
 from .devicelogin import api_code as api_device_code, api_token as api_device_token, page_device, page_tool, post_device
@@ -37,8 +37,10 @@ from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_ac
 from .pages_discussions import page_discussion, page_discussion_new, page_discussions, post_discussion_action, post_discussion_new
 from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action, post_pull_new
 from .pages_code import (
-    page_blame, page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
+    page_blame, page_blob, page_branches, page_commit, page_commits, page_merged_branches,
+    page_raw, page_tags, page_tree, post_merged_branches)
 from .pages_settings import page_settings, post_settings
+from .pages_compare import page_compare
 from .pages_search import page_search
 from .pages_board import page_board
 from .pages_help import CI as HELP_CI, page_help_ci
@@ -136,6 +138,9 @@ def route(raw_path):
         if site:
             return site
     if not REQ.user:
+        public = pages_snippets.public_get(path)
+        if public:
+            return public
         if path.startswith("/api/"):
             raise AuthRequired()
         if not user_count():
@@ -163,6 +168,8 @@ def route(raw_path):
                  "admin/backup": page_admin_backup, "admin/runners": runners.page_admin_runners}
         if sub in pages:
             return html_ok(pages[sub](q))
+        if sub == "snippets" or sub.startswith("snippets/"):
+            return pages_snippets.route_get(sub[9:], q)
         if sub == "search":
             return html_ok(page_search(q))
         if sub == "notifications":
@@ -252,6 +259,8 @@ def route(raw_path):
         return 200, HTML, page_discussion(name, repo, pr_number(arg), q), {}
     if action == "pull" and arg:
         return 200, HTML, page_pull(name, repo, pr_number(arg), q), {}
+    if action == "branches" and arg == "merged":
+        return html_ok(page_merged_branches(name, repo, q))
     if action in handlers and not arg:
         return 200, HTML, handlers[action](name, repo, q), {}
     raise NotFound(T("Page introuvable"))
@@ -307,6 +316,8 @@ def route_post(raw_path, form):
             return post_new_repo(f)
         if sub == "profile":
             return post_profile(f)
+        if sub.startswith("snippets/"):
+            return pages_snippets.route_post(sub[9:], form)
         if sub == "notifications":
             return post_notifications(f)
         if sub == "device":
@@ -335,6 +346,8 @@ def route_post(raw_path, form):
     if action == "pull" and "/" in arg:
         num, _, sub = arg.partition("/")
         return post_pull_action(name, repo, pr_number(num), sub, f)
+    if action == "branches" and arg == "merged":
+        return post_merged_branches(name, repo, form)
     if action == "settings" and not arg:
         return post_settings(name, repo, f)
     if action == "edit" and not arg:

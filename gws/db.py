@@ -329,6 +329,25 @@ CREATE TABLE IF NOT EXISTS discussion_subs(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   sub INTEGER NOT NULL,
   PRIMARY KEY(discussion_id, user_id));
+CREATE TABLE IF NOT EXISTS snippets(
+  id INTEGER PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL DEFAULT '',
+  visibility TEXT NOT NULL DEFAULT 'private',
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS snippets_user ON snippets(user_id);
+CREATE TABLE IF NOT EXISTS snippet_files(
+  snippet_id INTEGER NOT NULL REFERENCES snippets(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  content TEXT NOT NULL,
+  PRIMARY KEY(snippet_id, position));
+CREATE TABLE IF NOT EXISTS snippet_shares(
+  snippet_id INTEGER NOT NULL REFERENCES snippets(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY(snippet_id, user_id));
 CREATE TABLE IF NOT EXISTS issue_templates(
   id INTEGER PRIMARY KEY,
   repo TEXT NOT NULL,
