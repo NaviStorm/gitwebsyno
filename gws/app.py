@@ -25,7 +25,7 @@ from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
 from .passkeys import post_login_passkey
-from . import extauth, packages, restapi, sitepages
+from . import extauth, packages, pages_snippets, restapi, sitepages
 from .mirrors import tick as mirrors_tick
 from .stats import page_stats
 from .devicelogin import api_code as api_device_code, api_token as api_device_token, page_device, page_tool, post_device
@@ -135,6 +135,9 @@ def route(raw_path):
         if site:
             return site
     if not REQ.user:
+        public = pages_snippets.public_get(path)
+        if public:
+            return public
         if path.startswith("/api/"):
             raise AuthRequired()
         if not user_count():
@@ -162,6 +165,8 @@ def route(raw_path):
                  "admin/backup": page_admin_backup, "admin/runners": runners.page_admin_runners}
         if sub in pages:
             return html_ok(pages[sub](q))
+        if sub == "snippets" or sub.startswith("snippets/"):
+            return pages_snippets.route_get(sub[9:], q)
         if sub == "search":
             return html_ok(page_search(q))
         if sub == "notifications":
@@ -304,6 +309,8 @@ def route_post(raw_path, form):
             return post_new_repo(f)
         if sub == "profile":
             return post_profile(f)
+        if sub.startswith("snippets/"):
+            return pages_snippets.route_post(sub[9:], form)
         if sub == "notifications":
             return post_notifications(f)
         if sub == "device":

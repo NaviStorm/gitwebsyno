@@ -277,6 +277,8 @@ h3.addc{font-size:16px;margin:24px 0 8px}.newcomment .box{margin-bottom:8px}.new
 .wikiside ul{list-style:none;margin:0;padding:6px 0}.wikiside li a{display:block;padding:4px 16px}
 .wikiside li.on a{font-weight:600;background:var(--bg2)}.wikiside{margin-bottom:12px}
 @media (max-width:900px){.issue-grid{grid-template-columns:minmax(0,1fr)}.imain .chead{flex-wrap:wrap}}
+.snipvis{display:flex;padding:4px 0}.snipvis input{margin:0}.snippeople{display:flex;gap:6px 18px;flex-wrap:wrap;margin:10px 0 0 24px}.snippeople[hidden]{display:none}
+#snippublic{margin:12px 0 0}.snipfile textarea{border-radius:0}.sniphead .grow{flex:1}.snipdel[hidden]{display:none}
 .dgrid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}.dcat{font-size:18px}
 @media (max-width:900px){.dgrid{grid-template-columns:minmax(0,1fr)}.dgrid .wikiside{margin-bottom:0}}
 .answer>.comment{border-color:var(--accent)}.answerbar{display:flex;gap:10px;align-items:center;padding:0 16px 12px}
@@ -692,6 +694,7 @@ def user_menu():
     items = []
     if acc().create_targets():
         items.append(f'<a href="/-/new" title="{T("Nouveau dépôt")}">＋ {T("Nouveau dépôt")}</a>')
+    items.append(f'<a href="/-/snippets">{ICON_CODE} {T("Extraits")}</a>')
     items.append(f'<a href="/-/teams">{ICON_TEAM} {T("Équipes")}</a>')
     if u["is_admin"]:
         items.append(f'<a href="/-/admin">{ICON_GEAR} {T("Administration")}</a>')

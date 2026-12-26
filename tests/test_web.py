@@ -51,7 +51,7 @@ class Pages(Cas):
                  *(f"/-/settings/{r}" for r in RUBRIQUES),
                  "/-/search?q=bonjour", "/-/new-file?ref=main", "/-/edit?ref=main&path=src/a.py"]
         generales = ["/", "/-/new", "/-/profile", "/-/admin", "/-/admin/orgs", "/-/admin/audit", "/-/admin/mail", "/-/admin/backup",
-                     "/-/admin/runners", "/-/admin/auth", "/-/admin/users/admin", "/-/notifications", "/-/search?q=bonjour", "/-/api", "/-/teams", "/-/help/ci"]
+                     "/-/admin/runners", "/-/admin/auth", "/-/admin/users/admin", "/-/notifications", "/-/search?q=bonjour", "/-/api", "/-/teams", "/-/help/ci", "/-/snippets", "/-/snippets/new"]
         for langue in ("fr", "en"):
             for chemin in [f"/{depot}{p}" for p in pages] + generales:
                 with self.subTest(langue=langue, page=chemin):
