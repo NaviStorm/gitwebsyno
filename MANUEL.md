@@ -291,7 +291,7 @@ Sur la page d'une équipe : membres (ajouter, retirer), dépôts et rôle par d�
 **Mainteneurs.** Sur la page de l'équipe, **Nommer mainteneur** à côté d'un membre. Un mainteneur gère l'équipe sans être administrateur : il ajoute et retire des membres, nomme d'autres mainteneurs, change le nom et la description. Il ne peut ni supprimer l'équipe ni lui donner des droits sur des dépôts (c'est le rôle des propriétaires des dépôts, dans Paramètres → Accès).
 
 ### Qui a accès à un dépôt
-Dépôt → Paramètres → **Qui a accès** : chaque personne, son rôle effectif et d'où il vient (administrateur, dépôt personnel, membre de l'organisation, accès direct, équipe X…).
+Dépôt → Paramètres → Accès → **Qui a accès** : chaque personne, son rôle effectif et d'où il vient (administrateur, dépôt personnel, membre de l'organisation, accès direct, équipe X…).
 
 ### Historique
 Chaque changement de droits est enregistré avec son auteur et sa date : comptes créés, supprimés, désactivés, droits d'administrateur, membres et mainteneurs d'équipe, rôles d'organisation, accès aux dépôts, clés de déploiement, réglages des branches protégées.
@@ -595,13 +595,21 @@ git push                           # la PR se met à jour et redevient fusionnab
 ---
 
 ## 9. Paramètres d'un dépôt
-Dépôt → onglet **Paramètres** (propriétaires du dépôt seulement).
+Dépôt → onglet **Paramètres** (mainteneurs et propriétaires). Le menu de gauche a une page par rubrique :
+
+- **Général** : nom, description, branche par défaut, wiki, et la **zone danger** (transférer, archiver, supprimer). Le nom et la zone danger sont réservés aux propriétaires ;
+- **Droits** : accès, historique des accès ;
+- **Code et automatisation** : branches, modèles de demande, CI, exécuteurs de CI (administrateurs), webhooks, miroirs, Git LFS, pages statiques, hooks Git ;
+- **Sécurité** : clés de déploiement, variables secrètes de la CI, détection de secrets (administrateurs).
+
+Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les anciens liens (`/-/settings#mirrors`) mènent à la bonne page.
 
 | Réglage | Effet |
 |---|---|
 | Description | Texte affiché sur les cartes du dépôt |
 | Renommer | Change le nom dans la même organisation. Les PR, droits et clés suivent |
-| Branches | Branche par défaut, branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, interdiction des force-push |
+| Branche par défaut | Branche affichée à l'ouverture du dépôt et visée par les nouvelles PR (page **Général**) |
+| Branches | Branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, interdiction des force-push |
 | Accès | Utilisateurs et équipes ajoutés directement au dépôt, avec leur rôle |
 | Qui a accès | Rôle effectif de chaque personne et d'où il vient |
 | Historique des accès | Qui a donné ou retiré quels droits sur ce dépôt, et quand |
@@ -967,7 +975,7 @@ git fetch origin refs/gws/wiki:refs/heads/wiki
 git checkout wiki            # une page = un fichier « Titre-de-la-page.md »
 git push origin wiki:refs/gws/wiki
 ```
-Le wiki se désactive dans **Paramètres → Wiki** : l'onglet disparaît, les pages restent.
+Le wiki se désactive dans **Paramètres → Général → Fonctionnalités** : l'onglet disparaît, les pages restent.
 
 ---
 
@@ -1063,7 +1071,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
 | `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
 
 ### Tests

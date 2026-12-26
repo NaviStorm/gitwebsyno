@@ -108,7 +108,7 @@ class Ci(Cas):
         self.role(depot, dev, "developer")
         self.assertNotEqual(regler(dev, do="set", name="JETON", value=valeur).status, 303)
         self.assertEqual(regler(self.admin, do="set", name="JETON", value=valeur).erreur, "")
-        r = self.admin.get(f"/{depot}/-/settings")
+        r = self.admin.get(f"/{depot}/-/settings/secrets")
         self.assertIn("JETON", r.visible)
         self.assertNotIn(valeur, r.texte)
 

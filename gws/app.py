@@ -202,8 +202,10 @@ def route(raw_path):
         return gate
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
-                "pulls": page_pulls, "settings": page_settings, "issues": page_issues, "board": page_board,
+                "pulls": page_pulls, "issues": page_issues, "board": page_board,
                 "releases": page_releases, "blame": page_blame}
+    if action == "settings":
+        return html_ok(page_settings(name, repo, q, arg))
     if action == "ci":
         if not arg:
             return html_ok(page_ci_list(name, repo, q))
