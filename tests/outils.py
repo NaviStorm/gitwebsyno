@@ -65,13 +65,49 @@ def sans_ssh(dossier):
 
 
 class FauxGitHub(http.server.SimpleHTTPRequestHandler):
-    """Un GitHub minimal : dépôts à cloner (fichiers statiques) et API des états de commit."""
+    """Un GitHub minimal : dépôts à cloner (fichiers statiques), API des états de commit et lecture des demandes et des PR."""
     JETON = "github_pat_" + secrets.token_hex(20)
     recus = []  # (chemin, corps) des états acceptés
     sans_droit = set()  # jetons à refuser faute de droit
 
     def log_message(self, *args):
         pass
+
+    api = {}  # {"compte/depot/issues": liste, "compte/depot": dépôt…}
+    prives = set()  # dépôts invisibles sans jeton
+    limites = []  # une limite d'appels à annoncer par élément
+    appels = []
+
+    def do_GET(self):
+        if not self.path.startswith("/api/v3/repos/"):
+            return super().do_GET()
+        u = urlsplit(self.path)
+        chemin, q = u.path.removeprefix("/api/v3/repos/"), {k: v[0] for k, v in parse_qs(u.query).items()}
+        depot, entetes, code = "/".join(chemin.split("/")[:2]), {}, 200
+        self.appels.append(chemin)
+        if depot in self.prives and self.headers["Authorization"] != "Bearer " + self.JETON:
+            code, rep = 404, {"message": "Not Found"}
+        elif self.limites:
+            self.limites.pop()
+            code, rep, entetes = 403, {"message": "API rate limit exceeded"}, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(time.time()))}
+        elif chemin == depot or chemin not in self.api:
+            rep = self.api.get(chemin, [])
+        else:  # pages de 2 éléments
+            tri = {"updated": "updated_at", "created": "created_at"}.get(q.get("sort"))
+            rep = [x for x in self.api[chemin] if x.get("updated_at", "") >= q.get("since", "")]
+            if tri:
+                rep = sorted(rep, key=lambda x: x[tri], reverse=q.get("direction") == "desc")
+            n = int(q.get("page", 1))
+            if len(rep) > 2 * n:
+                suite = urlencode({**q, "page": n + 1})
+                entetes["Link"] = f'<http://{self.headers["Host"]}{u.path}?{suite}>; rel="next", <http://x/>; rel="last"'
+            rep = rep[2 * n - 2:2 * n]
+        rep = json.dumps(rep).encode()
+        self.send_response(code)
+        for k, v in {**entetes, "Content-Length": str(len(rep))}.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(rep)
 
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -87,6 +123,47 @@ class FauxGitHub(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(rep)
 
 
+class FauxOSV(http.server.BaseHTTPRequestHandler):
+    """Un OSV minimal : jinja2 avant 3.1.3 a une faille (deux fiches), « pagine » répond en deux pages."""
+    recus = []  # corps des recherches
+    en_panne = False
+    CVSS = [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N"}]
+    FICHES = {
+        "GHSA-h5c8-rqwp-cp95": {"aliases": ["CVE-2024-22195", "PYSEC-2026-1473"], "database_specific": {"severity": "MODERATE"}},
+        "PYSEC-2026-1473": {"aliases": ["CVE-2024-22195", "GHSA-h5c8-rqwp-cp95"], "severity": CVSS}, "TEST-1": {}, "TEST-2": {}}
+
+    def log_message(self, *args):
+        pass
+
+    def repondre(self, code, corps):
+        rep = json.dumps(corps).encode()
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(rep)))
+        self.end_headers()
+        self.wfile.write(rep)
+
+    def chercher(self, q):
+        if (q["package"]["name"], q["version"]) == ("jinja2", "3.1.2"):
+            return {"vulns": [{"id": i, "modified": "2026-01-01T00:00:00Z"} for i in self.FICHES if i[:4] != "TEST"]}
+        if q["package"]["name"] == "pagine":
+            page = {"vulns": [{"id": "TEST-2" if "page_token" in q else "TEST-1", "modified": "x"}]}
+            return page if "page_token" in q else dict(page, next_page_token="suite")
+        return {}
+
+    def do_POST(self):
+        corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.recus.append(corps)
+        if self.en_panne:
+            return self.repondre(503, {})
+        self.repondre(200, {"results": [self.chercher(q) for q in corps["queries"]]})
+
+    def do_GET(self):
+        i = self.path.rpartition("/")[2]
+        plages = [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "3.1.3"}]}]
+        self.repondre(200, {"id": i, "summary": f"Faille {i}", "affected": [{"package": {"ecosystem": "PyPI", "name": "jinja2"}, "ranges": plages}],
+                            **self.FICHES[i]})
+
+
 class Serveur:
     def __init__(self):
         self.tmp = tempfile.mkdtemp(prefix="gws-tests-")
@@ -100,12 +177,15 @@ class Serveur:
         faux = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(FauxGitHub, directory=self.github))
         self.url_github = f"http://127.0.0.1:{faux.server_port}"
         threading.Thread(target=faux.serve_forever, daemon=True).start()
+        faux_osv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FauxOSV)
+        threading.Thread(target=faux_osv.serve_forever, daemon=True).start()
         # Environnement neuf : la CI fournit des variables GWS_… que gitwebsyno et ses hooks liraient.
         self.env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": self.dossier("home"), "TMPDIR": self.dossier("tmp"),
                     "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
         env = dict(self.env, REPOS_DIR=self.depots, DATA_DIR=self.dossier("data"), BACKUP_DIR=self.dossier("sauvegardes"),
                    PORT=str(self.port), PUBLIC_URL=self.url, HOOK_URL=self.url, ADMIN_USER="admin", ADMIN_PASSWORD=MDP,
-                   SSH_PORT="0", PYTHONUNBUFFERED="1", GITHUB_URL=self.url_github)
+                   SSH_PORT="0", PYTHONUNBUFFERED="1", GITHUB_URL=self.url_github,
+                   OSV_URL=f"http://127.0.0.1:{faux_osv.server_port}")
         if not self.sans_ssh:
             self.compte_ssh = pwd.getpwuid(os.getuid()).pw_name
             env.update(SSH_PORT=str(self.port_ssh), SSH_RUN_DIR=os.path.join(self.tmp, "ssh"), SSH_USER=self.compte_ssh)

@@ -138,6 +138,7 @@ Avec Docker, dans `docker-compose.yml` (`environment:`). Sans Docker, en variabl
 | `MAX_PUSH_MB` | Taille maximale d'un push en HTTP (2048 Mo par défaut) |
 | `CI_FILES_MAX_MB` | Taille maximale des fichiers produits par une tâche de CI (2048 Mo par défaut) |
 | `GITHUB_URL` | Adresse de GitHub pour publier l'état de la CI (`https://github.com` par défaut ; à changer pour GitHub Enterprise Server) |
+| `OSV_URL` | Base de failles des alertes sur les dépendances (`https://api.osv.dev` par défaut ; vide : fonction coupée sur tout le serveur) |
 | `BACKUP_DIR` | Dossier par défaut de la sauvegarde automatique (`/backup`, à monter sur un autre volume ; modifiable dans Administration → Sauvegarde) |
 | `TZ` | Fuseau horaire du conteneur, par exemple `Europe/Paris` (heure de la sauvegarde) |
 | `CLONE_URL_PREFIX` | Adresse SSH DSM historique, affichée seulement aux administrateurs |
@@ -612,6 +613,20 @@ git fetch --prune
 - L'**Historique des accès** garde le nom et le commit de chaque branche supprimée : `git push origin COMMIT:refs/heads/NOM` depuis un clone qui a encore ce commit la recrée.
 - Sur un **miroir entrant**, la suppression est désactivée : la branche reviendrait à la synchronisation suivante. Supprime-la sur l'autre serveur.
 
+### File de fusion
+Deux PR peuvent réussir la CI chacune de leur côté et casser la branche une fois fusionnées toutes les deux. La file de fusion l'évite : elle teste chaque PR **telle qu'elle sera une fois fusionnée**, puis la fusionne toute seule si la CI réussit.
+
+1. Active-la : **Paramètres → Branches → File de fusion**. La CI du dépôt doit être active.
+2. Dans la PR, le bouton **Fusionner** devient **Mettre dans la file de fusion** (rôle Développeur, et les règles de la branche protégée ; la CI de la branche source n'a pas besoin d'être finie).
+3. Suis l'avancement dans la PR, ou sur la page **File de fusion** (bouton de la liste des PR).
+
+- Il y a une file par branche cible. Chaque PR est testée avec celles placées devant elle, jusqu'à trois à la fois, et elles sont fusionnées dans l'ordre. Le commit testé est exactement celui qui arrive sur la branche.
+- La PR **sort de la file**, avec la raison dans sa conversation et une notification, si la CI échoue ou est annulée, s'il y a un conflit avec la cible, si sa branche reçoit un nouveau push, si elle repasse en brouillon, ou si les règles de fusion ne sont plus remplies. Les suivantes sont alors retestées sans elle.
+- Un push direct sur la branche cible fait aussi retester la file.
+- **Retirer de la file** : l'auteur de la PR ou un développeur. **Fusionner sans attendre** (mainteneurs et propriétaires) contourne la file, par exemple quand l'exécuteur est arrêté ; les règles de la branche protégée restent valables.
+- Dans une tâche de CI, `GWS_BRANCH` vaut `merge-queue/<cible>/pr-<n>` pour ces essais, et les variables secrètes ne sont pas données.
+- Sur un dépôt recopié par un miroir entrant, toute fusion faite ici est écrasée à la synchronisation suivante : fusionne sur le serveur d'origine.
+
 ### Conflits
 La boîte de fusion liste les fichiers en conflit. Résous-les en local :
 ```sh
@@ -634,8 +649,8 @@ Dépôt → onglet **Paramètres** (mainteneurs et propriétaires). Le menu de g
 
 - **Général** : nom, description, branche par défaut, wiki, discussions, et la **zone danger** (transférer, archiver, supprimer). Le nom et la zone danger sont réservés aux propriétaires ;
 - **Droits** : accès, historique des accès ;
-- **Code et automatisation** : branches, modèles, CI, exécuteurs de CI (administrateurs), webhooks, miroirs, Git LFS, pages statiques, hooks Git ;
-- **Sécurité** : clés de déploiement, variables secrètes de la CI, détection de secrets (administrateurs).
+- **Code et automatisation** : branches, modèles, CI, exécuteurs de CI (administrateurs), webhooks, miroirs, import GitHub, Git LFS, pages statiques, hooks Git ;
+- **Sécurité** : clés de déploiement, variables secrètes de la CI, alertes sur les dépendances, détection de secrets (administrateurs).
 
 Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les anciens liens (`/-/settings#mirrors`) mènent à la bonne page.
 
@@ -644,17 +659,19 @@ Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les 
 | Description | Texte affiché sur les cartes du dépôt |
 | Renommer | Change le nom dans la même organisation. Les PR, droits et clés suivent |
 | Branche par défaut | Branche affichée à l'ouverture du dépôt et visée par les nouvelles PR (page **Général**) |
-| Branches | Branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, interdiction des force-push, suppression de la branche source après une fusion |
+| Branches | Branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, file de fusion, interdiction des force-push, suppression de la branche source après une fusion |
 | Accès | Utilisateurs et équipes ajoutés directement au dépôt, avec leur rôle |
 | Qui a accès | Rôle effectif de chaque personne et d'où il vient |
 | Historique des accès | Qui a donné ou retiré quels droits sur ce dépôt, et quand |
 | Clés de déploiement | Clés SSH limitées à ce dépôt (lecture seule ou push) |
 | Modèles | Modèles proposés à la création d'une demande (voir Les demandes) ou d'une pull request (voir Le cycle d'une pull request) |
 | Miroirs | Copie automatique vers un autre serveur (GitHub…) ou depuis un autre serveur (voir Miroirs) |
+| Import GitHub | Copie les demandes et les PR d'un dépôt GitHub (propriétaires ; voir Miroirs) |
 | Webhooks | Messages vers Slack, Discord ou une URL (voir la section Webhooks) |
 | Wiki | Activer ou désactiver le wiki (les pages sont conservées) |
 | Discussions | Activer ou désactiver les discussions (elles sont conservées) |
 | Détection de secrets | Chercher les secrets déjà présents dans l'historique (administrateurs ; voir Les hooks) |
+| Alertes sur les dépendances | Signaler les dépendances qui ont une faille connue ; envoie leur nom et leur version à OSV (voir Les hooks) |
 | Hooks Git | État des hooks, bouton pour (ré)installer |
 | Transférer | Déplace le dépôt vers une autre organisation, ton espace personnel ou la racine (admin). Les équipes de l'ancienne organisation perdent leur accès (les équipes globales le gardent) |
 | Archiver | Refuse tous les push et désactive la fusion |
@@ -702,6 +719,18 @@ remote:     config.py:12  jeton GitHub (ghp_…x9Qz)  [commit a1b2c3d]
 - **Fausse alerte, toujours** : un fichier `.gitwebsyno-secrets` à la racine du dépôt, avec un motif par ligne : `tests/` (tout un dossier), `*.pem` (un nom de fichier), `docs/*.md` (un chemin).
 - **Secrets déjà présents** : **Paramètres → Détection de secrets → Analyser l'historique** (administrateurs seulement). La liste montre le fichier, le commit et l'auteur ; le secret n'y est jamais écrit en entier. Un secret trouvé là doit être **révoqué** : l'effacer du dépôt ne suffit pas.
 - **Limites** : un mot de passe simple sans contexte, comme `connect("theo", "soleil")`, passe inaperçu. Les fichiers binaires ou de plus de 20 Mo, Git LFS, les paquets, les miroirs entrants et les textes des demandes et des PR ne sont pas analysés. Si gitwebsyno est arrêté, si `curl` manque sur le NAS (push DSM) ou si l'analyse dépasse 100 secondes, le push passe avec un avertissement.
+
+### Alertes sur les dépendances vulnérables
+gitwebsyno peut comparer les dépendances d'un dépôt à [OSV](https://osv.dev), la base publique de failles de Google. **C'est désactivé par défaut** : **Paramètres → Alertes sur les dépendances** (Mainteneur) l'active pour un dépôt.
+
+> **Ce qui sort du serveur** : le nom et la version de chaque dépendance, envoyés à `api.osv.dev`, même pour un dépôt privé. Les noms de tes paquets internes partent aussi s'ils figurent dans les fichiers lus. Le code, le nom du dépôt et les comptes ne sont pas envoyés. Pour couper la fonction sur tout le serveur : `OSV_URL=` (vide) dans `docker-compose.yml`.
+
+- **Où** : onglet **Dépendances** du dépôt, à partir du rôle Développeur. Une ligne par faille : gravité, numéro CVE, version corrigée ; en tête de chaque paquet, la version à installer.
+- **Quand** : dès l'activation, dans la minute qui suit un changement des fichiers de dépendances sur la branche par défaut, puis une fois par jour pour les failles publiées depuis. **Analyser maintenant** relance tout de suite.
+- **Prévenir** : les mainteneurs et les propriétaires reçoivent une notification (la cloche) quand de nouvelles failles apparaissent. Pas d'e-mail.
+- **Ignorer** une alerte demande une raison (code non utilisé, risque accepté, fausse alerte) ; elle reste dans **Alertes ignorées**, où on peut la rétablir. C'est noté dans l'historique du dépôt.
+- **Fichiers lus** : `requirements*.txt`, `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock` (Python) ; `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml` (JavaScript) ; `go.mod` ; `Cargo.lock` (Rust) ; `composer.lock` (PHP) ; `Gemfile.lock` (Ruby) ; `gradle.lockfile` (Java) ; `packages.lock.json` (.NET). Les dossiers `node_modules` et `vendor` sont ignorés.
+- **Limites** : seules les versions exactes sont vérifiées. `flask>=2` ou un `package.json` sans fichier de verrouillage ne le sont pas, et la page le signale. `pom.xml` n'est pas lu. Les paquets venant d'un dossier local ou d'un dépôt git sont laissés de côté.
 
 ---
 
@@ -990,6 +1019,22 @@ Quand un dépôt est recopié de GitHub (miroir **entrant**) et que sa CI est ac
 - Sur un dépôt GitHub public, tout le monde voit l'état et l'adresse du lien. La page de la CI, elle, garde les droits d'accès de gitwebsyno.
 - Une CI annulée apparaît comme une erreur. Pour interdire la fusion sans CI réussie, exige la vérification `gitwebsyno` dans les règles de branche de GitHub.
 
+### Importer les demandes et les PR de GitHub
+Un miroir ne copie que le code. **Paramètres → Import GitHub** (rôle Propriétaire) copie le reste : demandes et pull requests, avec titres, textes, commentaires, étiquettes, états, auteurs et dates, plus les jalons, les avis de revue et les commentaires sur les lignes.
+
+1. Recopie d'abord le code avec un miroir entrant : les PR ouvertes ont besoin de leur branche.
+2. Sur GitHub, crée un jeton *fine-grained* limité à ce dépôt, avec **Issues**, **Pull requests** et **Contents** en **Read-only**. Il est indispensable pour un dépôt privé. Pour un dépôt public, il évite la limite de 60 appels par heure.
+3. Dans **Import GitHub**, vérifie l'adresse, colle le jeton, indique les comptes correspondants (`octocat = theo`, un par ligne), puis **Importer**. La page montre l'avancement et un bouton **Arrêter**.
+
+- **Personne n'est prévenu** : ni e-mail, ni notification, ni webhook pour l'ancien contenu.
+- **Relancer** ajoute les nouveautés sans doublon et reporte ce qui a changé sur GitHub. Ce que tu as modifié ici reste, sauf si le même champ a aussi changé sur GitHub. Ce que tu as supprimé ici n'est pas recréé. Rien n'est envoyé vers GitHub.
+- **Numéros** : ceux de GitHub sont gardés. S'ils sont déjà pris ici, un autre est donné ; la pastille **GitHub #12** mène toujours à l'original.
+- **Auteurs** : une personne sans compte correspondant s'affiche `nom@github`. Un compte lié à GitHub (connexion par GitHub) est reconnu tout seul. Une correspondance ajoutée plus tard vaut aussi pour ce qui est déjà importé, après une relance. L'assignation n'est reprise que vers un compte d'ici (un seul).
+- **PR** : leurs commits sont copiés, les diffs s'affichent donc même si la branche a disparu. Une PR ouverte depuis un fork se lit ici, mais se fusionne sur GitHub. Les avis de GitHub apparaissent dans la conversation et ne comptent pas comme une revue approuvée d'ici.
+- **Non repris** : réactions, étiquettes et assignation des PR, étiquettes au-delà de dix, état « résolu » des commentaires de ligne, commentaires supprimés sur GitHub après un import, changements d'étiquettes ou d'assignation dans l'historique, discussions, projets, releases et wiki. Les images restent hébergées par GitHub.
+- Si GitHub limite les appels, l'import attend puis reprend seul. Après un redémarrage de gitwebsyno, relance-le.
+- Le jeton est chiffré dans la base et n'est jamais affiché. **Retirer le jeton** l'efface. Après la restauration d'une sauvegarde, il faut le saisir de nouveau.
+
 ---
 
 ## 19. Statistiques
@@ -1113,6 +1158,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `keys.py` | Clés SSH et lancement du sshd intégré |
 | `transport.py` | git en SSH (commande forcée) et en HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
+| `mergequeue.py`, `pages_queue.py` | File de fusion : essais, ordre, fusion ; sa page |
 | `branches.py` | Branches déjà fusionnées : lesquelles supprimer sans rien perdre |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
 | `stars.py` | Dépôts favoris |
@@ -1122,6 +1168,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `runners.py`, `tools/gitwebsyno-runner` | Exécuteurs : API et administration ; programme à installer sur l'autre machine |
 | `pages_help.py`, `help/` | Page d'aide de la CI ; son texte, en français et en anglais, est dans `help/` |
 | `secretscan.py`, `pages_secrets.py` | Détection de secrets : règles, analyse des commits, page de l'historique |
+| `deps.py`, `depfiles.py`, `osv.py` | Alertes sur les dépendances : analyse et page, lecture des fichiers, client de la base OSV |
 | `backup.py` | Sauvegarde automatique des dépôts et de la base |
 | `webhooks.py` | Webhooks vers Slack, Discord ou une URL |
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
@@ -1129,7 +1176,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `pages_compare.py` | Page Comparer (branches, tags, commits) |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
 | `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `github_import.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
 
 ### Tests

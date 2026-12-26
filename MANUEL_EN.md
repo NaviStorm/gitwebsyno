@@ -140,6 +140,7 @@ With Docker, in `docker-compose.yml` (`environment:`). Without Docker, as enviro
 | `MAX_PUSH_MB` | Maximum size of an HTTP push (default 2048 MB) |
 | `CI_FILES_MAX_MB` | Maximum size of the artifacts of a CI job (2048 MB by default) |
 | `GITHUB_URL` | GitHub address used to publish the CI status (`https://github.com` by default; change it for GitHub Enterprise Server) |
+| `OSV_URL` | Vulnerability database used by dependency alerts (`https://api.osv.dev` by default; empty: feature off for the whole server) |
 | `BACKUP_DIR` | Default automatic backup folder (`/backup`, mount it from another volume; can be changed in Administration → Backup) |
 | `TZ` | Container time zone, for example `Europe/Paris` (backup time) |
 | `CLONE_URL_PREFIX` | Legacy DSM SSH address, shown to administrators only |
@@ -614,6 +615,20 @@ git fetch --prune
 - The **access history** keeps the name and commit of each deleted branch: `git push origin COMMIT:refs/heads/NAME`, from a clone that still has that commit, recreates it.
 - On a **pull mirror**, deletion is disabled: the branch would come back at the next sync. Delete it on the other server.
 
+### Merge queue
+Two PRs can each pass CI on their own and still break the branch once both are merged. The merge queue prevents that: it tests each PR **as it will be once merged**, then merges it automatically if CI succeeds.
+
+1. Turn it on: **Settings → Branches → Merge queue**. The repository's CI must be enabled.
+2. On the PR, the **Merge** button becomes **Add to merge queue** (Developer role, plus the protected branch rules; CI on the source branch does not have to be finished).
+3. Follow progress on the PR, or on the **Merge queue** page (button in the PR list).
+
+- There is one queue per target branch. Each PR is tested together with those ahead of it, up to three at a time, and they are merged in order. The tested commit is exactly the one that lands on the branch.
+- The PR **leaves the queue**, with the reason in its conversation and a notification, if CI fails or is cancelled, if it conflicts with the target, if its branch gets a new push, if it goes back to draft, or if the merge rules are no longer met. The following ones are then tested again without it.
+- A direct push to the target branch also makes the queue test again.
+- **Remove from queue**: the PR author or a developer. **Merge without waiting** (maintainers and owners) bypasses the queue, for example when the runner is stopped; the protected branch rules still apply.
+- In a CI job, `GWS_BRANCH` is `merge-queue/<target>/pr-<n>` for these test runs, and secret variables are not given.
+- In a repository copied by an incoming mirror, any merge made here is overwritten at the next sync: merge on the original server.
+
 ### Conflicts
 The merge box lists conflicting files. Resolve them locally:
 ```sh
@@ -636,8 +651,8 @@ Repository → **Settings** tab (maintainers and owners). The menu on the left h
 
 - **General**: name, description, default branch, wiki, discussions, and the **danger zone** (transfer, archive, delete). The name and the danger zone are for owners only;
 - **Permissions**: access, access history;
-- **Code and automation**: branches, templates, CI, CI runners (administrators), webhooks, mirrors, Git LFS, static pages, Git hooks;
-- **Security**: deploy keys, CI secret variables, secret detection (administrators).
+- **Code and automation**: branches, templates, CI, CI runners (administrators), webhooks, mirrors, GitHub import, Git LFS, static pages, Git hooks;
+- **Security**: deploy keys, CI secret variables, dependency alerts, secret detection (administrators).
 
 Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old links (`/-/settings#mirrors`) lead to the right page.
 
@@ -646,15 +661,17 @@ Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old l
 | Description | Text shown on the repository cards |
 | Renommer (rename) | Changes the name within the same organization. PRs, permissions and keys follow |
 | Default branch | Branch shown when the repository is opened and targeted by new PRs (**General** page) |
-| Branches | Protected branches (`main, release/*`: go through a PR), who may merge into them, who may push directly to them, approved review required, no force-push, source branch deletion after a merge |
+| Branches | Protected branches (`main, release/*`: go through a PR), who may merge into them, who may push directly to them, approved review required, merge queue, no force-push, source branch deletion after a merge |
 | Accès (access) | Users and teams added directly to the repository, with their role |
 | Qui a accès (who has access) | Each person's effective role and where it comes from |
 | Historique des accès (access history) | Who granted or removed which permissions on this repository, and when |
 | Clés de déploiement (deploy keys) | SSH keys limited to this repository (read-only or push) |
 | Mirrors | Automatic copy to another server (GitHub…) or from another server (see Mirrors) |
+| GitHub import | Copies the issues and PRs of a GitHub repository (owners; see Mirrors) |
 | Webhooks | Messages to Slack, Discord or any URL (see the Webhooks section) |
 | Modèles (templates) | Templates offered when creating an issue (see Issues) or a pull request (see The pull request cycle) |
 | Wiki | Turn the wiki on or off (pages are kept) |
+| Dependency alerts | Report dependencies with a known vulnerability; sends their name and version to OSV (see Hooks) |
 | Discussions | Turn discussions on or off (they are kept) |
 | Secret detection | Look for secrets already in the history (administrators; see Hooks) |
 | Hooks Git | Hook status, button to (re)install |
@@ -704,6 +721,18 @@ remote:     config.py:12  GitHub token (ghp_…x9Qz)  [commit a1b2c3d]
 - **False alarm, always**: a `.gitwebsyno-secrets` file at the root of the repository, one pattern per line: `tests/` (a whole folder), `*.pem` (a file name), `docs/*.md` (a path).
 - **Secrets already present**: **Settings → Secret detection → Scan history** (administrators only). The list shows the file, commit and author; the secret is never written in full. A secret found there must be **revoked**: deleting it from the repository is not enough.
 - **Limits**: a simple password without context, such as `connect("theo", "sunshine")`, goes unnoticed. Binary files, files over 20 MB, Git LFS, packages, incoming mirrors and the text of issues and PRs are not scanned. If gitwebsyno is stopped, if `curl` is missing on the NAS (DSM push) or if the scan takes more than 100 seconds, the push goes through with a warning.
+
+### Vulnerable dependency alerts
+gitwebsyno can compare a repository's dependencies with [OSV](https://osv.dev), Google's public vulnerability database. **It is off by default**: **Settings → Dependency alerts** (Maintainer) turns it on for one repository.
+
+> **What leaves the server**: the name and version of each dependency, sent to `api.osv.dev`, even for a private repository. The names of your internal packages are sent too if they appear in the files read. The code, the repository name and the accounts are not sent. To turn the feature off for the whole server: `OSV_URL=` (empty) in `docker-compose.yml`.
+
+- **Where**: the repository's **Dependencies** tab, from the Developer role up. One line per vulnerability: severity, CVE number, fixed version; at the top of each package, the version to install.
+- **When**: as soon as it is turned on, within a minute of a change to the dependency files on the default branch, then once a day for vulnerabilities published since. **Scan now** runs it immediately.
+- **Notice**: maintainers and owners get a notification (the bell) when new vulnerabilities appear. No email.
+- **Ignoring** an alert requires a reason (code not used, risk accepted, false alarm); it stays under **Ignored alerts**, where it can be restored. This is recorded in the repository's history.
+- **Files read**: `requirements*.txt`, `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock` (Python); `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml` (JavaScript); `go.mod`; `Cargo.lock` (Rust); `composer.lock` (PHP); `Gemfile.lock` (Ruby); `gradle.lockfile` (Java); `packages.lock.json` (.NET). `node_modules` and `vendor` folders are skipped.
+- **Limits**: only exact versions are checked. `flask>=2`, or a `package.json` without a lock file, is not, and the page says so. `pom.xml` is not read. Packages coming from a local folder or a git repository are left out.
 
 ---
 
@@ -992,6 +1021,22 @@ When a repository is copied from GitHub (**pull** mirror) and its CI is enabled,
 - On a public GitHub repository, everyone sees the status and the link's address. The CI page itself keeps gitwebsyno's access rights.
 - A cancelled run shows as an error. To forbid merging without a successful CI, require the `gitwebsyno` check in GitHub's branch rules.
 
+### Importing issues and PRs from GitHub
+A mirror only copies the code. **Settings → GitHub import** (Owner role) copies the rest: issues and pull requests, with titles, texts, comments, labels, states, authors and dates, plus milestones, reviews and line comments.
+
+1. Copy the code first with a pull mirror: open PRs need their branch.
+2. On GitHub, create a *fine-grained* token limited to this repository, with **Issues**, **Pull requests** and **Contents** set to **Read-only**. It is required for a private repository. For a public one, it avoids the limit of 60 calls per hour.
+3. In **GitHub import**, check the address, paste the token, enter the matching accounts (`octocat = theo`, one per line), then **Import**. The page shows progress and a **Stop** button.
+
+- **Nobody is notified**: no email, notification or webhook for old content.
+- **Running it again** adds what is new without duplicates and carries over what changed on GitHub. What you changed here stays, unless the same field also changed on GitHub. What you deleted here is not created again. Nothing is sent to GitHub.
+- **Numbers**: GitHub's numbers are kept. If one is already taken here, another is given; the **GitHub #12** badge always leads to the original.
+- **Authors**: a person without a matching account is shown as `name@github`. An account linked to GitHub (sign-in with GitHub) is recognised automatically. A match added later also applies to what is already imported, after running the import again. Assignment is only carried over to an account here (a single one).
+- **PRs**: their commits are copied, so diffs show even if the branch is gone. An open PR from a fork can be read here but is merged on GitHub. GitHub reviews appear in the conversation and do not count as an approved review here.
+- **Not imported**: reactions, PR labels and assignees, labels beyond ten, the “resolved” state of line comments, comments deleted on GitHub after an import, label or assignment changes in the history, discussions, projects, releases and wiki. Images stay hosted by GitHub.
+- If GitHub limits calls, the import waits and resumes by itself. After gitwebsyno restarts, run it again.
+- The token is encrypted in the database and never shown. **Remove token** erases it. After restoring a backup, enter it again.
+
 ---
 
 ## 19. Insights
@@ -1115,6 +1160,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `keys.py` | SSH keys and starting the built-in sshd |
 | `transport.py` | git over SSH (forced command) and HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, merging, API called by the hooks |
+| `mergequeue.py`, `pages_queue.py` | Merge queue: test runs, order, merging; its page |
 | `branches.py` | Already merged branches: which ones can be deleted without losing anything |
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
 | `stars.py` | Favorite repositories |
@@ -1124,6 +1170,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `runners.py`, `tools/gitwebsyno-runner` | Runners: API and administration; program to install on the other machine |
 | `pages_help.py`, `help/` | CI help page; its text, in French and English, is in `help/` |
 | `secretscan.py`, `pages_secrets.py` | Secret detection: rules, commit scan, history page |
+| `deps.py`, `depfiles.py`, `osv.py` | Dependency alerts: scan and page, file reading, client for the OSV database |
 | `backup.py` | Automatic backup of repositories and database |
 | `webhooks.py` | Webhooks to Slack, Discord or any URL |
 | `mail.py` | Sending email through an external SMTP server, and notifications |
@@ -1131,7 +1178,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `pages_compare.py` | Compare page (branches, tags, commits) |
 | `web.py` | HTML layout, styles, icons, shared components |
 | `static/` | gitwebsyno icon (browser tab, header, home screen) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `github_import.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
 
 ### Tests

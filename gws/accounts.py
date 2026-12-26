@@ -471,7 +471,7 @@ def ensure_ns_dir(ns):
 # Tables dont la colonne repo suit un renommage ou un transfert de dépôt.
 REPO_TABLES = ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit", "releases", "webhooks", "issue_templates", "ci_runs",
                "forks", "fork_prs", "stars", "mirrors", "lfs_locks", "packages", "secret_scans",
-               "ci_runner_repos", "ci_secrets", "ci_schedules", "discussions")
+               "ci_runner_repos", "ci_secrets", "ci_schedules", "dep_alerts", "dep_ignored", "discussions", "github_imports", "github_items")
 
 
 def db_rename_repo(old, new):
@@ -493,7 +493,7 @@ def db_rename_ns(old, new):
 def db_forget_repo(name):
     with _db_write, db() as con:
         for t in ("repo_users", "repo_teams", "ssh_keys", "webhooks", "forks", "mirrors", "lfs_locks", "packages", "secret_scans",
-                  "ci_runs", "ci_runner_repos", "ci_secrets", "ci_schedules", "stars"):
+                  "ci_runs", "ci_runner_repos", "ci_secrets", "ci_schedules", "dep_alerts", "dep_ignored", "github_imports", "stars"):
             con.execute(f"DELETE FROM {t} WHERE repo=?", (name,))
         con.execute("DELETE FROM forks WHERE parent=?", (name,))  # ses forks deviennent des dépôts indépendants
     write_authorized_keys()
@@ -606,14 +606,15 @@ def review_status(pr_id):
     return out
 
 
-def merge_denied(name, repo, target, pr=None):
-    """Raison du refus de fusion sur une branche protégée réservée, ou None."""
+def merge_denied(name, repo, target, pr=None, ci=True):
+    """Raison du refus de fusion sur une branche protégée réservée, ou None.
+    ci=False : sans regarder la CI de la branche source (la file de fusion teste mieux, le résultat de la fusion)."""
     if not is_protected(repo, target):
         return None
     msg = rule_denied(acc(), name, merge_rule(repo), T("fusionner dans {target}", target=target))
     if msg:
         return msg
-    if pr is not None and ci_required(repo):
+    if ci and pr is not None and ci_required(repo):
         from .ci import latest
         head = git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{pr['source']}", check=False).strip()
         run = latest(name, head) if head else None

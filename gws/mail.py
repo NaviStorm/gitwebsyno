@@ -468,7 +468,8 @@ PR_VERB = TDict({"comment": "a commenté", "merged": "a fusionné la pull reques
                  "reopened": "a rouvert la pull request", "ready": "a marqué la pull request prête pour la revue",
                  "review_approved": "a approuvé la pull request", "review_changes": "a demandé des modifications",
                  "review_requested": "vous demande de relire la pull request", "opened": "a ouvert la pull request",
-                 "line_comment": "a commenté le code de la pull request"})
+                 "line_comment": "a commenté le code de la pull request",
+                 "dequeued": "a retiré de la file de fusion la pull request"})
 
 
 def notify_pr(pr_id, kind, actor, body="", to=()):
@@ -502,7 +503,7 @@ def _notify_pr(pr_id, kind, actor, body, to):
         people = ment | {p["author"]}
         reasons.setdefault(p["author"].lower(), _why("vous avez ouvert cette pull request"))
     else:
-        people = ment | {p["author"]} | participants | reviewers
+        people = ment | {p["author"]} | participants | reviewers | set(to)
         reasons.setdefault(p["author"].lower(), _why("vous avez ouvert cette pull request"))
         for r in reviewers:
             reasons.setdefault(r.lower(), _why("une revue vous est demandée"))
@@ -515,6 +516,9 @@ def _notify_pr(pr_id, kind, actor, body, to):
                  verb=PR_VERB[kind], title=p["title"], n=p["number"], source=p["source"], target=p["target"], repo=p["repo"])]
         if body and kind in ("comment", "line_comment", "opened", "review_approved", "review_changes"):
             out += ["", _excerpt(body)]
+        if body and kind == "dequeued":
+            from .mergequeue import reason
+            out += ["", T("Raison : {why}.", why=reason(body))]
         return out
 
     _notify(p["repo"], "vous participez à cette pull request", p["number"], p["title"], link, f"<pr-{p['id']}@gitwebsyno>",

@@ -46,11 +46,15 @@ from .pages_search import page_search
 from .pages_board import page_board
 from .pages_help import CI as HELP_CI, page_help_ci
 from .pages_ci import get_ci, page_ci_list, post_ci, post_plan
+from .pages_queue import page_queue
+from . import mergequeue
 from .ci import recover as ci_recover, tick as ci_tick
 from . import runners
 from .secretscan import api_secret_scan
 from .pages_secrets import page_secrets, post_secrets, recover as secrets_recover
+from .github_import import recover as import_recover
 from .backup import tick as backup_tick
+from .deps import page_deps, post_deps, recover as deps_recover, tick as deps_tick
 from .pages_releases import page_archive, page_release_form, page_releases, post_release
 from .pages_orgs import (
     page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_global_teams, post_org)
@@ -212,7 +216,7 @@ def route(raw_path):
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
                 "pulls": page_pulls, "issues": page_issues, "board": page_board,
-                "discussions": page_discussions, "releases": page_releases, "blame": page_blame}
+                "discussions": page_discussions, "releases": page_releases, "blame": page_blame, "queue": page_queue}
     if action == "settings":
         return html_ok(page_settings(name, repo, q, arg))
     if action == "ci":
@@ -235,6 +239,8 @@ def route(raw_path):
         return html_ok(packages.page_packages(name, repo, q))
     if action == "secrets" and not arg:
         return html_ok(page_secrets(name, repo, q))
+    if action == "deps" and not arg:
+        return html_ok(page_deps(name, repo, q))
     if action == "stats" and not arg:
         return html_ok(page_stats(name, repo, q))
     if action == "fork" and not arg:
@@ -356,6 +362,8 @@ def route_post(raw_path, form):
         return post_wiki(name, repo, f)
     if action == "secrets" and not arg:
         return post_secrets(name, repo, f)
+    if action == "deps" and not arg:
+        return post_deps(name, repo, f)
     if action == "packages" and not arg:
         return packages.post_packages(name, repo, f)
     if action == "fork" and not arg:
@@ -533,8 +541,11 @@ def main():
     db().close()
     print(f"Base : {os.path.join(DATA_DIR, 'gitwebsyno.db')}", flush=True)
     bootstrap_admin()
+    mergequeue.recover()  # avant la CI : elle passe en erreur les tâches interrompues
     ci_recover()
     secrets_recover()
+    deps_recover()
+    import_recover()
     write_hook_secret_file()
     print(f"{len(find_repos(True))} dépôt(s) trouvé(s), {len(namespaces(True)[0])} organisation(s)", flush=True)
     if not user_count():
@@ -549,6 +560,7 @@ def main():
                 backup_tick()
                 mirrors_tick()
                 ci_tick()
+                deps_tick()
                 trim_memory()
                 if sshd["p"] is not None and sshd["p"].poll() is not None:
                     print("SSH intégré arrêté : redémarrage.", flush=True)
