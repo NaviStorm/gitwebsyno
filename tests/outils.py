@@ -68,17 +68,20 @@ class FauxGitHub(http.server.SimpleHTTPRequestHandler):
     """Un GitHub minimal : dépôts à cloner (fichiers statiques) et API des états de commit."""
     JETON = "github_pat_" + secrets.token_hex(20)
     recus = []  # (chemin, corps) des états acceptés
+    sans_droit = set()  # jetons à refuser faute de droit
 
     def log_message(self, *args):
         pass
 
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        ok = self.headers["Authorization"] == "Bearer " + self.JETON
+        jeton = self.headers["Authorization"].removeprefix("Bearer ")
+        ok = jeton.startswith(self.JETON) and jeton not in self.sans_droit
         if ok:
             self.recus.append((self.path, corps))
-        rep = json.dumps({} if ok else {"message": "Bad credentials"}).encode()
-        self.send_response(201 if ok else 401)
+        code, message = (201, "") if ok else (403, "Resource not accessible by personal access token") if jeton in self.sans_droit else (401, "Bad credentials")
+        rep = json.dumps({"message": message}).encode()
+        self.send_response(code)
         self.send_header("Content-Length", str(len(rep)))
         self.end_headers()
         self.wfile.write(rep)

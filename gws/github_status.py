@@ -58,6 +58,12 @@ def wake():
     _wake.set()
 
 
+def retry(mid):
+    """Réessaie sans attendre (« Synchroniser maintenant »), par exemple après avoir ajouté un droit au jeton."""
+    _paused.pop(mid, None)
+    wake()
+
+
 def _loop():
     while True:
         _wake.wait(30)
@@ -136,8 +142,7 @@ def set_token(m, token):
         con.execute("UPDATE mirrors SET status_token=?, status_time=NULL, status_error='' WHERE id=?", (token, m["id"]))
         if token:  # republier la dernière exécution montre tout de suite si le jeton marche
             con.execute("UPDATE ci_runs SET published='' WHERE id=(SELECT MAX(id) FROM ci_runs WHERE repo=? AND planned='')", (m["repo"],))
-    _paused.pop(m["id"], None)
-    wake()
+    retry(m["id"])
 
 
 def token_box(m, act):
