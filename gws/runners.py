@@ -62,7 +62,7 @@ def waiting_for(name, machine):
     want = set(machine.split(", "))
     fit = [r for r in runners() if name in r["repos"] and want <= r["all"]]
     if not fit:
-        return T("Aucun exécuteur « {machine} » n'est ouvert à ce dépôt (Administration → Exécuteurs).", machine=machine)
+        return T("Aucun exécuteur « {machine} » n'est ouvert à ce dépôt (Paramètres → Exécuteurs de CI, par un administrateur).", machine=machine)
     if not any(r["online"] for r in fit):
         return T("En attente de l'exécuteur {names}, qui n'est pas connecté.", names=", ".join(f"« {r['name']} »" for r in fit))
     return T("En attente d'un exécuteur « {machine} » libre.", machine=machine)
@@ -231,6 +231,18 @@ def _repo_boxes(checked=()):
         for n in sorted(find_repos())) + "</div>"
 
 
+def _install_box(token):
+    base = public_url().rstrip("/")
+    cmd = (f"mkdir -p ~/.local/bin\ncurl -fsSL {base}{TOOL_URL} -o ~/.local/bin/gitwebsyno-runner\nchmod +x ~/.local/bin/gitwebsyno-runner\n"
+           f"~/.local/bin/gitwebsyno-runner setup {base}\n~/.local/bin/gitwebsyno-runner run")
+    return (f'<div class="box setting"><div class="boxhead"><b>{T("Installer l’exécuteur « {name} »", name=e(token[0]))}</b></div><div class="pad">'
+             f'<p>{T("Jeton, affiché une seule fois :")}</p><pre class="plain mono">{e(token[1])}</pre>'
+             f'<p>{T("Sur la machine (Python 3 requis) ; « setup » demande le jeton :")}</p><pre class="plain mono">{e(cmd)}</pre>'
+             f'<p class="muted small">{T("Pour isoler les tâches, ajoutez {opt} à « setup » : chacune tourne alors dans un conteneur Docker de cette image. « gitwebsyno-runner service » prépare le démarrage automatique.", opt="<span class=mono>--docker IMAGE</span>")}</p>'
+             f'<p class="muted small">{T("Ou dans Docker, sans rien installer d’autre : copiez le dossier runner/ de gitwebsyno sur la machine et mettez ce jeton dans son docker-compose.yml (voir le manuel, CI).")}</p>'
+             "</div></div>")
+
+
 def page_admin_runners(q, token=None):
     from .accounts import need_admin
     from .web import admin_tabs, flash_from, mini_form, page, when
@@ -239,15 +251,7 @@ def page_admin_runners(q, token=None):
     body = flash_from(q) + (
         f'<p class="muted">{T("Un exécuteur est un petit programme installé sur une autre machine (Mac ou PC Linux). Il vient chercher les tâches de CI ici, les lance chez lui et renvoie le journal et les fichiers produits. Aucun port n’est à ouvrir sur cette machine.")}</p>')
     if token:
-        base = public_url().rstrip("/")
-        cmd = (f"mkdir -p ~/.local/bin\ncurl -fsSL {base}{TOOL_URL} -o ~/.local/bin/gitwebsyno-runner\nchmod +x ~/.local/bin/gitwebsyno-runner\n"
-               f"~/.local/bin/gitwebsyno-runner setup {base}\n~/.local/bin/gitwebsyno-runner run")
-        body += (f'<div class="box setting"><div class="boxhead"><b>{T("Installer l’exécuteur « {name} »", name=e(token[0]))}</b></div><div class="pad">'
-                 f'<p>{T("Jeton, affiché une seule fois :")}</p><pre class="plain mono">{e(token[1])}</pre>'
-                 f'<p>{T("Sur la machine (Python 3 requis) ; « setup » demande le jeton :")}</p><pre class="plain mono">{e(cmd)}</pre>'
-                 f'<p class="muted small">{T("Pour isoler les tâches, ajoutez {opt} à « setup » : chacune tourne alors dans un conteneur Docker de cette image. « gitwebsyno-runner service » prépare le démarrage automatique.", opt="<span class=mono>--docker IMAGE</span>")}</p>'
-                 f'<p class="muted small">{T("Ou dans Docker, sans rien installer d’autre : copiez le dossier runner/ de gitwebsyno sur la machine et mettez ce jeton dans son docker-compose.yml (voir le manuel, CI).")}</p>'
-                 "</div></div>")
+        body += _install_box(token)
     with db() as con:
         busy = {r["runner_id"]: r for r in con.execute(
             "SELECT j.runner_id, j.id, j.name, j.run_id, r.repo FROM ci_jobs j JOIN ci_runs r ON r.id=j.run_id "
@@ -280,6 +284,27 @@ def page_admin_runners(q, token=None):
     return page(T("Administration · Exécuteurs"), body, admin_tabs("runners"))
 
 
+def _create(text, lab, repos):
+    """Nouvel exécuteur : ((nom, jeton), None) ou (None, erreur)."""
+    from .accounts import audit
+    try:
+        name = (labels(text) or [""])[0]
+    except ValueError:
+        name = ""
+    if not name or name == NAS or name != text.strip().lower():
+        return None, T("Nom invalide : lettres sans accent, chiffres, . _ - (40 caractères au plus), et pas « nas ».")
+    tok = _token()
+    try:
+        with _db_write, db() as con:
+            rid = con.execute("INSERT INTO ci_runners(name,token,labels,created) VALUES(?,?,?,?)",
+                              (name, sha256(tok), lab, now_iso())).lastrowid
+            con.executemany("INSERT INTO ci_runner_repos VALUES(?,?)", [(rid, x) for x in repos])
+            audit(con, "a ajouté l'exécuteur de CI « {name} » (dépôts : {repos})", name=name, repos=repos)
+    except sqlite3.IntegrityError:
+        return None, T("Un exécuteur porte déjà ce nom.")
+    return (name, tok), None
+
+
 def post_admin_runners(f):
     from .accounts import audit, need_admin
     need_admin()
@@ -299,22 +324,9 @@ def post_admin_runners(f):
         r = con.execute("SELECT name FROM ci_runners WHERE id=?", (rid,)).fetchone()
     name = r["name"] if r else ""
     if do == "add":
-        try:
-            name = (labels(f.get("name")) or [""])[0]
-        except ValueError:
-            name = ""
-        if not name or name == NAS or name != f.get("name", "").strip().lower():
-            return back(err=T("Nom invalide : lettres sans accent, chiffres, . _ - (40 caractères au plus), et pas « nas »."))
-        tok = _token()
-        try:
-            with _db_write, db() as con:
-                rid = con.execute("INSERT INTO ci_runners(name,token,labels,created) VALUES(?,?,?,?)",
-                                  (name, sha256(tok), lab, now_iso())).lastrowid
-                con.executemany("INSERT INTO ci_runner_repos VALUES(?,?)", [(rid, x) for x in repos])
-                audit(con, "a ajouté l'exécuteur de CI « {name} » (dépôts : {repos})", name=name, repos=repos)
-        except sqlite3.IntegrityError:
-            return back(err=T("Un exécuteur porte déjà ce nom."))
-        shown = (name, tok)
+        shown, err = _create(f.get("name", ""), lab, repos)
+        if err:
+            return back(err=err)
     elif not r:
         raise NotFound(T("Page introuvable"))
     elif do == "save":
@@ -341,6 +353,65 @@ def post_admin_runners(f):
     if shown:
         return 200, HTML, page_admin_runners({}, shown), {}
     return back(msg=T("Exécuteur « {name} » supprimé.", name=name) if do == "delete" else T("Exécuteur « {name} » enregistré.", name=name))
+
+
+# --------------------------------------------------------------------------- paramètres d'un dépôt (administrateurs)
+
+def repo_box(name, act):
+    """Exécuteurs dans les paramètres du dépôt. Vide si l'on n'est pas administrateur de gitwebsyno."""
+    from .accounts import acc
+    from .web import when
+    if not acc().admin:
+        return ""
+    rows = ""
+    for r in runners():
+        badge = f'<span class="badge green">{T("connecté")}</span>' if r["online"] else f'<span class="badge">{T("déconnecté")}</span>'
+        seen = T("vu {when}", when=when(r["last_seen"])) if r["last_seen"] else T("jamais connecté")
+        rows += (f'<label><input type="checkbox" name="runner:{r["id"]}" value="1"{" checked" if name in r["repos"] else ""}> '
+                 f'<b>{e(r["name"])}</b> {badge} <span class="muted small">{e(", ".join([*r["auto"], *labels(r["labels"])]))} · {seen}</span></label>')
+    save = (f'<form method="post" action="{act}"><input type="hidden" name="section" value="runners">'
+            f'<label class="lbl">{T("Machines qui lancent les tâches de ce dépôt")}</label><div class="cirepos">{rows}</div>'
+            f'<div class="bar" style="margin:0 0 12px"><a class="small" href="/-/admin/runners">{T("Tous les exécuteurs")}</a><span class="grow"></span>'
+            f'<button class="btn green">{T("Enregistrer")}</button></div></form>') if rows else ""
+    return (f'<div class="box setting" id="runners"><div class="boxhead"><b>{T("Exécuteurs de CI")}</b> '
+            f'<span class="muted small">{T("(visible par les administrateurs seulement)")}</span></div><div class="pad">{save}'
+            f'<form method="post" action="{act}"><input type="hidden" name="section" value="runners"><input type="hidden" name="do" value="add">'
+            f'<div class="grid2"><div><label class="lbl">{T("Ajouter un exécuteur")}</label>'
+            f'<input type="text" name="name" class="wide" required maxlength="40" placeholder="pc-docker"></div>'
+            f'<div><label class="lbl">{T("Étiquettes supplémentaires")}</label><input type="text" name="labels" class="wide" placeholder="qemu, gros-disque"></div></div>'
+            f'<p class="muted small">{T("L’exécuteur lance le code du dépôt sur sa machine : toute personne qui peut pousser ici peut donc agir dessus.")}</p>'
+            f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn green">{T("Ajouter")}</button></div></form></div></div>')
+
+
+def post_repo(name, f, done):
+    """Section « runners » des paramètres du dépôt. done(msg, err=…) revient à la page. Ces changements vont dans le
+    journal d'administration, pas dans l'historique du dépôt, que ses propriétaires voient."""
+    from .accounts import audit, need_admin
+    from .web import page, repo_header
+    need_admin()
+    if f.get("do") == "add":
+        try:
+            lab = ", ".join(labels(f.get("labels")))
+        except ValueError as ex:
+            return done(err=T("Étiquette invalide : {name}", name=ex))
+        shown, err = _create(f.get("name", ""), lab, [name])
+        if err:
+            return done(err=err)
+        back = f'<a class="btn" href="{url(name, "settings")}#runners">{T("Retour aux paramètres")}</a>'
+        return 200, HTML, page(f"{T('Exécuteurs')} · {name}", _install_box(shown) + back, repo_header(name, "settings")), {}
+    on, off = [], []
+    for r in runners():
+        want = bool(f.get(f"runner:{r['id']}"))
+        if want != (name in r["repos"]):
+            (on if want else off).append(r)
+    with _db_write, db() as con:
+        for r in on:
+            con.execute("INSERT OR IGNORE INTO ci_runner_repos SELECT id, ? FROM ci_runners WHERE id=?", (name, r["id"]))
+            audit(con, "a ouvert {target} à l'exécuteur de CI « {name} »", target=name, name=r["name"])
+        for r in off:
+            con.execute("DELETE FROM ci_runner_repos WHERE runner_id=? AND repo=?", (r["id"], name))
+            audit(con, "a retiré {target} de l'exécuteur de CI « {name} »", target=name, name=r["name"])
+    return done(T("Exécuteurs enregistrés."))
 
 
 def page_tool():

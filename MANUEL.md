@@ -784,7 +784,7 @@ Elles tournent **dans le conteneur gitwebsyno**, une à la fois : `sh`, `python3
 ### Ajouter un exécuteur (Mac ou PC Linux)
 L'exécuteur est un petit programme Python. Il vient chercher le travail : aucun port n'est à ouvrir sur sa machine.
 
-1. **Administration → Exécuteurs → Ajouter un exécuteur** : donne-lui un nom et coche les dépôts qu'il sert. Le jeton s'affiche une seule fois, avec les commandes à copier.
+1. **Administration → Exécuteurs → Ajouter un exécuteur** : donne-lui un nom et coche les dépôts qu'il sert. Le jeton s'affiche une seule fois, avec les commandes à copier. Tu peux aussi l'ajouter depuis le dépôt : **Paramètres → Exécuteurs de CI**, où tu coches les machines qui le servent. Cette partie n'est visible que par les administrateurs de gitwebsyno, pas par les propriétaires du dépôt.
 2. Sur la machine (Python 3.8 ou plus, `tar`) :
 
 ```sh

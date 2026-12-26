@@ -786,7 +786,7 @@ They run **inside the gitwebsyno container**, one at a time: `sh`, `python3`, `g
 ### Adding a runner (Mac or Linux PC)
 The runner is a small Python program. It fetches its work: no port needs to be opened on its machine.
 
-1. **Administration → Runners → Add a runner**: give it a name and tick the repositories it serves. The token is shown only once, with the commands to copy.
+1. **Administration → Runners → Add a runner**: give it a name and tick the repositories it serves. The token is shown only once, with the commands to copy. You can also add it from the repository: **Settings → CI runners**, where you tick the machines that serve it. This part is visible only to gitwebsyno administrators, not to repository owners.
 2. On the machine (Python 3.8 or later, `tar`):
 
 ```sh
