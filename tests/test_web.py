@@ -33,7 +33,7 @@ class Connexion(Cas):
         self.assertEqual(self.admin.get(f"/{nom}").status, 404)
 
 
-RUBRIQUES = ("access", "audit", "branches", "templates", "ci", "runners", "webhooks", "mirrors", "lfs", "pages", "hooks", "deploy", "secrets")
+RUBRIQUES = ("access", "audit", "branches", "templates", "ci", "runners", "webhooks", "mirrors", "import", "lfs", "pages", "hooks", "deploy", "secrets")
 
 
 class Pages(Cas):

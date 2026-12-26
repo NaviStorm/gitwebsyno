@@ -601,7 +601,7 @@ Repository → **Settings** tab (maintainers and owners). The menu on the left h
 
 - **General**: name, description, default branch, wiki, and the **danger zone** (transfer, archive, delete). The name and the danger zone are for owners only;
 - **Permissions**: access, access history;
-- **Code and automation**: branches, issue templates, CI, CI runners (administrators), webhooks, mirrors, Git LFS, static pages, Git hooks;
+- **Code and automation**: branches, issue templates, CI, CI runners (administrators), webhooks, mirrors, GitHub import, Git LFS, static pages, Git hooks;
 - **Security**: deploy keys, CI secret variables, secret detection (administrators).
 
 Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old links (`/-/settings#mirrors`) lead to the right page.
@@ -617,6 +617,7 @@ Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old l
 | Historique des accès (access history) | Who granted or removed which permissions on this repository, and when |
 | Clés de déploiement (deploy keys) | SSH keys limited to this repository (read-only or push) |
 | Mirrors | Automatic copy to another server (GitHub…) or from another server (see Mirrors) |
+| GitHub import | Copies the issues and PRs of a GitHub repository (owners; see Mirrors) |
 | Webhooks | Messages to Slack, Discord or any URL (see the Webhooks section) |
 | Modèles de demande (issue templates) | Templates offered when creating an issue (see Issues) |
 | Wiki | Turn the wiki on or off (pages are kept) |
@@ -937,6 +938,22 @@ When a repository is copied from GitHub (**pull** mirror) and its CI is enabled,
 - On a public GitHub repository, everyone sees the status and the link's address. The CI page itself keeps gitwebsyno's access rights.
 - A cancelled run shows as an error. To forbid merging without a successful CI, require the `gitwebsyno` check in GitHub's branch rules.
 
+### Importing issues and PRs from GitHub
+A mirror only copies the code. **Settings → GitHub import** (Owner role) copies the rest: issues and pull requests, with titles, texts, comments, labels, states, authors and dates, plus milestones, reviews and line comments.
+
+1. Copy the code first with a pull mirror: open PRs need their branch.
+2. On GitHub, create a *fine-grained* token limited to this repository, with **Issues**, **Pull requests** and **Contents** set to **Read-only**. It is required for a private repository. For a public one, it avoids the limit of 60 calls per hour.
+3. In **GitHub import**, check the address, paste the token, enter the matching accounts (`octocat = theo`, one per line), then **Import**. The page shows progress and a **Stop** button.
+
+- **Nobody is notified**: no email, notification or webhook for old content.
+- **Running it again** adds what is new without duplicates and carries over what changed on GitHub. What you changed here stays, unless the same field also changed on GitHub. What you deleted here is not created again. Nothing is sent to GitHub.
+- **Numbers**: GitHub's numbers are kept. If one is already taken here, another is given; the **GitHub #12** badge always leads to the original.
+- **Authors**: a person without a matching account is shown as `name@github`. An account linked to GitHub (sign-in with GitHub) is recognised automatically. A match added later also applies to what is already imported, after running the import again. Assignment is only carried over to an account here (a single one).
+- **PRs**: their commits are copied, so diffs show even if the branch is gone. An open PR from a fork can be read here but is merged on GitHub. GitHub reviews appear in the conversation and do not count as an approved review here.
+- **Not imported**: reactions, PR labels and assignees, labels beyond ten, the “resolved” state of line comments, comments deleted on GitHub after an import, label or assignment changes in the history, discussions, projects, releases and wiki. Images stay hosted by GitHub.
+- If GitHub limits calls, the import waits and resumes by itself. After gitwebsyno restarts, run it again.
+- The token is encrypted in the database and never shown. **Remove token** erases it. After restoring a backup, enter it again.
+
 ---
 
 ## 19. Insights
@@ -1073,7 +1090,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
 | `static/` | gitwebsyno icon (browser tab, header, home screen) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `github_import.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
 
 ### Tests

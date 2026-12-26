@@ -65,13 +65,49 @@ def sans_ssh(dossier):
 
 
 class FauxGitHub(http.server.SimpleHTTPRequestHandler):
-    """Un GitHub minimal : dépôts à cloner (fichiers statiques) et API des états de commit."""
+    """Un GitHub minimal : dépôts à cloner (fichiers statiques), API des états de commit et lecture des demandes et des PR."""
     JETON = "github_pat_" + secrets.token_hex(20)
     recus = []  # (chemin, corps) des états acceptés
     sans_droit = set()  # jetons à refuser faute de droit
 
     def log_message(self, *args):
         pass
+
+    api = {}  # {"compte/depot/issues": liste, "compte/depot": dépôt…}
+    prives = set()  # dépôts invisibles sans jeton
+    limites = []  # une limite d'appels à annoncer par élément
+    appels = []
+
+    def do_GET(self):
+        if not self.path.startswith("/api/v3/repos/"):
+            return super().do_GET()
+        u = urlsplit(self.path)
+        chemin, q = u.path.removeprefix("/api/v3/repos/"), {k: v[0] for k, v in parse_qs(u.query).items()}
+        depot, entetes, code = "/".join(chemin.split("/")[:2]), {}, 200
+        self.appels.append(chemin)
+        if depot in self.prives and self.headers["Authorization"] != "Bearer " + self.JETON:
+            code, rep = 404, {"message": "Not Found"}
+        elif self.limites:
+            self.limites.pop()
+            code, rep, entetes = 403, {"message": "API rate limit exceeded"}, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(time.time()))}
+        elif chemin == depot or chemin not in self.api:
+            rep = self.api.get(chemin, [])
+        else:  # pages de 2 éléments
+            tri = {"updated": "updated_at", "created": "created_at"}.get(q.get("sort"))
+            rep = [x for x in self.api[chemin] if x.get("updated_at", "") >= q.get("since", "")]
+            if tri:
+                rep = sorted(rep, key=lambda x: x[tri], reverse=q.get("direction") == "desc")
+            n = int(q.get("page", 1))
+            if len(rep) > 2 * n:
+                suite = urlencode({**q, "page": n + 1})
+                entetes["Link"] = f'<http://{self.headers["Host"]}{u.path}?{suite}>; rel="next", <http://x/>; rel="last"'
+            rep = rep[2 * n - 2:2 * n]
+        rep = json.dumps(rep).encode()
+        self.send_response(code)
+        for k, v in {**entetes, "Content-Length": str(len(rep))}.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(rep)
 
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))

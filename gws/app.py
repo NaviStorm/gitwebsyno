@@ -46,6 +46,7 @@ from .ci import recover as ci_recover, tick as ci_tick
 from . import runners
 from .secretscan import api_secret_scan
 from .pages_secrets import page_secrets, post_secrets, recover as secrets_recover
+from .github_import import recover as import_recover
 from .backup import tick as backup_tick
 from .pages_releases import page_archive, page_release_form, page_releases, post_release
 from .pages_orgs import (
@@ -509,6 +510,7 @@ def main():
     bootstrap_admin()
     ci_recover()
     secrets_recover()
+    import_recover()
     write_hook_secret_file()
     print(f"{len(find_repos(True))} dépôt(s) trouvé(s), {len(namespaces(True)[0])} organisation(s)", flush=True)
     if not user_count():

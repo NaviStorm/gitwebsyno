@@ -24,6 +24,7 @@ from .ci_secrets import post_settings as post_secrets, settings_box as secrets_b
 from .runners import post_repo as post_runners, repo_box as runners_box
 from .wiki import enabled as wiki_enabled
 from .mirrors import post_settings as post_mirrors, settings_box as mirrors_box
+from .github_import import post_settings as post_import, settings_box as import_box
 from .lfs import post_settings as post_lfs, settings_box as lfs_box
 from .sitepages import post_settings as post_pages, settings_inner as pages_inner
 from .settings_menu import ADMIN_PAGES, section_url, settings_page
@@ -272,6 +273,7 @@ PAGES = {
     "templates": lambda name, repo, c: templates_box(name, repo, c.act),
     "webhooks": lambda name, repo, c: webhooks_box(name, c.act),
     "mirrors": lambda name, repo, c: mirrors_box(name, c.act),
+    "import": lambda name, repo, c: import_box(name, c.act, c.is_owner),
     "lfs": lambda name, repo, c: lfs_box(name, repo, c.act),
     "secrets": lambda name, repo, c: secrets_box(name, repo, c.act),
     "runners": lambda name, repo, c: runners_box(name, c.act),
@@ -495,6 +497,8 @@ def post_settings(name, repo, f):
         return post_webhooks(name, f, done)
     if sec == "mirrors":
         return post_mirrors(name, f, done)
+    if sec == "import":
+        return post_import(name, repo, f, is_owner, done)
     if sec == "lfs":
         return post_lfs(name, f, done)
     if sec == "pages":
