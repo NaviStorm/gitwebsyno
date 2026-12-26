@@ -291,6 +291,44 @@ CREATE TABLE IF NOT EXISTS reactions(
   emoji TEXT NOT NULL,
   created TEXT NOT NULL,
   UNIQUE(issue_id, event_id, user_id, emoji));
+CREATE TABLE IF NOT EXISTS discussions(
+  id INTEGER PRIMARY KEY,
+  repo TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'open',
+  author TEXT NOT NULL,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL,
+  edited TEXT,
+  answer_id INTEGER,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  locked INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(repo, number));
+CREATE TABLE IF NOT EXISTS discussion_comments(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  discussion_id INTEGER NOT NULL REFERENCES discussions(id) ON DELETE CASCADE,
+  author TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created TEXT NOT NULL,
+  parent_id INTEGER,
+  edited TEXT,
+  deleted TEXT);
+CREATE INDEX IF NOT EXISTS discussion_comments_discussion ON discussion_comments(discussion_id);
+CREATE TABLE IF NOT EXISTS discussion_reactions(
+  id INTEGER PRIMARY KEY,
+  discussion_id INTEGER NOT NULL REFERENCES discussions(id) ON DELETE CASCADE,
+  comment_id INTEGER NOT NULL DEFAULT 0,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  UNIQUE(discussion_id, comment_id, user_id, emoji));
+CREATE TABLE IF NOT EXISTS discussion_subs(
+  discussion_id INTEGER NOT NULL REFERENCES discussions(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sub INTEGER NOT NULL,
+  PRIMARY KEY(discussion_id, user_id));
 CREATE TABLE IF NOT EXISTS issue_templates(
   id INTEGER PRIMARY KEY,
   repo TEXT NOT NULL,

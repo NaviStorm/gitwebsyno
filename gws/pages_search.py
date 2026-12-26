@@ -7,10 +7,11 @@ from .config import e, GIT_ENV, REQ, url
 from .db import db
 from .gitrepo import default_branch, find_repos, parse_log, LOG_FMT
 from .accounts import acc, GUEST, me, READ
-from .web import ICON_COMMIT, ICON_FILE, ICON_ISSUE, ICON_PR, page, repo_header, when
+from .pages_discussions import search_discussions
+from .web import ICON_COMMIT, ICON_DISCUSSION, ICON_FILE, ICON_ISSUE, ICON_PR, page, repo_header, when
 
 KINDS = {"code": ("Code", ICON_FILE), "issues": ("Demandes", ICON_ISSUE), "pulls": ("Pull requests", ICON_PR),
-         "commits": ("Commits", ICON_COMMIT)}
+         "discussions": ("Discussions", ICON_DISCUSSION), "commits": ("Commits", ICON_COMMIT)}
 MAX_HITS = 100          # résultats affichés par type
 MAX_PER_FILE = 3        # lignes montrées par fichier
 
@@ -115,7 +116,7 @@ def page_search(q, scope=""):
     if kind not in KINDS:
         kind = "code"
     scope = scope or q.get("repo", "")
-    if scope and kind != "issues" and acc().repo(scope) < READ:
+    if scope and kind not in ("issues", "discussions") and acc().repo(scope) < READ:
         kind = "issues"  # Invité / Planificateur : pas de code, de PR ni de commits
     REQ.search_q = query
     repos = visible_repos(scope)
@@ -125,11 +126,12 @@ def page_search(q, scope=""):
             f'<input type="hidden" name="type" value="{kind}"><button class="btn green">{T("Rechercher")}</button></form>')
     body = form
     if len(query) < 2:
-        body += f'<div class="box empty">{T("Tapez au moins deux caractères. La recherche porte sur le code de la branche par défaut, les demandes, les pull requests (titres, descriptions, commentaires) et les messages de commit.")}</div>'
+        body += f'<div class="box empty">{T("Tapez au moins deux caractères. La recherche porte sur le code de la branche par défaut, les demandes, les pull requests, les discussions (titres, descriptions, commentaires) et les messages de commit.")}</div>'
         return page(T("Recherche"), body, repo_header(scope, "search") if scope else "")
     results = {}
     results["code"] = search_code(repos, query) if kind == "code" else None
     results["issues"] = search_issues(visible_repos(scope, GUEST), query) if kind == "issues" else None
+    results["discussions"] = search_discussions(visible_repos(scope, GUEST), query, MAX_HITS) if kind == "discussions" else None
     results["pulls"] = search_issues(repos, query, "prs") if kind == "pulls" else None
     results["commits"] = search_commits(repos, query) if kind == "commits" else None
     tabs = "".join(f'<a class="{"on" if k == kind else ""}" href="{url(scope, "search", q=query, type=k) if scope else "/-/search?" + _qs(query, k)}">'
@@ -146,11 +148,11 @@ def page_search(q, scope=""):
                 lines += f'<div class="muted small">{T("… et {n} autres lignes", n=h["more"])}</div>'
             rows.append(f'<tr><td>{prefix}{ICON_FILE} <a class="t" href="{url(h["repo"], "blob", ref=h["branch"], path=h["path"])}">'
                         f'{_mark(h["path"], query)}</a>{lines}</td></tr>')
-        elif kind in ("issues", "pulls"):
-            link = url(h["repo"], ("issue/" if kind == "issues" else "pull/") + str(h["number"]))
+        elif kind in ("issues", "pulls", "discussions"):
+            link = url(h["repo"], {"issues": "issue/", "pulls": "pull/", "discussions": "discussion/"}[kind] + str(h["number"]))
             st = {"open": T("ouverte"), "closed": T("fermée"), "merged": T("fusionnée")}.get(h["state"], h["state"])
             text = h["body"] if query.lower() in (h["body"] or "").lower() else (h.get("hitc") or h["body"])
-            rows.append(f'<tr><td>{prefix}{ICON_ISSUE if kind == "issues" else ICON_PR} <a class="t" href="{link}">{_mark(h["title"], query)}</a> '
+            rows.append(f'<tr><td>{prefix}{KINDS[kind][1]} <a class="t" href="{link}">{_mark(h["title"], query)}</a> '
                         f'<span class="muted">#{h["number"]} · {e(st)} · {when(h["updated"])}</span>'
                         + (f'<div class="muted small">{_snippet(text, query)}</div>' if text else "") + "</td></tr>")
         else:

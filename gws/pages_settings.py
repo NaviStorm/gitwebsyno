@@ -23,6 +23,7 @@ from .codeowners import required as codeowners_required
 from .pages_help import help_link
 from .ci_secrets import post_settings as post_secrets, settings_box as secrets_box
 from .runners import post_repo as post_runners, repo_box as runners_box
+from .pages_discussions import enabled as discussions_enabled
 from .wiki import enabled as wiki_enabled
 from .mirrors import post_settings as post_mirrors, settings_box as mirrors_box
 from .lfs import post_settings as post_lfs, settings_box as lfs_box
@@ -96,6 +97,10 @@ def _general(name, repo, c):
                       f'<b>Wiki</b></label><p class="muted small">{T("Activer le wiki (onglet Wiki : pages Markdown avec historique)")}. '
                       f'{T("Désactiver le wiki masque l’onglet sans effacer les pages.")}</p>'
                       f'<button class="btn green"{c.dis}>{T("Enregistrer")}</button></div>')
+    body += c.section("discussions", T("Discussions"),
+                      f'<label><input type="checkbox" name="enabled" value="1"{" checked" if discussions_enabled(repo) else ""}{c.dis}> '
+                      f'<b>{T("Activer les discussions")}</b></label><p class="muted small">{T("Questions, idées et annonces, ouvertes à toute personne qui a accès au dépôt. Les désactiver masque l’onglet sans effacer les échanges.")}</p>'
+                      f'<button class="btn green"{c.dis}>{T("Enregistrer")}</button>')
     return body + _danger(name, repo, c)
 
 
@@ -615,6 +620,15 @@ def post_settings(name, repo, f):
                         audit(con, "a activé le wiki de {repo}" if f.get("enabled") else "a désactivé le wiki de {repo}",
                               repo=name)
                 return done(T("Réglages du wiki enregistrés."))
+            if sec == "discussions":
+                if bool(f.get("enabled")) != discussions_enabled(repo):
+                    if f.get("enabled"):
+                        git(repo, "config", "--unset", "gitwebsyno.discussions", check=False)
+                    else:
+                        git(repo, "config", "gitwebsyno.discussions", "false")
+                    with _db_write, db() as con:
+                        audit(con, "a activé les discussions de {repo}" if f.get("enabled") else "a désactivé les discussions de {repo}", repo=name)
+                return done(T("Réglages des discussions enregistrés."))
             if sec == "hooks":
                 install_hooks(repo)
                 return done(T("Hooks installés."))
