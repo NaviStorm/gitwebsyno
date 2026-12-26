@@ -935,6 +935,22 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 - **Commit directly** to the branch, or **create a new branch** (suggested name `username-patch-…`): the new pull request page then opens. On a **protected branch**, only the second way is possible, except for those allowed by the "who may push directly" rule.
 - The commit is in your name and handled like a push: PRs updated, `Fixes #12` closes the issue, webhooks and CI. If the branch moved in the meantime, saving is refused (reload the page). Binary or too large files can't be edited here.
 
+### Shared code snippets
+**Snippets**, at the top of every page: a piece of code, a command or a log to keep or show, without creating a repository (the equivalent of Gist). A snippet belongs to your account and holds one or more text files (20 files and 1 million characters at most), with syntax highlighting, **Copy** and **Raw** buttons, and a ZIP download.
+
+| Visibility | Who can read it |
+|---|---|
+| 🔒 **Private** (default) | only you; administrators do not see it in the interface |
+| 👥 **Chosen accounts** | you and the ticked accounts (their **Shared with me** tab) |
+| 🏠 **All accounts** | anyone with an account (**Open to everyone** tab) |
+| 🌍 **Public** | anyone with the link, **without signing in**; accounts also see it under **Open to everyone** |
+
+- Switching to **Public** requires ticking a confirmation. If a key, token or password is spotted, saving is refused unless you confirm it is a false alarm. A public snippet shows your user name and asks search engines not to index it.
+- Switching a snippet back to **Private** cuts off the link at once. Disabling an account cuts off its public links; deleting it erases its snippets.
+- Only the author can edit a snippet. An administrator can delete one that is open to all accounts or public.
+- Snippets live in the SQLite database (so in the backups), unencrypted: do not store passwords in them.
+- Earlier versions are not kept, and a snippet cannot be cloned with git.
+
 ---
 
 ## 18. Mirrors
@@ -1077,7 +1093,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 ---
 
 ## 25. Security
-- Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
+- Every page requires sign-in, except code snippets their author made public and public static sites. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
 - To expose gitwebsyno to the Internet, go through DSM's HTTPS reverse proxy and set `SECURE_COOKIES=1`. Port 8200 over plain HTTP should not be opened to the outside. Port 2222 can be (encrypted SSH, keys only).
@@ -1110,7 +1126,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
 | `static/` | gitwebsyno icon (browser tab, header, home screen) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `github_import.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `github_import.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
 
 ### Tests

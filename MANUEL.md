@@ -933,6 +933,22 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 - **Committer directement** sur la branche, ou **créer une nouvelle branche** (nom proposé `pseudo-patch-…`) : la page de nouvelle pull request s'ouvre alors. Sur une **branche protégée**, seule la seconde voie est possible, sauf pour ceux que la règle « Qui peut pousser directement » autorise.
 - Le commit est à ton nom, et traité comme un push : PR mises à jour, `Fixes #12` ferme la demande, webhooks et CI. Si la branche a bougé entre-temps, l'enregistrement est refusé (recharge la page). Fichiers binaires ou trop gros : non modifiables ici.
 
+### Extraits de code partagés
+**Extraits**, en haut de chaque page : un bout de code, une commande, un journal à garder ou à montrer, sans créer de dépôt (l'équivalent de Gist). Un extrait appartient à ton compte et contient un ou plusieurs fichiers texte (20 fichiers et 1 million de caractères au plus), avec coloration, boutons **Copier** et **Brut**, et téléchargement en ZIP.
+
+| Visibilité | Qui peut le lire |
+|---|---|
+| 🔒 **Privé** (par défaut) | toi seul ; les administrateurs ne le voient pas dans l'interface |
+| 👥 **Comptes choisis** | toi et les comptes cochés (onglet **Partagés avec moi** chez eux) |
+| 🏠 **Tous les comptes** | toute personne qui a un compte (onglet **Ouverts à tous**) |
+| 🌍 **Public** | toute personne qui a le lien, **sans se connecter** ; les comptes le voient aussi dans **Ouverts à tous** |
+
+- Passer en **Public** demande de cocher une confirmation. Si une clé, un jeton ou un mot de passe est repéré, l'enregistrement est refusé, sauf si tu confirmes la fausse alerte. L'extrait public affiche ton identifiant et demande aux moteurs de recherche de ne pas l'indexer.
+- Repasser un extrait en **Privé** coupe aussitôt l'accès par le lien. Désactiver un compte coupe ses liens publics ; le supprimer efface ses extraits.
+- Seul l'auteur modifie un extrait. Un administrateur peut supprimer un extrait ouvert à tous ou public.
+- Les extraits sont dans la base SQLite (donc dans les sauvegardes), sans chiffrement : n'y range pas de mot de passe.
+- Les anciennes versions ne sont pas gardées, et un extrait ne se clone pas avec git.
+
 ---
 
 ## 18. Miroirs
@@ -1075,7 +1091,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 ---
 
 ## 25. Sécurité
-- Toutes les pages demandent une connexion. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
+- Toutes les pages demandent une connexion, sauf les extraits de code que leur auteur a rendus publics et les sites statiques publics. Les mots de passe sont hachés (PBKDF2-SHA256), les sessions et jetons sont stockés hachés dans la base. Le cookie de session est `HttpOnly` et `SameSite=Lax`, et les formulaires sont protégés contre les requêtes venant d'un autre site.
 - Les échecs de connexion répétés (web, HTTPS) bloquent l'adresse quelques minutes.
 - Le SSH intégré n'accepte que les clés enregistrées, sans mot de passe, sans shell ni redirection : chaque clé est liée à une commande forcée qui vérifie les droits avant de lancer git. Le compte `git` du conteneur a les droits de root, comme le reste du conteneur, à cause des ACL Synology.
 - Pour exposer gitwebsyno sur Internet, passe par le reverse proxy HTTPS de DSM et mets `SECURE_COOKIES=1`. Le port 8200 en HTTP simple ne devrait pas être ouvert vers l'extérieur. Le port 2222 peut l'être (SSH chiffré, clés uniquement).
@@ -1108,7 +1124,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
 | `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `github_import.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `github_import.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
 
 ### Tests
