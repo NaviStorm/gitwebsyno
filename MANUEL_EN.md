@@ -255,7 +255,7 @@ An organization is a folder under `/volume1/git`: `/volume1/git/novaos/app.git` 
 - **Personal spaces**: `/volume1/git/alice/…` belongs to the `alice` account, which owns it.
 - One level only: no sub-organizations.
 
-The home page lists your organizations, then the repositories outside organizations that you can see. An organization is only visible to its members (direct, through a team, or through a repository).
+The home page lists your favorite repositories, your organizations, then the repositories outside organizations that you can see. An organization is only visible to its members (direct, through a team, or through a repository).
 
 ---
 
@@ -939,6 +939,7 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 
 ## 17. Browsing and editing code
 
+- **Favoris** (Favorites): click a repository's star (at the top of its pages, or on its card) to find it at the top of the home page, even when it belongs to an organization. Only you see your favorites, and they follow a renamed or moved repository.
 - **Commits** (repository tab): commits grouped by day, with author and age. At the top, the branch or tag menu, then the **author** and **period** filters (7 days, 30 days, 12 months or custom dates); they can be combined. To the right of each commit: its short hash, a button to **copy the full hash** and a **<>** button to browse the code at that commit.
 - **Historique** (History, on a file): the commits that changed it.
 - **Blame** (on a file): for each line, the last commit that changed it, with its author and date. Consecutive lines from the same commit are grouped; clicking the commit opens it. No blame for a binary or too large file.
@@ -1116,6 +1117,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `prs.py` | Pull requests, merging, API called by the hooks |
 | `branches.py` | Already merged branches: which ones can be deleted without losing anything |
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
+| `stars.py` | Favorite repositories |
 | `templates.py` | Issue and pull request templates (default, saved, repository files) |
 | `ci.py`, `pages_ci.py` | CI: queue, jobs on the NAS, log, ✓ ✗ badges |
 | `ci_config.py`, `ci_files.py`, `ci_schedule.py`, `ci_secrets.py` | Reading `.gitwebsyno/ci.ini`; CI artifacts, scheduled jobs and secret variables |

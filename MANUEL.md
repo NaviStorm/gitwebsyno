@@ -253,7 +253,7 @@ Une organisation, c'est un dossier sous `/volume1/git` : `/volume1/git/novaos/ap
 - **Espaces personnels** : `/volume1/git/alice/…` appartient au compte `alice`, qui en est propriétaire.
 - Un seul niveau : pas de sous-organisation.
 
-L'accueil liste tes organisations, puis les dépôts hors organisation que tu peux voir. Une organisation n'est visible que de ses membres (directs, via une équipe, ou via un dépôt).
+L'accueil liste tes dépôts favoris, tes organisations, puis les dépôts hors organisation que tu peux voir. Une organisation n'est visible que de ses membres (directs, via une équipe, ou via un dépôt).
 
 ---
 
@@ -937,6 +937,7 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 
 ## 17. Parcourir et modifier le code
 
+- **Favoris** : clique sur l'étoile d'un dépôt (en haut de ses pages, ou sur sa carte) pour le retrouver en tête de l'accueil, même s'il est dans une organisation. Tes favoris ne sont visibles que de toi et suivent un dépôt renommé ou déplacé.
 - **Commits** (onglet du dépôt) : commits groupés par jour, avec l'auteur et l'ancienneté. En haut, le menu de la branche ou du tag, puis les filtres **auteur** et **période** (7 jours, 30 jours, 12 mois ou dates au choix) ; ils se combinent. À droite de chaque commit : son hash court, un bouton pour **copier le hash complet** et un bouton **<>** pour parcourir le code à ce commit.
 - **Historique** (sur un fichier) : les commits qui l'ont modifié.
 - **Blame** (sur un fichier) : pour chaque ligne, le dernier commit qui l'a modifiée, avec son auteur et sa date. Les lignes consécutives du même commit sont regroupées ; un clic sur le commit l'ouvre. Pas de blame pour un fichier binaire ou trop volumineux.
@@ -1114,6 +1115,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
 | `branches.py` | Branches déjà fusionnées : lesquelles supprimer sans rien perdre |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
+| `stars.py` | Dépôts favoris |
 | `templates.py` | Modèles de demande et de pull request (par défaut, enregistrés, fichiers du dépôt) |
 | `ci.py`, `pages_ci.py` | CI : file d'attente, tâches sur le NAS, journal, pastilles ✓ ✗ |
 | `ci_config.py`, `ci_files.py`, `ci_schedule.py`, `ci_secrets.py` | Lecture de `.gitwebsyno/ci.ini` ; fichiers produits, tâches planifiées et variables secrètes de la CI |

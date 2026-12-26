@@ -183,6 +183,35 @@ class Pages(Cas):
         c.commit("Encore", {"c.txt": "c\n"})
         self.assertIn("introuvable", c.git("push", "-o", "pr.template=absent", "origin", "inconnu"))
 
+    def test_favoris(self):
+        c, autre = self.compte(), self.compte()
+        depot = self.depot(client=c)
+        etoile = f"/{depot}/-/star"
+
+        def favoris(qui=c):
+            m = re.search(r"<h2>Favoris .*?</div></div></div>", qui.get("/").texte, re.S)
+            return re.findall(r'<h3>.*?<a href="/([^"]+)">', m.group()) if m else []
+        self.assertEqual(favoris(), [])
+        for _ in range(2):  # deux fois de suite : pas d'erreur
+            self.assertEqual(c.post(etoile, on="1", back="home").lieu, "/")
+        self.assertEqual(favoris(), [depot])
+        self.assertIn('aria-pressed="true"', c.get(f"/{depot}").texte)
+        self.assertEqual(autre.post(etoile, on="1").status, 404)
+        # Un invité peut choisir ses favoris ; sans accès, le dépôt disparaît de sa liste.
+        r = c.post(f"/{depot}/-/settings", section="access", do="add_user", user=autre.nom, role="guest")
+        self.assertEqual((r.status, r.erreur), (303, ""))
+        self.assertEqual(favoris(autre), [])
+        self.assertEqual(autre.post(etoile, on="1", back="//ailleurs.example").lieu, f"/{depot}")
+        self.assertEqual(favoris(autre), [depot])
+        c.post(f"/{depot}/-/settings", section="access", do="del_user", user=autre.nom)
+        self.assertEqual(favoris(autre), [])
+        nouveau = self.nom("renomme")
+        r = c.post(f"/{depot}/-/settings", section="rename", new_name=nouveau)
+        self.assertEqual((r.status, r.erreur), (303, ""))
+        self.assertEqual(favoris(), [f"{c.nom}/{nouveau}"])
+        self.assertEqual(c.post(f"/{c.nom}/{nouveau}/-/star", on="0", back="ns").lieu, f"/{c.nom}")
+        self.assertEqual(favoris(), [])
+
     def test_aide_de_la_ci(self):
         fr = self.admin.get("/-/help/ci")
         en = self.admin.get("/-/help/ci?lang=en")
