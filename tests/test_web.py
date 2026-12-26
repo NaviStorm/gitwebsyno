@@ -1,4 +1,5 @@
 """Pages, connexion, droits et API."""
+import html
 import re
 from urllib.parse import urlencode
 
@@ -140,6 +141,76 @@ class Pages(Cas):
         r = self.admin.post(f"/{depot}/-/pulls/new", source="idée", target="main", title="Idée")
         self.assertEqual((r.status, r.erreur), (303, ""))
         self.assertIn("Voir la pull request #1", voir("main", "idée"))
+
+    def test_modeles_de_pull_request(self):
+        depot = self.depot()
+        c = self.cloner(depot)
+        c.git("checkout", "-q", "-b", "travail")
+        c.commit("Un écran\n\nLe détail", {"a.txt": "a\n"})
+        c.git("push", "-q", "origin", "travail")
+
+        def formulaire(modele="", langue="fr"):
+            t = self.admin.get(f"/{depot}/-/pulls/new?" + urlencode(dict(source="travail", target="main", template=modele)), **{"Accept-Language": langue}).texte
+            corps = html.unescape(re.search(r'<textarea name="body"[^>]*>(.*?)</textarea>', t, re.S).group(1))
+            return html.unescape(re.search(r'name="title"[^>]* value="([^"]*)"', t).group(1)), corps, t
+        titre, corps, page = formulaire()
+        self.assertEqual((titre, corps), ("Un écran", "Le détail"))
+        self.assertNotIn("Sans modèle", page)
+
+        c.git("checkout", "-q", "main")
+        c.commit("Modèles", {".github/pull_request_template.md": "## Fichier\n",
+                             ".github/PULL_REQUEST_TEMPLATE/été.md": "---\nname: Correctif\ntitle: \"[Fix] \"\n---\nCorrige : {commits}\n"})
+        c.git("push", "-q", "origin", "main")
+        self.assertEqual(formulaire()[:2], ("Un écran", "## Fichier\n"))
+        self.assertIn("Repository template", formulaire(langue="en")[2])
+        self.assertEqual(formulaire("file:.github/PULL_REQUEST_TEMPLATE/été.md")[:2], ("[Fix] Un écran", "Corrige : Le détail\n"))
+
+        self.regler(depot, "templates", do="add", kind="pull", name="Maison", body="## Pourquoi\r\n{commits}")
+        self.assertEqual(formulaire()[:2], ("Un écran", "## Pourquoi\nLe détail"))
+        self.assertEqual(formulaire("none")[1], "Le détail")
+        self.assertNotIn("Maison", self.admin.get(f"/{depot}/-/issues/new").texte)
+        self.assertIn("Signaler un bug", self.admin.get(f"/{depot}/-/issues/new").texte)
+        reglages = self.admin.get(f"/{depot}/-/settings/templates").texte
+        for texte in ("Maison", "Correctif", "Modèle du dépôt"):
+            self.assertIn(texte, reglages)
+
+        c.git("checkout", "-q", "-b", "pousse")
+        c.commit("Au push", {"b.txt": "b\n"})
+        sortie = c.git("push", "-o", "pr.template=correctif", "origin", "pousse")
+        self.assertIn("PR #1", sortie)
+        self.assertIn("[Fix] Au push", self.admin.get(f"/{depot}/-/pull/1").texte)
+        c.git("checkout", "-q", "-b", "inconnu")
+        c.commit("Encore", {"c.txt": "c\n"})
+        self.assertIn("introuvable", c.git("push", "-o", "pr.template=absent", "origin", "inconnu"))
+
+    def test_favoris(self):
+        c, autre = self.compte(), self.compte()
+        depot = self.depot(client=c)
+        etoile = f"/{depot}/-/star"
+
+        def favoris(qui=c):
+            m = re.search(r"<h2>Favoris .*?</div></div></div>", qui.get("/").texte, re.S)
+            return re.findall(r'<h3>.*?<a href="/([^"]+)">', m.group()) if m else []
+        self.assertEqual(favoris(), [])
+        for _ in range(2):  # deux fois de suite : pas d'erreur
+            self.assertEqual(c.post(etoile, on="1", back="home").lieu, "/")
+        self.assertEqual(favoris(), [depot])
+        self.assertIn('aria-pressed="true"', c.get(f"/{depot}").texte)
+        self.assertEqual(autre.post(etoile, on="1").status, 404)
+        # Un invité peut choisir ses favoris ; sans accès, le dépôt disparaît de sa liste.
+        r = c.post(f"/{depot}/-/settings", section="access", do="add_user", user=autre.nom, role="guest")
+        self.assertEqual((r.status, r.erreur), (303, ""))
+        self.assertEqual(favoris(autre), [])
+        self.assertEqual(autre.post(etoile, on="1", back="//ailleurs.example").lieu, f"/{depot}")
+        self.assertEqual(favoris(autre), [depot])
+        c.post(f"/{depot}/-/settings", section="access", do="del_user", user=autre.nom)
+        self.assertEqual(favoris(autre), [])
+        nouveau = self.nom("renomme")
+        r = c.post(f"/{depot}/-/settings", section="rename", new_name=nouveau)
+        self.assertEqual((r.status, r.erreur), (303, ""))
+        self.assertEqual(favoris(), [f"{c.nom}/{nouveau}"])
+        self.assertEqual(c.post(f"/{c.nom}/{nouveau}/-/star", on="0", back="ns").lieu, f"/{c.nom}")
+        self.assertEqual(favoris(), [])
 
     def test_aide_de_la_ci(self):
         fr = self.admin.get("/-/help/ci")

@@ -30,7 +30,7 @@ import threading
 from urllib.parse import quote, urlencode
 
 
-VERSION = "2026.12.26.60"
+VERSION = "2026.12.26.61"
 REPOS_DIR = os.path.abspath(os.environ.get("REPOS_DIR", "/repos"))
 PORT = int(os.environ.get("PORT", "8080"))
 SITE_TITLE = os.environ.get("SITE_TITLE", "Dépôts Git")

@@ -10,10 +10,11 @@ from .config import GIT_ENV, MERGE_EMAIL, NotFound, PRError, REQ, url
 from .db import _db_write, db, now_iso, public_url
 from .gitrepo import (
     branch_sha, default_branch, find_repos, fix_ownership, git, install_hooks, is_ancestor, is_archived,
-    obj_exists, repo_from_path, repo_lock, repo_writable)
+    LOG_FMT, obj_exists, parse_log, repo_from_path, repo_lock, repo_writable)
 from .accounts import acc, get_user, me
 from .mail import notify_pr
 from .keywords import push_issue, scan_merge, scan_push
+from .templates import fill_pull, pull_templates
 from .webhooks import fire_push
 from .ci import enqueue as ci_enqueue
 from .branches import can_delete_source
@@ -128,6 +129,17 @@ def pr_create(name, repo, source, target, title, body="", author="", draft=False
         from .codeowners import request_reviews
         request_reviews(name, repo, pr)
     return pr, True
+
+
+def text_from_commits(repo, target, ssha, commits=None):
+    """(titre, description) tirés des commits de la branche : message du seul commit, sinon titre du dernier et liste."""
+    if commits is None:
+        tsha = branch_sha(repo, target)
+        commits = parse_log(git(repo, "log", f"--format={LOG_FMT}", "--max-count=250", f"{tsha}..{ssha}")) if tsha else []
+    title = commits[0]["subject"] if commits else ""
+    if len(commits) == 1:
+        return title, git(repo, "log", "-1", "--format=%b", ssha).strip()
+    return title, "\n".join(f"- {c['subject']}" for c in reversed(commits))
 
 
 def pr_url(name, number, absolute=False):
@@ -303,6 +315,8 @@ def parse_push_options(opts):
             o["target"], o["create"] = v, True
         elif k in ("pr.description", "pr.desc", "pr.body"):
             o["body"], o["create"] = v.replace("\\n", "\n"), True
+        elif k == "pr.template":
+            o["template"], o["create"] = v.strip(), True
         elif k == "pr.draft":
             o["draft"], o["create"] = (not sep or v.lower() not in ("0", "false", "non", "no")), True
     return o
@@ -395,9 +409,17 @@ def api_push(form):
         if branch == default:
             continue
         if opts.get("create"):
+            target, title, body = opts.get("target") or default, opts.get("title", ""), opts.get("body", "")
+            if opts.get("template"):
+                tpl = next((t for t in pull_templates(name, repo) if t["name"].lower() == opts["template"].lower()), None)
+                if tpl:
+                    auto_title, auto_body = fill_pull(tpl, *text_from_commits(repo, target, new))
+                    title, body = title or auto_title, body or auto_body
+                else:
+                    out.append(T("Modèle de pull request introuvable : {name}", name=opts["template"]))
             try:
-                pr, created = pr_create(name, repo, branch, opts.get("target") or default, opts.get("title", ""),
-                                        opts.get("body", ""), pusher, opts.get("draft", False))
+                pr, created = pr_create(name, repo, branch, target, title,
+                                        body, pusher, opts.get("draft", False))
                 out.append(T("PR #{n} créée ({branch} → {target}) : {url}" if created else
                              "PR #{n} existe déjà ({branch} → {target}) : {url}",
                              n=pr["number"], branch=branch, target=pr["target"], url=pr_url(name, pr["number"], True)))

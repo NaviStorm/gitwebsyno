@@ -27,6 +27,7 @@ from .wiki import page_wiki, post_wiki
 from .passkeys import post_login_passkey
 from . import extauth, packages, pages_snippets, restapi, sitepages
 from .mirrors import tick as mirrors_tick
+from .stars import post_star
 from .stats import page_stats
 from .devicelogin import api_code as api_device_code, api_token as api_device_token, page_device, page_tool, post_device
 from .magiclink import page_request as page_link_request, post_link
@@ -271,7 +272,7 @@ def route(raw_path):
 
 # Pages ouvertes aux rôles Invité et Planificateur (sans accès au code).
 GUEST_GET = {"issues", "issue", "board", "search", "discussions", "discussion"}
-GUEST_POST = {"issues", "issue", "discussions", "discussion"}
+GUEST_POST = {"star", "issues", "issue", "discussions", "discussion"}
 
 
 def guest_gate(name, action):
@@ -351,6 +352,8 @@ def route_post(raw_path, form):
         return post_pull_action(name, repo, pr_number(num), sub, f)
     if action == "branches" and arg == "merged":
         return post_merged_branches(name, repo, form)
+    if action == "star" and not arg:
+        return post_star(name, f)
     if action == "settings" and not arg:
         return post_settings(name, repo, f)
     if action == "edit" and not arg:

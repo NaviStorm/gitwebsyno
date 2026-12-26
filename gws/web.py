@@ -164,6 +164,8 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .menu.mright .mbox{left:auto;right:0}.mbox>input{width:100%;margin-bottom:6px}.mlist{max-height:300px;overflow:auto}
 .mlist a{display:block;padding:6px 8px 6px 26px;border-radius:6px;color:var(--fg);overflow-wrap:anywhere;position:relative}.mlist a:hover{background:var(--hover);text-decoration:none}
 .mlist a.on{font-weight:600}.mlist a.on:before{content:"✓";position:absolute;left:8px}.mlist [hidden]{display:none}
+.starform{display:inline-flex}.star{fill:none;stroke:currentColor;stroke-width:1.4}.star.on{fill:#e3b341;stroke:#bf8700}
+.starform .iconbtn{background:none;border:0;cursor:pointer}.card h3 .starform{margin:-4px -4px -4px auto}.repotitle .starform{margin-top:2px}
 .mcommit{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}.mcommit input{flex:1;min-width:0}
 .mhead{padding:6px 8px 2px;font-size:12px;font-weight:600;color:var(--muted)}
 .mdates{border-top:1px solid var(--border);margin-top:6px;padding:8px 8px 0;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
@@ -761,7 +763,9 @@ def repo_header(name, tab, ref=None):
     search = (f'<form method="get" action="{url(name, "search")}" class="reposearch"><input type="search" name="q" '
               f'placeholder="{T("Rechercher dans ce dépôt")}" value="{e(REQ.search_q) if getattr(REQ, "search_q", "") else ""}"></form>')
     from .forks import header_html
+    from .stars import star_button, stars
     forkbtn, forkof = header_html(name)
+    forkbtn = star_button(name, name in stars(), "repo", label=True) + forkbtn
     return (f'<div class="repohead"><div class="repotitle"><div class="grow"><h1>{ICON_REPO} {title}{archived}</h1>{forkof}</div>'
             f'{forkbtn}{search}</div><nav class="tabs">{t}</nav></div>')
 

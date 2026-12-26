@@ -19,13 +19,14 @@ from . import mergequeue
 from .pages_queue import queue_box, queue_button
 from .prs import (
     comment_counts, do_merge, mark_closed, mark_merged, merge_check, pr_counts, pr_create, pr_event,
-    pr_events, pr_get, pr_list, pr_open_for, pr_shas, pr_update, pr_url)
+    pr_events, pr_get, pr_list, pr_open_for, pr_shas, pr_update, pr_url, text_from_commits)
+from .templates import fill_pull, pull_templates
 from .github_import import origin
 from .diff import parse_diff, render_diff
 from .linecomments import comments_for, form_js, notes_for, post_line_action, render_comment
 from .web import (
     branch_select, commit_rows, empty_repo, flash_from, ICON_BRANCH, ICON_COMMIT, ICON_PR, ICON_TEAM, md_block,
-    md_textarea, mini_form, name_input, page, repo_header, state_badge, when, who_html)
+    md_textarea, menu, mini_form, name_input, page, repo_header, state_badge, when, who_html)
 
 
 def pr_suggestions(name, repo, heads, default):
@@ -136,12 +137,23 @@ def page_pull_new(name, repo, q):
         return page(f"{T('Nouvelle PR')} · {name}", body, repo_header(name, "pulls"))
     commits = parse_log(git(repo, "log", f"--format={LOG_FMT}", "--max-count=250", f"{tsha}..{ssha}"))
     status, _ = merge_check(repo, tsha, ssha)
-    if len(commits) == 1:
-        title = commits[0]["subject"]
-        desc = git(repo, "log", "-1", "--format=%b", ssha).strip()
-    else:
+    title, desc = text_from_commits(repo, target, ssha, commits)
+    if len(commits) != 1:
         title = source.replace("-", " ").replace("_", " ").split("/")[-1].capitalize()
-        desc = "\n".join(f"- {c['subject']}" for c in reversed(commits))
+    tpls = pull_templates(into or name, prepo or repo)
+    tpl_menu = ""
+    if tpls:
+        chosen = q.get("template", "")
+        tpl = None if chosen == "none" else next((t for t in tpls if t["key"] == chosen), tpls[0])
+        if tpl:
+            title, desc = fill_pull(tpl, title, desc)
+
+        def pick(key):
+            return url(name, "pulls/new", source=source, target=target, into=into, template=key)
+        none = T("Sans modèle")
+        tpl_menu = ('<div class="bar">' + menu(ICON_PR, tpl["name"] if tpl else none, T("Choisir un modèle"),
+                                               [(t["name"], pick(t["key"]), t is tpl) for t in tpls] + [(none, pick("none"), not tpl)])
+                    + f'<span class="muted small">{e(tpl["about"]) if tpl else ""}</span></div>')
     hint = (f'<span class="ok">✓ {T("Fusion automatique possible.")}</span>' if status in ("clean", "ff") else
             f'<span class="ko">⚠ {T("Conflits avec la cible : la PR peut être créée, la fusion se fera en local.")}</span>'
             if status == "conflict" else "")
@@ -149,7 +161,7 @@ def page_pull_new(name, repo, q):
              f'<input type="hidden" name="source" value="{e(source)}"><input type="hidden" name="target" value="{e(target)}">'
              f'<input type="hidden" name="into" value="{e(into)}">'
              + (f'<div class="flash">{T("La pull request sera ouverte dans {repo}, le dépôt d’origine.", repo=e(into))}</div>' if into else "")
-             + f'<div class="pad">{hint}'
+             + f'<div class="pad">{tpl_menu}{hint}'
              f'<input type="text" name="title" class="title" required maxlength="300" placeholder="{T("Titre")}" value="{e(title)}">'
              + md_textarea("body", 9, T("Description (Markdown)"), desc, mention_users(name)) +
              f'<div class="bar" style="margin:0">{name_input()}<label><input type="checkbox" name="draft" value="1"> {T("Brouillon")}</label>'

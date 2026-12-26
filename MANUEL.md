@@ -254,7 +254,7 @@ Une organisation, c'est un dossier sous `/volume1/git` : `/volume1/git/novaos/ap
 - **Espaces personnels** : `/volume1/git/alice/…` appartient au compte `alice`, qui en est propriétaire.
 - Un seul niveau : pas de sous-organisation.
 
-L'accueil liste tes organisations, puis les dépôts hors organisation que tu peux voir. Une organisation n'est visible que de ses membres (directs, via une équipe, ou via un dépôt).
+L'accueil liste tes dépôts favoris, tes organisations, puis les dépôts hors organisation que tu peux voir. Une organisation n'est visible que de ses membres (directs, via une équipe, ou via un dépôt).
 
 ---
 
@@ -425,7 +425,7 @@ Mentionner une équipe envoie un e-mail à **tous ses membres** (s'ils ont une a
 **Nouvelle demande** propose d'abord de choisir un modèle (comme sur GitHub) : il pré-remplit le titre, la description et les étiquettes. **Ouvrir une demande vierge** passe outre.
 
 - Sans réglage, deux modèles par défaut : **Signaler un bug** (étiquette `bug`, sections « Ce qui se passe », « Ce qui devrait se passer », « Pour reproduire »…) et **Proposer une évolution** (étiquette `évolution`).
-- **Paramètres → Modèles de demande** (mainteneurs et propriétaires) : ajoute tes modèles (nom, description courte, début du titre comme `[Bug] `, étiquettes, texte proposé), modifie-les ou supprime-les. Dès qu'un dépôt a ses propres modèles, ceux par défaut ne sont plus proposés. **Ne pas proposer les modèles par défaut** ouvre directement le formulaire vierge.
+- **Paramètres → Modèles** (mainteneurs et propriétaires) : ajoute tes modèles (nom, description courte, début du titre comme `[Bug] `, étiquettes, texte proposé), modifie-les ou supprime-les. Dès qu'un dépôt a ses propres modèles, ceux par défaut ne sont plus proposés. **Ne pas proposer les modèles par défaut** ouvre directement le formulaire vierge.
 - Les fichiers `.github/ISSUE_TEMPLATE/*.md` (ou `.gitwebsyno/ISSUE_TEMPLATE/*.md`) de la branche par défaut sont aussi lus, avec leur en-tête habituel :
 
 ```
@@ -533,6 +533,7 @@ Options disponibles, cumulables :
 | `-o pr.title="…"` | Titre |
 | `-o pr.target=develop` | Branche cible (par défaut, la branche par défaut du dépôt) |
 | `-o pr.description="Ligne 1\nLigne 2"` | Description en Markdown. `\n` marque un retour à la ligne |
+| `-o pr.template="…"` | Remplit la description (et le titre, s'il n'est pas donné) avec ce modèle de pull request |
 | `-o pr.draft` | Crée la PR en brouillon |
 
 > Les options ne sont lues que si le push envoie de nouveaux commits. Si git répond « Everything up-to-date », aucun hook ne s'exécute : crée alors la PR depuis le navigateur.
@@ -547,6 +548,15 @@ git pr "Mon titre"
 - Dépôt → onglet **Pull requests** → **Nouvelle pull request** (rôle écriture). Choisis la **cible** et la **source**, vérifie le diff, puis saisis le titre et la description et coche éventuellement Brouillon.
 - Ou clique sur le bandeau jaune « La branche X a été poussée… → Ouvrir une pull request ».
 - Ou suis le lien affiché par un `git push` simple.
+
+### Modèles de pull request
+Un modèle pré-remplit la description d'une nouvelle pull request (par exemple : ce qui change, comment tester). Sans modèle, la description vient des commits, comme avant.
+
+- **Paramètres → Modèles → Modèles de pull request** (mainteneurs et propriétaires) : nom, description courte, début du titre et texte proposé. Le début du titre s'ajoute devant le titre tiré des commits.
+- Les fichiers de la branche par défaut sont aussi lus, comme sur GitHub : `PULL_REQUEST_TEMPLATE.md` et le dossier `PULL_REQUEST_TEMPLATE/*.md`, dans `.gitwebsyno/`, `.github/`, `docs/` ou à la racine (le premier emplacement qui en contient). L'en-tête `name:`, `about:`, `title:` est facultatif.
+- Le premier modèle est appliqué d'office ; un menu au-dessus du titre permet d'en prendre un autre ou **Sans modèle**. Change de modèle avant d'écrire : la page est rechargée.
+- `{commits}` dans le texte est remplacé par la description tirée des commits (le message du commit, ou la liste s'il y en a plusieurs).
+- Au push : `git push -o pr.template="Nom du modèle"`. Sans cette option, aucun modèle n'est appliqué. Une PR proposée depuis un fork utilise les modèles du dépôt d'origine.
 
 ### Mettre à jour, relire, commenter
 - Pousser de nouveaux commits sur la branche source met la PR à jour. Le diff se recalcule à chaque affichage.
@@ -639,7 +649,7 @@ Dépôt → onglet **Paramètres** (mainteneurs et propriétaires). Le menu de g
 
 - **Général** : nom, description, branche par défaut, wiki, discussions, et la **zone danger** (transférer, archiver, supprimer). Le nom et la zone danger sont réservés aux propriétaires ;
 - **Droits** : accès, historique des accès ;
-- **Code et automatisation** : branches, modèles de demande, CI, exécuteurs de CI (administrateurs), webhooks, miroirs, import GitHub, Git LFS, pages statiques, hooks Git ;
+- **Code et automatisation** : branches, modèles, CI, exécuteurs de CI (administrateurs), webhooks, miroirs, import GitHub, Git LFS, pages statiques, hooks Git ;
 - **Sécurité** : clés de déploiement, variables secrètes de la CI, alertes sur les dépendances, détection de secrets (administrateurs).
 
 Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les anciens liens (`/-/settings#mirrors`) mènent à la bonne page.
@@ -654,7 +664,7 @@ Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les 
 | Qui a accès | Rôle effectif de chaque personne et d'où il vient |
 | Historique des accès | Qui a donné ou retiré quels droits sur ce dépôt, et quand |
 | Clés de déploiement | Clés SSH limitées à ce dépôt (lecture seule ou push) |
-| Modèles de demande | Modèles proposés à la création d'une demande (voir Les demandes) |
+| Modèles | Modèles proposés à la création d'une demande (voir Les demandes) ou d'une pull request (voir Le cycle d'une pull request) |
 | Miroirs | Copie automatique vers un autre serveur (GitHub…) ou depuis un autre serveur (voir Miroirs) |
 | Import GitHub | Copie les demandes et les PR d'un dépôt GitHub (propriétaires ; voir Miroirs) |
 | Webhooks | Messages vers Slack, Discord ou une URL (voir la section Webhooks) |
@@ -956,6 +966,7 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 
 ## 17. Parcourir et modifier le code
 
+- **Favoris** : clique sur l'étoile d'un dépôt (en haut de ses pages, ou sur sa carte) pour le retrouver en tête de l'accueil, même s'il est dans une organisation. Tes favoris ne sont visibles que de toi et suivent un dépôt renommé ou déplacé.
 - **Commits** (onglet du dépôt) : commits groupés par jour, avec l'auteur et l'ancienneté. En haut, le menu de la branche ou du tag, puis les filtres **auteur** et **période** (7 jours, 30 jours, 12 mois ou dates au choix) ; ils se combinent. À droite de chaque commit : son hash court, un bouton pour **copier le hash complet** et un bouton **<>** pour parcourir le code à ce commit.
 - **Historique** (sur un fichier) : les commits qui l'ont modifié.
 - **Blame** (sur un fichier) : pour chaque ligne, le dernier commit qui l'a modifiée, avec son auteur et sa date. Les lignes consécutives du même commit sont regroupées ; un clic sur le commit l'ouvre. Pas de blame pour un fichier binaire ou trop volumineux.
@@ -1150,7 +1161,8 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mergequeue.py`, `pages_queue.py` | File de fusion : essais, ordre, fusion ; sa page |
 | `branches.py` | Branches déjà fusionnées : lesquelles supprimer sans rien perdre |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
-| `templates.py` | Modèles de demande (par défaut, enregistrés, fichiers du dépôt) |
+| `stars.py` | Dépôts favoris |
+| `templates.py` | Modèles de demande et de pull request (par défaut, enregistrés, fichiers du dépôt) |
 | `ci.py`, `pages_ci.py` | CI : file d'attente, tâches sur le NAS, journal, pastilles ✓ ✗ |
 | `ci_config.py`, `ci_files.py`, `ci_schedule.py`, `ci_secrets.py` | Lecture de `.gitwebsyno/ci.ini` ; fichiers produits, tâches planifiées et variables secrètes de la CI |
 | `runners.py`, `tools/gitwebsyno-runner` | Exécuteurs : API et administration ; programme à installer sur l'autre machine |
