@@ -227,7 +227,7 @@ def page_issue_new(name, repo, q):
                 f'<div class="box"><div class="boxhead"><b>{T("Choisissez un modèle")}</b></div>'
                 f'<table class="list"><tbody>{cards}</tbody></table></div>'
                 f'<p class="muted">{T("Rien ne correspond ?")} <a href="{url(name, "issues/new", blank=1)}">{T("Ouvrir une demande vierge")}</a>'
-                + (f' · <a href="{url(name, "settings")}#templates">{T("Gérer les modèles")}</a>' if acc().repo(name) >= MAINTAIN else "")
+                + (f' · <a href="{url(name, "settings/templates")}">{T("Gérer les modèles")}</a>' if acc().repo(name) >= MAINTAIN else "")
                 + "</p>")
         return page(f"{T('Nouvelle demande')} · {name}", body, repo_header(name, "issues"))
     tpl = tpl or {}

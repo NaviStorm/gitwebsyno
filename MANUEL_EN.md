@@ -293,7 +293,7 @@ On a team page: members (add, remove), repositories and per-repository role, edi
 **Maintainers.** On the team page, **Nommer mainteneur** (make maintainer) next to a member. A maintainer manages the team without being an administrator: adds and removes members, appoints other maintainers, changes the name and description. A maintainer can neither delete the team nor grant it access to repositories (that is up to repository owners, in Settings → Access).
 
 ### Who has access to a repository
-Repository → Paramètres → **Qui a accès** (who has access): each person, their effective role and where it comes from (administrator, personal repository, organization member, direct access, team X…).
+Repository → Paramètres → Accès → **Qui a accès** (who has access): each person, their effective role and where it comes from (administrator, personal repository, organization member, direct access, team X…).
 
 ### History
 Every permission change is recorded with its author and date: accounts created, deleted or deactivated, administrator rights, team members and maintainers, organization roles, repository access, deploy keys, protected-branch settings.
@@ -597,13 +597,21 @@ git push                           # the PR updates and becomes mergeable again
 ---
 
 ## 9. Repository settings
-Repository → **Paramètres** tab (repository owners only).
+Repository → **Settings** tab (maintainers and owners). The menu on the left has one page per topic:
+
+- **General**: name, description, default branch, wiki, and the **danger zone** (transfer, archive, delete). The name and the danger zone are for owners only;
+- **Permissions**: access, access history;
+- **Code and automation**: branches, issue templates, CI, CI runners (administrators), webhooks, mirrors, Git LFS, static pages, Git hooks;
+- **Security**: deploy keys, CI secret variables, secret detection (administrators).
+
+Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old links (`/-/settings#mirrors`) lead to the right page.
 
 | Setting | Effect |
 |---|---|
 | Description | Text shown on the repository cards |
 | Renommer (rename) | Changes the name within the same organization. PRs, permissions and keys follow |
-| Branches | Default branch, protected branches (`main, release/*`: go through a PR), who may merge into them, who may push directly to them, approved review required, no force-push |
+| Default branch | Branch shown when the repository is opened and targeted by new PRs (**General** page) |
+| Branches | Protected branches (`main, release/*`: go through a PR), who may merge into them, who may push directly to them, approved review required, no force-push |
 | Accès (access) | Users and teams added directly to the repository, with their role |
 | Qui a accès (who has access) | Each person's effective role and where it comes from |
 | Historique des accès (access history) | Who granted or removed which permissions on this repository, and when |
@@ -969,7 +977,7 @@ git fetch origin refs/gws/wiki:refs/heads/wiki
 git checkout wiki            # one page = one file "Page-title.md"
 git push origin wiki:refs/gws/wiki
 ```
-The wiki can be turned off in **Settings → Wiki**: the tab disappears, the pages stay.
+The wiki can be turned off in **Settings → General → Features**: the tab disappears, the pages stay.
 
 ---
 
@@ -1065,7 +1073,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
 | `static/` | gitwebsyno icon (browser tab, header, home screen) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
 
 ### Tests

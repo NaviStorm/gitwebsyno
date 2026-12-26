@@ -10,7 +10,8 @@ from .db import _db_write, db, now_iso
 from .gitrepo import branch_sha, default_branch
 from .accounts import audit, me, need_admin
 from .secretscan import IGNORE_FILE, ignore_patterns, scan_commits, split_levels
-from .web import flash_from, mini_form, page, repo_header, when, who_html
+from .settings_menu import settings_page
+from .web import mini_form, when, who_html
 
 _one = threading.Semaphore(1)  # une seule analyse à la fois, pour ménager le NAS
 
@@ -48,9 +49,9 @@ def page_secrets(name, repo, q):
     s = last_scan(name)
     running = bool(s) and s["state"] == "running"
     btn = "" if running else mini_form(url(name, "secrets"), {}, "", T("Relancer l'analyse") if s else T("Analyser l'historique"), "btn green")
-    body = ('<meta http-equiv="refresh" content="3">' if running else "") + flash_from(q)
-    body += (f'<div class="bar"><h2 style="margin:0">{T("Secrets dans l'historique")}</h2><span class="grow"></span>{btn}</div>'
-             f'<p class="muted">{T("Page réservée aux administrateurs. L'analyse lit toutes les branches et tous les tags.")}</p>')
+    body = ('<meta http-equiv="refresh" content="3">' if running else "")
+    body += (f'<div class="boxhead"><b>{T("Détection de secrets")}</b><span class="grow"></span>{btn}</div>'
+             f'<p>{T("Chaque push est analysé. Les secrets déjà présents dans l'historique se cherchent ici.")}</p><p class="muted small">{T("Page réservée aux administrateurs. L'analyse lit toutes les branches et tous les tags.")}</p>')
     if not s:
         body += f'<div class="box empty">{T("Aucune analyse pour l'instant.")}</div>'
     elif running:
@@ -76,7 +77,7 @@ def page_secrets(name, repo, q):
                      + "</div>")
         body += '<p class="muted small">' + T("Fausses alertes : ajoutez leurs chemins dans {file}, à la racine de la branche par défaut.",
                                               file=f'<span class="mono">{IGNORE_FILE}</span>') + '</p>'
-    return page(f"{T("Secrets dans l'historique")} · {name}", body, repo_header(name, "settings"))
+    return settings_page(name, "scan", body, q)
 
 
 def post_secrets(name, repo, f):

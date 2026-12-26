@@ -24,7 +24,7 @@ class EtatSurGitHub(Cas):
         return re.search(r'name="do" value="sync">.*?name="id" value="(\d+)"', self.reglages(depot)).group(1)
 
     def reglages(self, depot):
-        return self.admin.get(f"/{depot}/-/settings").texte
+        return self.admin.get(f"/{depot}/-/settings/mirrors").texte
 
     def etats(self, chez, sha):
         return [corps for chemin, corps in FauxGitHub.recus if chemin == f"/api/v3/repos/{chez}/statuses/{sha}"]

@@ -389,7 +389,7 @@ def post_repo(name, f, done):
     """Section « runners » des paramètres du dépôt. done(msg, err=…) revient à la page. Ces changements vont dans le
     journal d'administration, pas dans l'historique du dépôt, que ses propriétaires voient."""
     from .accounts import audit, need_admin
-    from .web import page, repo_header
+    from .settings_menu import settings_page
     need_admin()
     if f.get("do") == "add":
         try:
@@ -399,8 +399,8 @@ def post_repo(name, f, done):
         shown, err = _create(f.get("name", ""), lab, [name])
         if err:
             return done(err=err)
-        back = f'<a class="btn" href="{url(name, "settings")}#runners">{T("Retour aux paramètres")}</a>'
-        return 200, HTML, page(f"{T('Exécuteurs')} · {name}", _install_box(shown) + back, repo_header(name, "settings")), {}
+        back = f'<a class="btn" href="{url(name, "settings/runners")}">{T("Retour aux paramètres")}</a>'
+        return 200, HTML, settings_page(name, "runners", _install_box(shown) + back), {}
     on, off = [], []
     for r in runners():
         want = bool(f.get(f"runner:{r['id']}"))

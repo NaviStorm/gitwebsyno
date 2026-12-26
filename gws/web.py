@@ -321,6 +321,26 @@ form.inline{display:inline-flex;gap:6px;align-items:center;margin:0 0 0 6px}
 ul.plain{list-style:none;padding:0;margin:0}ul.plain li{padding:3px 0;display:flex;gap:6px;align-items:center}
 .clone select{font-size:12px}
 @media (max-width:700px){.grid2{grid-template-columns:1fr}}
+.set{display:grid;grid-template-columns:256px minmax(0,920px);gap:32px}
+.setnav h3{font-size:12px;font-weight:600;color:var(--muted);margin:8px 0 0;padding:12px 8px 4px;border-top:1px solid var(--border)}
+.setnav ul{list-style:none;margin:0;padding:0}.setnav li{margin:1px 0}
+.setnav li a{position:relative;display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:6px;color:var(--fg)}
+.setnav li a:hover{background:var(--hover);text-decoration:none}.setnav li a.on{background:var(--badge);font-weight:600}
+.setnav li a.on:before{content:"";position:absolute;left:-8px;top:4px;bottom:4px;width:4px;border-radius:4px;background:var(--link)}
+#setmenu{position:absolute;opacity:0;pointer-events:none}.setnav>label{display:none}
+.setmain .box.setting{border:0;border-radius:0;overflow:visible;margin-bottom:40px}
+.setmain .boxhead{background:none;padding:0 0 8px;margin-bottom:16px}.setmain .boxhead>b{font-size:24px;font-weight:400}.setmain .boxhead .grow{flex:1}
+.setmain .setting>.pad,.setmain form.pad{padding:0;border-top:0!important}.setmain details.pad{padding:16px 0 0}
+.setmain td form.pad,.setmain details.pad form.pad{padding-top:12px}
+.setmain table.list{border:1px solid var(--border);border-radius:6px;border-collapse:separate;border-spacing:0;margin-bottom:16px}
+.setmain .setting>.empty{border:1px solid var(--border);border-radius:6px;margin-bottom:16px}
+.setmain .bar>.grow:first-child{display:none}.setmain .bar select,.setmain .bar input{margin-bottom:0}.setmain .bar input[type=text]{width:280px;max-width:100%}
+.setmain select{max-width:100%}.setmain td .mono{overflow-wrap:anywhere}.setmain .grid2>div{min-width:0}.setmain .bar form.inline{margin-left:0}.setmain form>.bar:last-child{margin-top:12px!important}
+.setmain form+form{margin-top:24px}.setmain form.inline{margin-top:0}.setmain .rows form{padding:16px;margin:0}.setmain .rows form+form{border-top:1px solid var(--border)}
+.setmain .rows{border-color:var(--minus)}.setmain .rows p{margin:4px 0 12px}.setmain .rows .bar{margin:0}
+@media (max-width:900px){.set{display:block}.setnav{margin-bottom:24px}.setnav>label{display:flex}.setlist{display:none;padding:8px 8px 0}
+#setmenu:checked~.setlist{display:block}#setmenu:focus-visible+label{outline:2px solid var(--link)}
+.setmain table.list td.right{white-space:normal}.setmain form.inline{flex-wrap:wrap}}
 @media (max-width:700px){.wrap{padding:12px}.clone input{width:200px}.cards{grid-template-columns:1fr}}
 """
 

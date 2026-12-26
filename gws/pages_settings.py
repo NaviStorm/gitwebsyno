@@ -16,7 +16,7 @@ from .pages_issues import clean_labels
 from .webhooks import EVENTS as WH_EVENTS, hooks_of, KINDS as WH_KINDS, test_hook, URL_RE as WH_URL, valid_lang as wh_lang
 from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
-    acc, db_forget_repo, get_user, MAINTAIN, me, move_repo, need_repo, ns_kind, OWNER, repo_ns, ROLE_LABEL, ROLES,
+    acc, db_forget_repo, get_user, MAINTAIN, me, move_repo, need_admin, need_repo, ns_kind, OWNER, repo_ns, ROLE_LABEL, ROLES,
     audit, audit_rows, repo_access_list, role_tr, rule_labels, rule_ref, tr, team_label, team_url, teams_for_repo)
 from .codeowners import required as codeowners_required
 from .pages_help import help_link
@@ -26,8 +26,9 @@ from .wiki import enabled as wiki_enabled
 from .mirrors import post_settings as post_mirrors, settings_box as mirrors_box
 from .lfs import post_settings as post_lfs, settings_box as lfs_box
 from .sitepages import post_settings as post_pages, settings_inner as pages_inner
+from .settings_menu import ADMIN_PAGES, section_url, settings_page
 from .web import (
-    branch_select, flash_from, ICON_KEY, ICON_TEAM, mini_form, page, repo_header, role_select,
+    branch_select, ICON_KEY, ICON_TEAM, mini_form, role_select,
     audit_box, user_select, when, who_html)
 
 
@@ -39,72 +40,121 @@ VALID_REPO_NAME = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){0,2}$")
 OWNER_SECTIONS = ("rename", "transfer", "archive", "delete")  # réservées au rôle Propriétaire
 
 
-def page_settings(name, repo, q):
-    is_owner = need_repo(name, MAINTAIN) >= OWNER
-    # Un mainteneur ne donne pas le rôle Propriétaire et ne touche pas aux accès Propriétaire.
-    grant = None if is_owner else [k for k in ROLES if k != "owner"]
-    heads = refs(repo)
-    default = default_branch(repo, heads)
-    writable = repo_writable(repo)
-    dis = "" if writable else " disabled"
-    hs = hook_status(repo)
-    archived = is_archived(repo)
-    protected = gconf(repo, "gitwebsyno.protected")
-    noff = gconf(repo, "receive.denyNonFastForwards").lower() == "true"
-    act = url(name, "settings")
-    ns = repo_ns(name)
-    kind = ns_kind(ns) if ns else None
+class _Page:
+    """Ce que les rubriques ont en commun : droits, adresse des formulaires, dépôt en lecture seule."""
 
-    def section(sec, title, inner, danger=False):
-        if sec in OWNER_SECTIONS and not is_owner:
+    def __init__(self, name, repo, is_owner):
+        self.is_owner = is_owner
+        # Un mainteneur ne donne pas le rôle Propriétaire et ne touche pas aux accès Propriétaire.
+        self.grant = None if is_owner else [k for k in ROLES if k != "owner"]
+        self.dis = "" if repo_writable(repo) else " disabled"
+        self.act = url(name, "settings")
+        self.ns = repo_ns(name)
+        self.kind = ns_kind(self.ns) if self.ns else None
+
+    def form(self, sec, inner):
+        if sec in OWNER_SECTIONS and not self.is_owner:
             return ""
-        return (f'<form method="post" action="{act}" class="box setting{" danger" if danger else ""}">'
-                f'<input type="hidden" name="section" value="{sec}"><div class="boxhead"><b>{title}</b></div>'
-                f'<div class="pad">{inner}</div></form>')
+        return f'<form method="post" action="{self.act}" id="{sec}"><input type="hidden" name="section" value="{sec}">{inner}</form>'
 
-    hooks_ok = hs["pre"] and hs["post"] and hs["options"]
-    hook_line = (f'<span class="ok">✓ {T("Hooks installés")}</span> : {T("création de PR au push, branches protégées, archivage et détection de secrets actifs.")}'
-                 if hooks_ok else
-                 f'<span class="ko">⚠ {T("Hooks absents ou anciens")}</span> : '
-                 + T("la protection des branches, l'archivage, la détection de secrets et {cmd} ne fonctionneront pas.",
-                     cmd='<span class="mono">git push -o pr.title=…</span>'))
-    body = f'<h2 style="margin-top:0">{T("Paramètres")}</h2>' + flash_from(q) + ("" if writable else read_only_notice())
-    body += section("general", T("Général"),
-                    f'<label class="lbl">{T("Description")}</label><input type="text" name="description" class="wide" maxlength="300"'
-                    f' value="{e(repo_description(repo))}"{dis}>'
-                    f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
-    where = (T("l'organisation {name}", name=e(ns)) if kind == "org" else (T("l'espace de {name}", name=e(ns)) if ns else T("la racine")))
-    body += section("rename", T("Renommer le dépôt"),
-                    f'<label class="lbl">{T("Nouveau nom")}</label><input type="text" name="new_name" class="wide" required'
-                    f' value="{e(name.split("/")[-1])}"{dis}><p class="muted small">'
+    def section(self, sec, title, inner):
+        return f'<div class="box setting"><div class="boxhead"><b>{title}</b></div><div class="pad">{self.form(sec, inner)}</div></div>'
+
+
+def page_settings(name, repo, q, key=""):
+    is_owner = need_repo(name, MAINTAIN) >= OWNER
+    if key in ADMIN_PAGES:
+        need_admin()
+    build = PAGES.get(key or "general")
+    if not build:
+        raise NotFound(T("Page introuvable"))
+    c = _Page(name, repo, is_owner)
+    return settings_page(name, key or "general", (read_only_notice() if c.dis else "") + build(name, repo, c), q)
+
+
+def _general(name, repo, c):
+    where = (T("l'organisation {name}", name=e(c.ns)) if c.kind == "org" else (T("l'espace de {name}", name=e(c.ns)) if c.ns else T("la racine")))
+    rename = c.form("rename",
+                    f'<label class="lbl" for="new_name">{T("Nom du dépôt")}</label><div class="bar"><input type="text" id="new_name" name="new_name" required'
+                    f' value="{e(name.split("/")[-1])}"{c.dis}><button class="btn"{c.dis}>{T("Renommer")}</button></div><p class="muted small">'
                     + T("Le dépôt reste dans {where} (pour en changer : Transférer, plus bas). Les PR, droits et clés suivent. "
                         "Mettez ensuite à jour vos clones :", where=where)
-                    + f' <span class="mono">git remote set-url origin …/{T("nouveau-nom")}.git</span>.</p>'
-                    f'<div class="bar"><span class="grow"></span><button class="btn"{dis}>{T("Renommer")}</button></div>')
+                    + f' <span class="mono">git remote set-url origin …/{T("nouveau-nom")}.git</span>.</p>')
+    about = c.form("general",
+                   f'<label class="lbl" for="description">{T("Description")}</label><input type="text" id="description" name="description" class="wide"'
+                   f' maxlength="300" value="{e(repo_description(repo))}"{c.dis}><div class="bar"><button class="btn green"{c.dis}>{T("Enregistrer")}</button></div>')
+    body = f'<div class="box setting"><div class="boxhead"><b>{T("Général")}</b></div><div class="pad">{rename}{about}</div></div>'
+    heads = refs(repo)
     if heads:
-        labels = rule_labels(name)
-        rule, prule = merge_rule(repo), push_rule(repo)
-        msel = "".join(f'<option value="{e(k)}"{" selected" if k == rule else ""}>{e(v)}</option>' for k, v in labels.items())
-        popts = [("", T("Personne : pull request obligatoire"))] + [(k, v) for k, v in labels.items() if k]
-        psel = "".join(f'<option value="{e(k)}"{" selected" if k == prule else ""}>{e(v)}</option>' for k, v in popts)
-        body += section("branches", T("Branches"),
-                        f'<label class="lbl">{T("Branche par défaut")}</label>{branch_select("default", heads, default, submit=False)}'
-                        f'<label class="lbl">{T("Branches protégées")} <span class="muted">{T("(séparées par des virgules, motifs acceptés : release/*)")}</span></label>'
-                        f'<input type="text" name="protected" class="wide" placeholder="{e(default or "main")}" value="{e(protected)}"{dis}>'
-                        f'<label class="lbl">{T("Qui peut fusionner une PR dans une branche protégée")}</label><select name="mergers"{dis}>{msel}</select>'
-                        f'<label class="lbl">{T("Qui peut pousser directement sur une branche protégée")}</label><select name="pushers"{dis}>{psel}</select>'
-                        f'<p class="muted small" style="margin-top:4px">{T("Vaut pour les pushes HTTPS et SSH (port 2222) de gitwebsyno.")} '
-                        f'{T("Les pushes par le SSH de DSM restent refusés : passez par une pull request.")}</p>'
-                        f'<label><input type="checkbox" name="require_review" value="1"{" checked" if review_required(repo) else ""}{dis}> '
-                        f'{T("Exiger une revue approuvée (et aucune demande de modifications) pour fusionner dans une branche protégée")}</label><br>'
-                        f'<label><input type="checkbox" name="require_codeowners" value="1"{" checked" if codeowners_required(repo) else ""}{dis}> '
-                        f'{T("Exiger l’approbation d’un propriétaire du code (fichier CODEOWNERS) pour fusionner dans une branche protégée")}</label><br>'
-                        f'<label><input type="checkbox" name="require_ci" value="1"{" checked" if ci_required(repo) else ""}{dis}> '
-                        f'{T("Exiger que la CI réussisse sur le dernier commit pour fusionner dans une branche protégée")}</label><br>'
-                        f'<p></p><label><input type="checkbox" name="deny_ff" value="1"{" checked" if noff else ""}{dis}> '
-                        f'{T("Interdire les force-push (sur tout le dépôt)")}</label>'
-                        f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
-    # Accès : utilisateurs et équipes ajoutés directement au dépôt.
+        body += c.section("default", T("Branche par défaut"),
+                          f'<p>{T("La branche affichée à l’ouverture du dépôt, et celle que visent les nouvelles pull requests.")}</p>'
+                          f'<div class="bar">{branch_select("default", heads, default_branch(repo, heads), submit=False)}'
+                          f'<button class="btn"{c.dis}>{T("Changer")}</button></div>')
+    body += c.section("wiki", T("Fonctionnalités"),
+                      f'<div class="box pad"><label><input type="checkbox" name="enabled" value="1"{" checked" if wiki_enabled(repo) else ""}{c.dis}> '
+                      f'<b>Wiki</b></label><p class="muted small">{T("Activer le wiki (onglet Wiki : pages Markdown avec historique)")}. '
+                      f'{T("Désactiver le wiki masque l’onglet sans effacer les pages.")}</p>'
+                      f'<button class="btn green"{c.dis}>{T("Enregistrer")}</button></div>')
+    return body + _danger(name, repo, c)
+
+
+def _danger(name, repo, c):
+    """Transfert, archivage et suppression, réservés au rôle Propriétaire."""
+    if not c.is_owner:
+        return ""
+    rows = ""
+    dests = [d for d in acc().create_targets() if d != c.ns]
+    if dests:
+        dopts = "".join(f'<option value="{e(d)}">' + (e(d) if d else T("(racine, sans organisation)")) + "</option>" for d in dests)
+        rows += c.form("transfer",
+                       f'<b>{T("Transférer")}</b><p>{T("Déplace le dépôt dans une autre organisation ou un autre espace. Les PR et les clés de déploiement suivent ; les équipes de l'ancienne organisation perdent leur accès.")}'
+                       f'</p><div class="bar"><select name="dest"{c.dis}>{dopts}</select><button class="btn red"{c.dis}>{T("Transférer")}</button></div>')
+    archived = is_archived(repo)
+    arch_txt = (T("Ce dépôt est archivé : tous les pushes sont refusés et les PR ne peuvent plus être fusionnées.")
+                if archived else T("Archiver rend le dépôt en lecture seule pour tout le monde (pushes refusés par le hook)."))
+    arch_btn = T("Désarchiver") if archived else T("Archiver le dépôt")
+    rows += c.form("archive",
+                   f'<b>{arch_btn}</b><p>{arch_txt}</p><input type="hidden" name="archived" value="{"0" if archived else "1"}">'
+                   f'<div class="bar"><button class="btn red"{c.dis}>{arch_btn}</button></div>')
+    rows += c.form("delete",
+                   f'<b>{T("Supprimer le dépôt")}</b><p>'
+                   + T("Le dépôt est déplacé dans {dir} du dossier partagé (récupérable depuis File Station). "
+                       "Tapez {name} pour confirmer.", dir='<span class="mono">#recycle/gitwebsyno/</span>',
+                       name=f'<b class="mono">{e(name)}</b>') + '</p>'
+                   f'<div class="bar"><input type="text" name="confirm" autocomplete="off" required{c.dis}>'
+                   f'<button class="btn red"{c.dis}>{T("Supprimer le dépôt")}</button></div>')
+    return f'<div class="box setting danger"><div class="boxhead"><b>{T("Zone danger")}</b></div><div class="box rows">{rows}</div></div>'
+
+
+def _branches(name, repo, c):
+    default = default_branch(repo, refs(repo))
+    protected = gconf(repo, "gitwebsyno.protected")
+    noff = gconf(repo, "receive.denyNonFastForwards").lower() == "true"
+    labels = rule_labels(name)
+    rule, prule = merge_rule(repo), push_rule(repo)
+    msel = "".join(f'<option value="{e(k)}"{" selected" if k == rule else ""}>{e(v)}</option>' for k, v in labels.items())
+    popts = [("", T("Personne : pull request obligatoire"))] + [(k, v) for k, v in labels.items() if k]
+    psel = "".join(f'<option value="{e(k)}"{" selected" if k == prule else ""}>{e(v)}</option>' for k, v in popts)
+    return c.section("branches", T("Branches"),
+                    f'<label class="lbl">{T("Branches protégées")} <span class="muted">{T("(séparées par des virgules, motifs acceptés : release/*)")}</span></label>'
+                    f'<input type="text" name="protected" class="wide" placeholder="{e(default or "main")}" value="{e(protected)}"{c.dis}>'
+                    f'<label class="lbl">{T("Qui peut fusionner une PR dans une branche protégée")}</label><select name="mergers"{c.dis}>{msel}</select>'
+                    f'<label class="lbl">{T("Qui peut pousser directement sur une branche protégée")}</label><select name="pushers"{c.dis}>{psel}</select>'
+                    f'<p class="muted small" style="margin-top:4px">{T("Vaut pour les pushes HTTPS et SSH (port 2222) de gitwebsyno.")} '
+                    f'{T("Les pushes par le SSH de DSM restent refusés : passez par une pull request.")}</p>'
+                    f'<label><input type="checkbox" name="require_review" value="1"{" checked" if review_required(repo) else ""}{c.dis}> '
+                    f'{T("Exiger une revue approuvée (et aucune demande de modifications) pour fusionner dans une branche protégée")}</label><br>'
+                    f'<label><input type="checkbox" name="require_codeowners" value="1"{" checked" if codeowners_required(repo) else ""}{c.dis}> '
+                    f'{T("Exiger l’approbation d’un propriétaire du code (fichier CODEOWNERS) pour fusionner dans une branche protégée")}</label><br>'
+                    f'<label><input type="checkbox" name="require_ci" value="1"{" checked" if ci_required(repo) else ""}{c.dis}> '
+                    f'{T("Exiger que la CI réussisse sur le dernier commit pour fusionner dans une branche protégée")}</label><br>'
+                    f'<p></p><label><input type="checkbox" name="deny_ff" value="1"{" checked" if noff else ""}{c.dis}> '
+                    f'{T("Interdire les force-push (sur tout le dépôt)")}</label>'
+                    f'<div class="bar"><span class="grow"></span><button class="btn green"{c.dis}>{T("Enregistrer")}</button></div>')
+
+
+def _access(name, repo, c):
+    """Utilisateurs et équipes ajoutés directement au dépôt, puis rôle effectif de chacun."""
     with db() as con:
         rusers = [dict(r) for r in con.execute(
             "SELECT u.username, r.role FROM repo_users r JOIN users u ON u.id=r.user_id WHERE r.repo=? "
@@ -113,40 +163,41 @@ def page_settings(name, repo, q):
             "SELECT t.id, t.org, t.name, r.role FROM repo_teams r JOIN teams t ON t.id=r.team_id WHERE r.repo=? "
             "ORDER BY t.org, t.name", (name,))]
     rows = ""
+
     def locked(role):
-        return f'<span class="badge">{ROLE_LABEL[role]}</span>' if grant is not None and role not in grant else ""
+        return f'<span class="badge">{ROLE_LABEL[role]}</span>' if c.grant is not None and role not in c.grant else ""
 
     for u in rusers:
         rows += (f'<tr><td class="n">{who_html(u["username"])}</td><td class="right">'
                  + (locked(u["role"]) or
-                    mini_form(act, {"section": "access", "do": "set_user", "user": u["username"]}, role_select("role", u["role"], submit=True, allowed=grant), T("Changer"), "btn hidden-js")
-                    + mini_form(act, {"section": "access", "do": "del_user", "user": u["username"]}, "", T("Retirer"), "btn red"))
+                    mini_form(c.act, {"section": "access", "do": "set_user", "user": u["username"]}, role_select("role", u["role"], submit=True, allowed=c.grant), T("Changer"), "btn hidden-js")
+                    + mini_form(c.act, {"section": "access", "do": "del_user", "user": u["username"]}, "", T("Retirer"), "btn red"))
                  + "</td></tr>")
     for tm in rteams:
         rows += (f'<tr><td class="n">{ICON_TEAM}<a href="{team_url(tm)}"><b>{e(team_label(tm))}</b></a>'
                  f'<span class="badge">{T("équipe")}</span></td><td class="right">'
                  + (locked(tm["role"]) or
-                    mini_form(act, {"section": "access", "do": "set_team", "team": tm["id"]}, role_select("role", tm["role"], submit=True, allowed=grant), T("Changer"), "btn hidden-js")
-                    + mini_form(act, {"section": "access", "do": "del_team", "team": tm["id"]}, "", T("Retirer"), "btn red"))
+                    mini_form(c.act, {"section": "access", "do": "set_team", "team": tm["id"]}, role_select("role", tm["role"], submit=True, allowed=c.grant), T("Changer"), "btn hidden-js")
+                    + mini_form(c.act, {"section": "access", "do": "del_team", "team": tm["id"]}, "", T("Retirer"), "btn red"))
                  + "</td></tr>")
     inherit = {"org": T("Les membres et les équipes de l'organisation {org} ont aussi accès selon leur rôle.",
-                        org=f'<a href="/{quote(ns)}">{e(ns)}</a>'),
-               "user": T("{name} est propriétaire de ce dépôt personnel.", name=e(ns))}.get(kind, T("Les administrateurs ont accès à tout."))
+                        org=f'<a href="/{quote(c.ns)}">{e(c.ns)}</a>'),
+               "user": T("{name} est propriétaire de ce dépôt personnel.", name=e(c.ns))}.get(c.kind, T("Les administrateurs ont accès à tout."))
     usel = user_select("user", [u["username"] for u in rusers])
     have_t = {tm["id"] for tm in rteams}
     no_team = (T("Aucune équipe pour l'instant : un administrateur peut en créer dans {link}", link=f'<a href="/-/teams">{T("Équipes")}</a>')
-               + (T(", et les propriétaires de {org} dans l'onglet {link} de l'organisation.", org=e(ns),
-                    link=f'<a href="{url(ns, "teams")}">{T("Équipes")}</a>') if kind == "org" else "."))
+               + (T(", et les propriétaires de {org} dans l'onglet {link} de l'organisation.", org=e(c.ns),
+                    link=f'<a href="{url(c.ns, "teams")}">{T("Équipes")}</a>') if c.kind == "org" else "."))
     if teams_for_repo(name) and not [tm for tm in teams_for_repo(name) if tm["id"] not in have_t]:
         no_team = T("Toutes les équipes disponibles ont déjà accès à ce dépôt.")
     topts = "".join(f'<option value="{tm["id"]}">{e(team_label(tm))}</option>' for tm in teams_for_repo(name) if tm["id"] not in have_t)
-    body += (f'<div class="box setting"><div class="boxhead"><b>{T("Accès")}</b></div>'
+    body = (f'<div class="box setting" id="access"><div class="boxhead"><b>{T("Accès")}</b></div>'
              + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else f'<div class="empty">{T("Aucun utilisateur ni équipe ajouté directement.")}</div>')
              + f'<div class="pad" style="border-top:1px solid var(--border)"><p class="muted small" style="margin-top:0">{inherit} '
              f'{T("Quand plusieurs droits s'appliquent, c'est le plus élevé qui compte.")}</p><div class="bar" style="margin:0">'
-             + (mini_form(act, {"section": "access", "do": "add_user"}, usel + role_select("role", "developer", allowed=grant), T("Ajouter l'utilisateur"), "btn green") if usel else "")
-             + (mini_form(act, {"section": "access", "do": "add_team"},
-                          f'<select name="team" required><option value="">{T("— équipe —")}</option>{topts}</select>' + role_select("role", "developer", allowed=grant),
+             + (mini_form(c.act, {"section": "access", "do": "add_user"}, usel + role_select("role", "developer", allowed=c.grant), T("Ajouter l'utilisateur"), "btn green") if usel else "")
+             + (mini_form(c.act, {"section": "access", "do": "add_team"},
+                          f'<select name="team" required><option value="">{T("— équipe —")}</option>{topts}</select>' + role_select("role", "developer", allowed=c.grant),
                           T("Ajouter l'équipe"), "btn green") if topts else "")
              + "</div>" + ("" if topts else f'<p class="muted small" style="margin-bottom:0">{no_team}</p>') + "</div></div>")
     people = repo_access_list(name)
@@ -156,80 +207,76 @@ def page_settings(name, repo, q):
     body += (f'<div class="box setting"><div class="boxhead"><b>{T("Qui a accès")}</b> <span class="muted small">'
              f'{T("(rôle effectif de chacun, et d'où il vient)")}</span></div>'
              + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else f'<div class="empty">{T("Personne.")}</div>') + "</div>")
-    body += audit_box(audit_rows(repo=name), T("Historique des accès"))
-    # Clés de déploiement.
+    return body
+
+
+def _audit(name, repo, c):
+    return audit_box(audit_rows(repo=name), T("Historique des accès"))
+
+
+def _deploy(name, repo, c):
     with db() as con:
         dkeys = [dict(r) for r in con.execute("SELECT * FROM ssh_keys WHERE repo=? ORDER BY id", (name,))]
     rows = "".join(f'<tr><td class="n">{ICON_KEY}<div><b>{e(k["title"])}</b> <span class="badge">{T("lecture et écriture") if k["write"] else T("lecture seule")}</span>'
                    f'<div class="mono muted">{e(k["fingerprint"])}</div></div></td><td class="right muted small">'
                    + (T("utilisée {when}", when=when(k["last_used"])) + " " if k["last_used"] else T("jamais utilisée") + " ")
-                   + mini_form(act, {"section": "deploy", "do": "del", "id": k["id"]}, "", T("Supprimer"), "btn red", T("Supprimer cette clé ?"))
+                   + mini_form(c.act, {"section": "deploy", "do": "del", "id": k["id"]}, "", T("Supprimer"), "btn red", T("Supprimer cette clé ?"))
                    + "</td></tr>" for k in dkeys)
-    body += (f'<div class="box setting"><div class="boxhead"><b>{T("Clés de déploiement")}</b> <span class="muted small">'
+    return (f'<div class="box setting" id="deploy"><div class="boxhead"><b>{T("Clés de déploiement")}</b> <span class="muted small">'
              f'{T("(accès SSH à ce seul dépôt, pour un serveur ou une CI)")}</span></div>'
              + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else "")
-             + f'<form method="post" action="{act}" class="pad"><input type="hidden" name="section" value="deploy"><input type="hidden" name="do" value="add">'
+             + f'<form method="post" action="{c.act}" class="pad"><input type="hidden" name="section" value="deploy"><input type="hidden" name="do" value="add">'
                f'<label class="lbl">{T("Titre")}</label><input type="text" name="title" class="wide" placeholder="{T("Serveur de prod")}">'
                f'<label class="lbl">{T("Clé publique")}</label><textarea name="key" rows="2" required placeholder="ssh-ed25519 AAAA…"></textarea>'
                f'<div class="bar" style="margin:0"><label><input type="checkbox" name="write" value="1"> {T("Autoriser le push")}</label>'
                f'<span class="grow"></span><button class="btn green">{T("Ajouter la clé")}</button></div></form></div>')
+
+
+def _ci(name, repo, c):
     on = ci_enabled(repo)
     if acc().admin:
-        ci_inner = (f'<label><input type="checkbox" name="enabled" value="1"{" checked" if on else ""}{dis}> '
+        ci_inner = (f'<label><input type="checkbox" name="enabled" value="1"{" checked" if on else ""}{c.dis}> '
                     + T("Lancer la CI à chaque push ({config} ou {script})", config=f'<span class="mono">{CI_CONFIG}</span>',
                         script=f'<span class="mono">{CI_SCRIPT}</span>') + '</label>'
                     f'<label class="lbl">{T("Délai maximal (minutes)")}</label>'
-                    f'<input type="number" name="timeout" min="1" max="{CI_MAX}" value="{ci_timeout(repo)}"{dis}>'
+                    f'<input type="number" name="timeout" min="1" max="{CI_MAX}" value="{ci_timeout(repo)}"{c.dis}>'
                     f'<label class="lbl">{T("Garder les fichiers produits (jours)")}</label>'
-                    f'<input type="number" name="keep" min="1" max="365" value="{ci_keep(repo)}"{dis}>'
+                    f'<input type="number" name="keep" min="1" max="365" value="{ci_keep(repo)}"{c.dis}>'
                     f'<p class="muted small">{T("Les scripts viennent du dépôt : toute personne qui peut y pousser choisit ce qui s’exécute. Sur le NAS, ils tournent dans le conteneur, sous un compte sans droits, dans une copie du code. Pour les lancer sur une autre machine, ajoutez-la dans « Exécuteurs de CI ».")}</p>'
-                    f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
+                    f'<div class="bar"><span class="grow"></span><button class="btn green"{c.dis}>{T("Enregistrer")}</button></div>')
     else:
         ci_inner = (f'<p>{T("CI activée : chaque push lance {config} ou {script}.", config=f"<span class=mono>{CI_CONFIG}</span>", script=f"<span class=mono>{CI_SCRIPT}</span>") if on else T("CI désactivée. Seul un administrateur peut l’activer.")}</p>')
     ci_inner += f'<p class="small" style="margin-bottom:0">{help_link()}</p>'
-    body += section("ci", "CI", ci_inner) + secrets_box(name, repo, act) + runners_box(name, act)
-    body += section("wiki", "Wiki",
-                    f'<label><input type="checkbox" name="enabled" value="1"{" checked" if wiki_enabled(repo) else ""}{dis}> '
-                    f'{T("Activer le wiki (onglet Wiki : pages Markdown avec historique)")}</label>'
-                    f'<p class="muted small">{T("Désactiver le wiki masque l’onglet sans effacer les pages.")}</p>'
-                    f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
-    body += section("pages", T("Pages statiques"), pages_inner(name, repo, is_owner, dis))
-    body += templates_box(name, repo, act)
-    body += webhooks_box(name, act)
-    body += mirrors_box(name, act)
-    body += lfs_box(name, repo, act)
-    if acc().admin:
-        body += (f'<div class="box setting"><div class="boxhead"><b>{T("Détection de secrets")}</b></div><div class="pad"><p>'
-                 + T("Chaque push est analysé. Les secrets déjà présents dans l'historique se cherchent ici.")
-                 + f'</p><div class="bar"><span class="grow"></span><a class="btn" href="{url(name, "secrets")}">'
-                   f'{T("Analyser l'historique")}</a></div></div></div>')
-    body += section("hooks", T("Hooks Git"),
+    return c.section("ci", "CI", ci_inner)
+
+
+def _hooks(name, repo, c):
+    hs = hook_status(repo)
+    hooks_ok = hs["pre"] and hs["post"] and hs["options"]
+    hook_line = (f'<span class="ok">✓ {T("Hooks installés")}</span> : {T("création de PR au push, branches protégées, archivage et détection de secrets actifs.")}'
+                 if hooks_ok else
+                 f'<span class="ko">⚠ {T("Hooks absents ou anciens")}</span> : '
+                 + T("la protection des branches, l'archivage, la détection de secrets et {cmd} ne fonctionneront pas.",
+                     cmd='<span class="mono">git push -o pr.title=…</span>'))
+    return c.section("hooks", T("Hooks Git"),
                     f'<p>{hook_line}</p><p class="muted small">'
                     + T("Les hooks sont placés dans {pre} et {post}. Un hook existant est conservé sous le nom {local} et reste appelé.",
                         pre='<span class="mono">hooks/pre-receive</span>', post='<span class="mono">hooks/post-receive</span>',
                         local='<span class="mono">*.local</span>') + '</p>'
-                    f'<div class="bar"><span class="grow"></span><button class="btn"{dis}>'
+                    f'<div class="bar"><span class="grow"></span><button class="btn"{c.dis}>'
                     f'{T("Réinstaller les hooks") if hooks_ok else T("Installer les hooks")}</button></div>')
-    dests = [d for d in acc().create_targets() if d != ns]
-    if dests:
-        dopts = "".join(f'<option value="{e(d)}">' + (e(d) if d else T("(racine, sans organisation)")) + "</option>" for d in dests)
-        body += section("transfer", T("Transférer"),
-                        f'<p>{T("Déplace le dépôt dans une autre organisation ou un autre espace. Les PR et les clés de déploiement suivent ; les équipes de l'ancienne organisation perdent leur accès.")}'
-                        f'</p><select name="dest"{dis}>{dopts}</select>'
-                        f'<div class="bar"><span class="grow"></span><button class="btn"{dis}>{T("Transférer")}</button></div>')
-    arch_txt = (T("Ce dépôt est archivé : tous les pushes sont refusés et les PR ne peuvent plus être fusionnées.")
-                if archived else T("Archiver rend le dépôt en lecture seule pour tout le monde (pushes refusés par le hook)."))
-    body += section("archive", T("Zone danger · Archivage"),
-                    f'<p>{arch_txt}</p><input type="hidden" name="archived" value="{"0" if archived else "1"}">'
-                    f'<div class="bar"><span class="grow"></span><button class="btn red"{dis}>'
-                    f'{T("Désarchiver") if archived else T("Archiver le dépôt")}</button></div>', True)
-    body += section("delete", T("Zone danger · Suppression"),
-                    '<p>' + T("Le dépôt est déplacé dans {dir} du dossier partagé (récupérable depuis File Station). "
-                              "Tapez {name} pour confirmer.", dir='<span class="mono">#recycle/gitwebsyno/</span>',
-                              name=f'<b class="mono">{e(name)}</b>') + '</p>'
-                    f'<input type="text" name="confirm" class="wide" autocomplete="off" required{dis}>'
-                    f'<div class="bar"><span class="grow"></span><button class="btn red"{dis}>{T("Supprimer le dépôt")}</button></div>', True)
-    return page(f"{T('Paramètres')} · {name}", body, repo_header(name, "settings"))
+
+
+PAGES = {
+    "general": _general, "access": _access, "audit": _audit, "branches": _branches, "ci": _ci, "deploy": _deploy, "hooks": _hooks,
+    "templates": lambda name, repo, c: templates_box(name, repo, c.act),
+    "webhooks": lambda name, repo, c: webhooks_box(name, c.act),
+    "mirrors": lambda name, repo, c: mirrors_box(name, c.act),
+    "lfs": lambda name, repo, c: lfs_box(name, repo, c.act),
+    "secrets": lambda name, repo, c: secrets_box(name, repo, c.act),
+    "runners": lambda name, repo, c: runners_box(name, c.act),
+    "pages": lambda name, repo, c: c.section("pages", T("Pages statiques"), pages_inner(name, repo, c.is_owner, c.dis)),
+}
 
 
 def templates_box(name, repo, act):
@@ -327,7 +374,7 @@ def webhooks_box(name, act):
     kinds = "".join(f'<option value="{k}">{e(v)}</option>' for k, v in WH_KINDS.items())
     langs = "".join(f'<option value="{k}">{e(v)}</option>' for k, v in LANGS.items())
     evs = "".join(f'<label><input type="checkbox" name="ev_{k}" value="1" checked> {e(v)}</label> ' for k, v in WH_EVENTS.items())
-    return (f'<div class="box setting"><div class="boxhead"><b>Webhooks</b> <span class="muted small">'
+    return (f'<div class="box setting" id="webhooks"><div class="boxhead"><b>Webhooks</b> <span class="muted small">'
             f'{T("(prévient Slack, Discord ou une URL au choix)")}</span></div>'
             + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else "")
             + f'<form method="post" action="{act}" class="pad"{' style="border-top:1px solid var(--border)"' if rows else ""}>'
@@ -387,7 +434,7 @@ def post_webhooks(name, f, done):
 
 def post_settings(name, repo, f):
     is_owner = need_repo(name, MAINTAIN) >= OWNER
-    back = url(name, "settings")
+    back = section_url(name, f.get("section"))
 
     def done(msg=None, err=None, to=None):
         return redirect((to or back) + "?" + urlencode({"err": err} if err else {"msg": msg}))
@@ -481,10 +528,12 @@ def post_settings(name, repo, f):
                 with open(os.path.join(repo, "description"), "w", encoding="utf-8") as fh:
                     fh.write(desc + "\n" if desc else "Unnamed repository; edit this file 'description' to name the repository.\n")
                 return done(T("Description enregistrée."))
-            if sec == "branches":
+            if sec in ("default", "branches"):
                 d = f.get("default", "")
                 if d and branch_sha(repo, d):
                     git(repo, "symbolic-ref", "HEAD", f"refs/heads/{d}")
+                if sec == "default":
+                    return done(T("Branche par défaut enregistrée."))
                 pats = [p.strip() for p in f.get("protected", "").replace(" ", ",").split(",") if p.strip()]
                 if any(not re.fullmatch(r"[A-Za-z0-9._/*-]+", p) for p in pats):
                     return done(err=T("Nom de branche protégée invalide."))

@@ -33,6 +33,9 @@ class Connexion(Cas):
         self.assertEqual(self.admin.get(f"/{nom}").status, 404)
 
 
+RUBRIQUES = ("access", "audit", "branches", "templates", "ci", "runners", "webhooks", "mirrors", "lfs", "pages", "hooks", "deploy", "secrets")
+
+
 class Pages(Cas):
     def test_toutes_les_pages(self):
         depot = self.depot()
@@ -44,7 +47,8 @@ class Pages(Cas):
         self.assertEqual(r.status, 303)
         pages = ["", "/-/tree?ref=main&path=src", "/-/blob?ref=main&path=src/a.py", "/-/blame?ref=main&path=src/a.py", "/-/commits", f"/-/commit/{sha}",
                  "/-/branches", "/-/tags", "/-/compare", "/-/pulls", "/-/pulls/new", "/-/issues", "/-/issues/new", "/-/issue/1", "/-/board",
-                 "/-/releases", "/-/releases/new", "/-/wiki", "/-/packages", "/-/stats", "/-/secrets", "/-/ci", "/-/settings", "/-/forks",
+                 "/-/releases", "/-/releases/new", "/-/wiki", "/-/packages", "/-/stats", "/-/secrets", "/-/ci", "/-/forks", "/-/settings",
+                 *(f"/-/settings/{r}" for r in RUBRIQUES),
                  "/-/search?q=bonjour", "/-/new-file?ref=main", "/-/edit?ref=main&path=src/a.py"]
         generales = ["/", "/-/new", "/-/profile", "/-/admin", "/-/admin/orgs", "/-/admin/audit", "/-/admin/mail", "/-/admin/backup",
                      "/-/admin/runners", "/-/admin/auth", "/-/admin/users/admin", "/-/notifications", "/-/search?q=bonjour", "/-/api", "/-/teams", "/-/help/ci"]
@@ -57,6 +61,42 @@ class Pages(Cas):
         self.assertEqual(self.admin.get(f"/{depot}/-/raw?ref=main&path=src/a.py").brut, b"print('bonjour')\n")
         for chemin in ("/inconnu", f"/{depot}/-/inconnu", f"/{depot}/-/commit/{'0' * 40}", f"/{depot}/-/blob?ref=main&path=absent"):
             self.assertEqual(self.admin.get(chemin).status, 404, chemin)
+
+    def test_menu_des_parametres(self):
+        depot = self.depot()
+        racine = f"/{depot}/-/settings"
+
+        def liens(qui):
+            nav = re.search(r'<nav class="setnav".*?</nav>', qui.get(racine).texte, re.S).group()
+            return re.findall(r'href="([^"]+)"', nav)
+        self.assertEqual(sorted(liens(self.admin)), sorted([racine, f"/{depot}/-/secrets", *(f"{racine}/{r}" for r in RUBRIQUES)]))
+        chef = self.compte()
+        self.role(depot, chef, "maintainer")
+        self.assertEqual(sorted(liens(chef)), sorted([racine, *(f"{racine}/{r}" for r in RUBRIQUES if r != "runners")]))
+        self.assertNotIn('value="delete"', chef.get(racine).texte)
+        self.assertIn('value="delete"', self.admin.get(racine).texte)
+        self.assertEqual(chef.get(racine + "/runners").status, 403)
+        self.assertEqual(self.admin.get(racine + "/inconnu").status, 404)
+        dev = self.compte()
+        self.role(depot, dev, "developer")
+        for r in RUBRIQUES:
+            self.assertEqual(dev.get(f"{racine}/{r}").status, 403, r)
+        # Un ancien lien vers une ancre garde sa cible, et un formulaire ramène à sa rubrique.
+        self.assertIn(f'"mirrors": "{racine}/mirrors"', self.admin.get(racine).texte)
+        for section, page in (("branches", "/branches"), ("wiki", ""), ("hooks", "/hooks"), ("general", "")):
+            r = self.admin.post(racine, section=section, enabled="1", protected="main")
+            self.assertEqual(r.lieu.partition("?")[0], racine + page)
+
+    def test_branche_par_defaut(self):
+        depot = self.depot()
+        c = self.cloner(depot)
+        c.git("push", "-q", "origin", "main:autre")
+        self.regler(depot, "branches", protected="main", require_review="1")
+        self.regler(depot, "default", default="autre")
+        r = self.admin.get(f"/{depot}/-/settings/branches").texte
+        self.assertRegex(r, r'name="protected"[^>]* value="main"')
+        self.assertRegex(r, r'name="require_review" value="1" checked')
+        self.assertRegex(self.admin.get(f"/{depot}/-/settings").texte, r'<option[^>]* selected[^>]*>autre<')
 
     def test_aide_de_la_ci(self):
         fr = self.admin.get("/-/help/ci")
