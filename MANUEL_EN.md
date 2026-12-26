@@ -800,6 +800,7 @@ chmod +x ~/.local/bin/gitwebsyno-runner
 - **Automatic startup**: `gitwebsyno-runner service` writes the launchd (macOS) or systemd (Linux) file and prints the command that enables it.
 - **In a container**: `setup https://MY-NAS --docker IMAGE` runs each job in a new Docker container of that image, which must contain your tools (compiler, QEMU…).
   The runner itself stays installed on the machine, which must have the `docker` command.
+  Its labels are still those of the machine: `macos` and `arm64` on a Mac. To also serve `machine = linux`, give it the extra label `linux`.
 - Tools are looked up in the `PATH` of the terminal where you ran `setup`: run `setup` again if it changes.
 - A runner does **one job at a time**. Machine off: the job waits. Runner silent for 3 minutes: the job ends in error, re-run it.
 - One token per machine. For two runners on the same machine, create two tokens and give the second another folder: `gitwebsyno-runner --dir ~/.gitwebsyno-runner2 setup …`, then `… run`.
@@ -1022,3 +1023,13 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `static/` | gitwebsyno icon (browser tab, header, home screen) |
 | `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
+
+### Tests
+```sh
+python3 -m unittest discover -s tests        # add -v to see each test name
+```
+
+They need Python 3.12 or later, `git` and `curl`. The tests start a real gitwebsyno in a temporary folder: sign-in, pages in French and English, permissions, push, secret detection, merges, API, CI and runner. Pick a single test by name: `python3 -m unittest discover -s tests -k test_conflit`.
+
+- The built-in SSH test needs `openssh-server` and a regular account; it is skipped elsewhere, in particular with a `--docker` runner.
+- `.gitwebsyno/ci.ini` runs them on every push to gitwebsyno, on a `linux` runner. With `--docker`, the `python:3.12` image is enough.

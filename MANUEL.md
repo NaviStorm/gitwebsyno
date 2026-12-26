@@ -798,6 +798,7 @@ chmod +x ~/.local/bin/gitwebsyno-runner
 - **Démarrage automatique** : `gitwebsyno-runner service` écrit le fichier launchd (macOS) ou systemd (Linux) et affiche la commande qui l'active.
 - **Dans un conteneur** : `setup https://MON-NAS --docker IMAGE` lance chaque tâche dans un conteneur Docker neuf de cette image, qui doit contenir tes outils (compilateur, QEMU…).
   L'exécuteur lui-même reste installé sur la machine, qui doit avoir la commande `docker`.
+  Ses étiquettes restent celles de la machine : sur un Mac, `macos` et `arm64`. Pour servir aussi `machine = linux`, ajoute-lui l'étiquette `linux`.
 - Les outils sont cherchés dans le `PATH` du terminal où tu as lancé `setup` : relance `setup` s'il change.
 - Un exécuteur fait **une tâche à la fois**. Machine éteinte : la tâche attend. Exécuteur muet pendant 3 minutes : la tâche passe en erreur, relance-la.
 - Un jeton par machine. Pour deux exécuteurs sur la même machine, crée deux jetons et donne au second un autre dossier : `gitwebsyno-runner --dir ~/.gitwebsyno-runner2 setup …`, puis `… run`.
@@ -1020,3 +1021,13 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
 | `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
+
+### Tests
+```sh
+python3 -m unittest discover -s tests        # ajoute -v pour voir le nom de chaque test
+```
+
+Il faut Python 3.12 ou plus, `git` et `curl`. Les tests lancent un vrai gitwebsyno dans un dossier temporaire : connexion, pages en français et en anglais, droits, push, détection de secrets, fusions, API, CI et exécuteur. Un seul test se choisit par son nom : `python3 -m unittest discover -s tests -k test_conflit`.
+
+- Le test du SSH intégré demande `openssh-server` et un compte ordinaire ; il est ignoré ailleurs, en particulier avec un exécuteur `--docker`.
+- `.gitwebsyno/ci.ini` les lance à chaque push vers gitwebsyno, sur un exécuteur `linux`. Avec `--docker`, l'image `python:3.12` suffit.
