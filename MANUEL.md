@@ -893,7 +893,7 @@ Quand un dépôt est recopié de GitHub (miroir **entrant**) et que sa CI est ac
 
 - Ce jeton est distinct de celui de la copie. Il reste dans la base de gitwebsyno (et dans ses sauvegardes) et n'est jamais affiché. **Retirer le jeton** arrête la publication.
 - Le commit doit d'abord être recopié : l'état apparaît donc sur GitHub après la synchronisation du miroir.
-- Une publication en échec ne gêne pas la CI. Elle est retentée chaque minute après une panne, toutes les 15 minutes après un refus de GitHub (jeton expiré, droit manquant), pendant 7 jours.
+- Une publication en échec ne gêne pas la CI. Elle est retentée chaque minute après une panne, toutes les 15 minutes après un refus de GitHub (jeton expiré, droit manquant), pendant 7 jours. **Synchroniser maintenant** relance l'envoi sans attendre, par exemple après avoir ajouté un droit au jeton.
 - Sur un dépôt GitHub public, tout le monde voit l'état et l'adresse du lien. La page de la CI, elle, garde les droits d'accès de gitwebsyno.
 - Une CI annulée apparaît comme une erreur. Pour interdire la fusion sans CI réussie, exige la vérification `gitwebsyno` dans les règles de branche de GitHub.
 

@@ -209,6 +209,7 @@ def set_enabled(name, mid, on):
 
 
 def status_text(m):
+    """Fragment HTML (when() renvoie une balise <time>)."""
     if not m["last_run"]:
         return T("jamais synchronisé")
     from .web import when
@@ -242,7 +243,7 @@ def settings_box(name, act):
         st = m["last_status"]
         badge = (f'<span class="badge">{T("sortant") if m["direction"] == "push" else T("entrant")}</span>'
                  + ("" if m["enabled"] else f' <span class="badge">{T("désactivé")}</span>'))
-        status = f'<span class="{"ok" if st == "ok" else "ko" if st == "error" else "muted"}">{e(status_text(m))}</span>'
+        status = f'<span class="{"ok" if st == "ok" else "ko" if st == "error" else "muted"}">{status_text(m)}</span>'
         err = f'<div class="ko small mono" style="white-space:pre-wrap">{e(m["last_error"][-400:])}</div>' if st == "error" and m["last_error"] else ""
         every = (f' · {T("toutes les {n} min", n=m["interval_min"])}' if m["direction"] == "pull" else "")
         who = f' · {e(m["username"])}' if m["username"] else ""
@@ -317,6 +318,7 @@ def post_settings(name, f, done):
         return done(T("Miroir activé.") if not m["enabled"] else T("Miroir désactivé."))
     if do == "sync":
         enqueue(mid)
+        github_status.retry(mid)
         r = _sleep_until_done(mid)
         if r is None:
             return done(T("Synchronisation en cours."))
