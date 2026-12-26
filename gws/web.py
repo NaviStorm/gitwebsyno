@@ -90,6 +90,8 @@ header.top a.site{color:var(--fg);font-weight:600;font-size:16px;display:flex;ga
 .reactpick>div{position:absolute;z-index:5;bottom:calc(100% + 4px);left:0;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px;display:flex;gap:4px;box-shadow:0 4px 12px #0002}
 .reactpick>div .react{border:0;background:none;font-size:16px;padding:2px 4px}
 .ci{font-weight:700;text-decoration:none;display:inline-flex;gap:4px;align-items:center}.ci:hover{text-decoration:none}
+.ci-off{color:var(--muted)}.cijobs{display:flex;gap:4px 16px;flex-wrap:wrap;margin-top:8px}.cijobs a{color:var(--fg)}
+table.list tr.cur td{background:var(--hover)}.cirepos{display:flex;flex-direction:column;gap:2px;max-height:180px;overflow:auto;margin-bottom:10px}
 .ci-ok{color:#1a7f37}.ci-ko{color:#d1242f}.ci-wait{color:#9a6700}.ci-run{color:#9a6700;animation:cipulse 1s infinite alternate}
 @keyframes cipulse{from{opacity:1}to{opacity:.3}}.cilog{margin:0;padding:12px 16px;white-space:pre-wrap;max-height:70vh;overflow:auto}
 .board{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:12px;align-items:start;overflow-x:auto}
@@ -950,6 +952,7 @@ def admin_tabs(tab):
     tabs = [("users", T("Utilisateurs"), "/-/admin"), ("orgs", T("Organisations"), "/-/admin/orgs"),
             ("teams", T("Équipes"), "/-/teams"), ("mail", T("E-mails"), "/-/admin/mail"),
             ("auth", T("Connexion"), "/-/admin/auth"), ("backup", T("Sauvegarde"), "/-/admin/backup"),
+            ("runners", T("Exécuteurs"), "/-/admin/runners"),
             ("audit", T("Journal"), "/-/admin/audit")]
     links = "".join(f'<a class="{"on" if k == tab else ""}" href="{h}">{lbl}</a>' for k, lbl, h in tabs)
     return f'<div class="repohead"><h1>{ICON_GEAR} <b>{T("Administration")}</b></h1><nav class="tabs">{links}</nav></div>'

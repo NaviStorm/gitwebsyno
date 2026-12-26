@@ -26,7 +26,7 @@ Dans les trois cas, l'accès SSH DSM existant aux dépôts reste valable.
 Sur le NAS, en SSH :
 ```sh
 cd /volume1/Documents/docker/gitwebsyno
-# copier ici : server.py, le dossier gws/, Dockerfile, docker-compose.yml.modele, install-hooks.sh, README.md, MANUEL.md
+# copier ici : server.py, les dossiers gws/ et runner/, Dockerfile, docker-compose.yml.modele, install-hooks.sh, README.md, MANUEL.md
 # première installation seulement : créer ta configuration à partir du modèle, puis l'adapter
 cp docker-compose.yml.modele docker-compose.yml
 sudo docker compose up -d --build
@@ -34,7 +34,7 @@ sudo docker logs -f gitwebsyno        # Ctrl+C pour quitter
 ```
 Depuis le Mac, la copie se fait par exemple avec :
 ```sh
-scp -O -r server.py gws Dockerfile docker-compose.yml.modele install-hooks.sh README.md MANUEL.md \
+scp -O -r server.py gws runner Dockerfile docker-compose.yml.modele install-hooks.sh README.md MANUEL.md \
     UTILISATEUR@IP_DU_NAS:/volume1/Documents/docker/gitwebsyno/
 ```
 Le projet fournit `docker-compose.yml.modele` et non `docker-compose.yml` : une mise à jour n'écrase donc jamais ta configuration. Après une mise à jour, compare les deux fichiers pour reprendre les nouveaux réglages éventuels.
@@ -136,6 +136,7 @@ Avec Docker, dans `docker-compose.yml` (`environment:`). Sans Docker, en variabl
 | `HTTP_CLONE_URL` | Début des adresses HTTPS affichées, ex. `https://git.mon-nas.example`. Par défaut, l'adresse du navigateur |
 | `SECURE_COOKIES` | `1` : le cookie de connexion n'est envoyé qu'en HTTPS |
 | `MAX_PUSH_MB` | Taille maximale d'un push en HTTP (2048 Mo par défaut) |
+| `CI_FILES_MAX_MB` | Taille maximale des fichiers produits par une tâche de CI (2048 Mo par défaut) |
 | `BACKUP_DIR` | Dossier par défaut de la sauvegarde automatique (`/backup`, à monter sur un autre volume ; modifiable dans Administration → Sauvegarde) |
 | `TZ` | Fuseau horaire du conteneur, par exemple `Europe/Paris` (heure de la sauvegarde) |
 | `CLONE_URL_PREFIX` | Adresse SSH DSM historique, affichée seulement aux administrateurs |
@@ -302,7 +303,7 @@ Dépôt → Paramètres → Branches :
 - **Qui peut fusionner une PR dans une branche protégée** : tous les membres en écriture (par défaut), les propriétaires du dépôt seulement, ou **une équipe** précise.
 - **Qui peut pousser directement sur une branche protégée** : personne (par défaut, pull request obligatoire), les propriétaires, ou **une équipe**. Vaut pour les pushes HTTPS et SSH (port 2222) de gitwebsyno. Les pushes par le SSH de DSM restent refusés.
 - **Exiger une revue approuvée** : pour fusionner dans une branche protégée, il faut au moins une approbation et aucune demande de modifications en cours.
-- **Exiger que la CI réussisse** : la fusion attend une CI ✓ sur le dernier commit de la branche source (voir la section CI légère).
+- **Exiger que la CI réussisse** : la fusion attend une CI ✓ sur le dernier commit de la branche source (voir la section CI).
 
 ---
 
@@ -734,25 +735,91 @@ Onglet **Releases** d'un dépôt (et lien « N releases » au-dessus du code). U
 
 ---
 
-## 15. CI légère
-gitwebsyno peut lancer un script à chaque push et afficher le résultat **✓** (réussi) ou **✗** (échoué) à côté des commits, des branches et dans les pull requests.
+## 15. CI
+À chaque push, gitwebsyno peut lancer des tâches (compiler, tester…) et afficher **✓** ou **✗** à côté des commits, des branches et dans les pull requests. Les tâches légères tournent sur le NAS, les autres sur ton Mac ou un PC Linux, par un **exécuteur**.
 
-1. Un **administrateur** active la CI du dépôt : **Paramètres → CI**, case « Lancer `.gitwebsyno/ci.sh` à chaque push », et le délai maximal (10 minutes par défaut).
-2. Ajoute au dépôt un fichier `.gitwebsyno/ci.sh`, par exemple :
+1. Un **administrateur** active la CI du dépôt : **Paramètres → CI**, avec le délai maximal d'une tâche (10 minutes par défaut, 720 au plus) et la durée de garde des fichiers produits (30 jours par défaut).
+2. Ajoute au dépôt un fichier `.gitwebsyno/ci.ini` :
 
-```sh
-set -e
-python3 -m compileall -q .
-python3 -m unittest discover -s tests
+```ini
+[vérifier]
+script = python3 -m compileall -q .
+
+[compiler]
+machine  = linux
+script   = make all
+fichiers = build/novaos.img
+
+[tester]
+après   = compiler
+machine = linux
+délai   = 20
+script  =
+    ./tests/qemu.sh
+    ./tests/autres.sh
 ```
 
-3. Pousse : le terminal affiche `CI lancée : http://…/-/ci/12`. Le résultat apparaît dans l'onglet **CI** du dépôt (journal complet, durée, code de sortie, bouton **↻ Relancer**), devant chaque commit de la liste, sur la page du commit, dans **Branches** et dans la pull request.
+3. Pousse : le terminal affiche `CI lancée : http://…/-/ci/12`. La page montre chaque tâche, son journal en direct, sa durée et ses fichiers à télécharger, avec les boutons **Annuler** et **↻ Relancer**. La pull request affiche un résultat par tâche.
 
-- Le script est lancé avec `sh`, dans une **copie du code du commit poussé** (sans dossier `.git`), avec les variables `CI=true`, `GWS_REPO`, `GWS_BRANCH`, `GWS_SHA` et `GWS_PUSHER`. Code de sortie 0 : ✓ ; autre chose : ✗. Au-delà du délai, le script et tout ce qu'il a lancé sont arrêtés.
-- **Une exécution à la fois**, dans l'ordre des push. Le journal est gardé (200 Ko au plus). Un redémarrage de gitwebsyno marque les exécutions en cours comme interrompues.
-- Le script tourne **dans le conteneur gitwebsyno** : `sh`, `python3`, `git` et `curl` sont disponibles, pas les autres outils (Node, compilateurs…). Pour une CI plus lourde, utilise un webhook vers un vrai serveur de CI.
-- **Sécurité** : le script vient du dépôt, donc toute personne qui peut y pousser choisit ce qui s'exécute sur le NAS. C'est pourquoi seul un administrateur l'active. Le script tourne sous le compte `nobody` (sans droits), sans les variables d'environnement de gitwebsyno ; le dossier `data/` (base, clés) lui est fermé.
-- **Protection de branches** : dans **Paramètres → Branches**, la case « Exiger que la CI réussisse sur le dernier commit » bloque la fusion d'une PR dans une branche protégée tant que la CI n'est pas ✓ sur le dernier commit de la branche source.
+### Le fichier ci.ini
+Une section par tâche. Les accents et les majuscules des clés sont facultatifs. Une erreur d'écriture s'affiche au push et sur la page de la CI, avec son numéro de ligne.
+
+| Clé | En anglais | Rôle |
+|---|---|---|
+| `script` | `script` | Commandes, obligatoire. Sur plusieurs lignes, écris-les en retrait. Lancées par `sh -e` : la première commande qui échoue arrête la tâche |
+| `machine` | `runner` | Où lancer la tâche : `nas` (par défaut), `linux`, `macos`, `arm64`, `x86_64`, le nom d'un exécuteur, ou une étiquette à toi. Avec plusieurs (`linux, qemu`), l'exécuteur doit toutes les avoir |
+| `après` | `after` | Tâches qui doivent réussir avant celle-ci. Leurs fichiers sont remis à la même place. Si l'une échoue, celle-ci est ignorée |
+| `fichiers` | `files` | Fichiers à garder : chemins ou motifs (`*`, `**`, `?`), séparés par des virgules. Un dossier compte en entier. Ils sont gardés aussi quand la tâche échoue |
+| `délai` | `timeout` | Minutes avant l'arrêt forcé, dans la limite réglée par l'administrateur |
+
+- Sans `ci.ini`, l'ancien script `.gitwebsyno/ci.sh` continue de marcher comme avant, sur le NAS. Si les deux existent, seul `ci.ini` compte.
+- Chaque tâche part d'une **copie neuve du code du commit** (sans dossier `.git` ; un fichier Git LFS y est un pointeur), avec les variables `CI=true`, `GWS_REPO`, `GWS_BRANCH`, `GWS_SHA`, `GWS_PUSHER`, `GWS_JOB` et `GWS_RUN`.
+- Code de sortie 0 : ✓ ; autre chose : ✗. À la fin, tout ce que le script a laissé tourner est arrêté.
+- Le journal garde 500 000 caractères par tâche : au-delà, le milieu est retiré, le début et la fin restent.
+- **Fichiers produits** : 2 Go et 500 fichiers au plus par tâche (`CI_FILES_MAX_MB`). Ils sont dans `data/ci-files/`, s'effacent à leur date d'expiration et ne font pas partie de la sauvegarde automatique. Les liens symboliques sont ignorés. Pour garder un fichier, publie-le dans une release ou un paquet.
+
+### Tâches sur le NAS
+Elles tournent **dans le conteneur gitwebsyno**, une à la fois : `sh`, `python3`, `git` et `curl` sont disponibles, pas les compilateurs. Le script est lancé sous le compte `nobody` (sans droits), sans les variables d'environnement de gitwebsyno ; le dossier `data/` (base, clés) lui est fermé. Un redémarrage de gitwebsyno interrompt la tâche en cours sur le NAS ; celles qui attendent et celles des exécuteurs continuent.
+
+### Ajouter un exécuteur (Mac ou PC Linux)
+L'exécuteur est un petit programme Python. Il vient chercher le travail : aucun port n'est à ouvrir sur sa machine.
+
+1. **Administration → Exécuteurs → Ajouter un exécuteur** : donne-lui un nom et coche les dépôts qu'il sert. Le jeton s'affiche une seule fois, avec les commandes à copier.
+2. Sur la machine (Python 3.8 ou plus, `tar`) :
+
+```sh
+mkdir -p ~/.local/bin
+curl -fsSL https://MON-NAS/-/tools/gitwebsyno-runner -o ~/.local/bin/gitwebsyno-runner
+chmod +x ~/.local/bin/gitwebsyno-runner
+~/.local/bin/gitwebsyno-runner setup https://MON-NAS     # demande le jeton
+~/.local/bin/gitwebsyno-runner run                       # Ctrl+C pour arrêter
+```
+
+- **Démarrage automatique** : `gitwebsyno-runner service` écrit le fichier launchd (macOS) ou systemd (Linux) et affiche la commande qui l'active.
+- **Dans un conteneur** : `setup https://MON-NAS --docker IMAGE` lance chaque tâche dans un conteneur Docker neuf de cette image, qui doit contenir tes outils (compilateur, QEMU…).
+  L'exécuteur lui-même reste installé sur la machine, qui doit avoir la commande `docker`.
+- Les outils sont cherchés dans le `PATH` du terminal où tu as lancé `setup` : relance `setup` s'il change.
+- Un exécuteur fait **une tâche à la fois**. Machine éteinte : la tâche attend. Exécuteur muet pendant 3 minutes : la tâche passe en erreur, relance-la.
+- Un jeton par machine. Pour deux exécuteurs sur la même machine, crée deux jetons et donne au second un autre dossier : `gitwebsyno-runner --dir ~/.gitwebsyno-runner2 setup …`, puis `… run`.
+- **Mise à jour** : refais le `curl` ci-dessus et redémarre l'exécuteur.
+
+### L'exécuteur dans Docker (NAS, Mac ou PC)
+L'exécuteur peut aussi tourner lui-même dans un conteneur, y compris **sur le NAS**, à côté de gitwebsyno : c'est le moyen de compiler sans rien installer sur la machine. Son image est à part, avec les outils que tu choisis.
+
+1. Crée l'exécuteur dans **Administration → Exécuteurs** et copie son jeton.
+2. Copie le dossier `runner/` de gitwebsyno sur la machine (deux fichiers, rien d'autre). Dedans : `cp docker-compose.yml.modele docker-compose.yml`, puis indique l'adresse (`GWS_URL`), le jeton et les paquets Ubuntu utiles, par exemple `PAQUETS: build-essential nasm qemu-system-x86`.
+3. `sudo docker compose up -d --build`
+
+- Les tâches tournent **dans ce conteneur**, sous un compte sans droits, l'une après l'autre. Le code est effacé entre deux tâches, mais le conteneur reste le même. `--docker` (un conteneur neuf par tâche) ne marche pas depuis cet exécuteur-là.
+- Pour `machine`, un tel exécuteur compte comme `linux`, même sur un Mac. Une tâche `macos` demande l'exécuteur installé directement sur le Mac.
+- Sur un NAS modeste, compiler peut ralentir le reste : le modèle montre comment limiter la mémoire et le processeur.
+
+### Sécurité
+- Les scripts viennent du dépôt : toute personne qui peut y pousser choisit ce qui s'exécute. C'est pourquoi seul un administrateur active la CI et choisit les dépôts d'un exécuteur.
+- **Sans `--docker`, une tâche a tous les droits du compte qui a démarré l'exécuteur** (tes fichiers, tes clés SSH, le jeton de l'exécuteur). Réserve-le à tes dépôts de confiance, ou utilise `--docker`, un compte dédié ou une machine virtuelle.
+- Une PR venue d'un **fork** ne part pas sur tes machines si son auteur ne peut pas pousser dans le dépôt : relis le code, puis clique sur **↻ Relancer** pour l'autoriser.
+- Utilise l'adresse HTTPS : en HTTP, le jeton et le code circulent en clair.
+- **Protection de branches** : dans **Paramètres → Branches**, la case « Exiger que la CI réussisse sur le dernier commit » bloque la fusion d'une PR dans une branche protégée tant que toutes les tâches ne sont pas ✓ sur le dernier commit de la branche source.
 
 ---
 
@@ -941,7 +1008,9 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
 | `templates.py` | Modèles de demande (par défaut, enregistrés, fichiers du dépôt) |
-| `ci.py`, `pages_ci.py` | CI légère : exécution de `.gitwebsyno/ci.sh` au push, journal, pastilles ✓ ✗ |
+| `ci.py`, `pages_ci.py` | CI : file d'attente, tâches sur le NAS, journal, pastilles ✓ ✗ |
+| `ci_config.py`, `ci_files.py` | Lecture de `.gitwebsyno/ci.ini` ; fichiers produits par la CI |
+| `runners.py`, `tools/gitwebsyno-runner` | Exécuteurs : API et administration ; programme à installer sur l'autre machine |
 | `secretscan.py`, `pages_secrets.py` | Détection de secrets : règles, analyse des commits, page de l'historique |
 | `backup.py` | Sauvegarde automatique des dépôts et de la base |
 | `webhooks.py` | Webhooks vers Slack, Discord ou une URL |

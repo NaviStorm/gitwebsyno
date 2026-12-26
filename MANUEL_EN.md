@@ -28,7 +28,7 @@ In every case, the existing DSM SSH access to the repositories keeps working.
 On the NAS, over SSH:
 ```sh
 cd /volume1/Documents/docker/gitwebsyno
-# copy here: server.py, the gws/ folder, Dockerfile, docker-compose.yml.modele, install-hooks.sh, README.md, MANUEL.md
+# copy here: server.py, the gws/ and runner/ folders, Dockerfile, docker-compose.yml.modele, install-hooks.sh, README.md, MANUEL.md
 # first install only: create your configuration from the template, then edit it
 cp docker-compose.yml.modele docker-compose.yml
 sudo docker compose up -d --build
@@ -36,7 +36,7 @@ sudo docker logs -f gitwebsyno        # Ctrl+C to exit
 ```
 From a Mac, you can copy the files with:
 ```sh
-scp -O -r server.py gws Dockerfile docker-compose.yml.modele install-hooks.sh README.md MANUEL.md \
+scp -O -r server.py gws runner Dockerfile docker-compose.yml.modele install-hooks.sh README.md MANUEL.md \
     USER@NAS_IP:/volume1/Documents/docker/gitwebsyno/
 ```
 The project ships `docker-compose.yml.modele` (template), not `docker-compose.yml`, so an update never overwrites your configuration. After an update, compare the two files to pick up any new settings.
@@ -138,6 +138,7 @@ With Docker, in `docker-compose.yml` (`environment:`). Without Docker, as enviro
 | `HTTP_CLONE_URL` | Start of the HTTPS addresses shown, e.g. `https://git.my-nas.example`. Defaults to the browser's address |
 | `SECURE_COOKIES` | `1`: the sign-in cookie is only sent over HTTPS |
 | `MAX_PUSH_MB` | Maximum size of an HTTP push (default 2048 MB) |
+| `CI_FILES_MAX_MB` | Maximum size of the artifacts of a CI job (2048 MB by default) |
 | `BACKUP_DIR` | Default automatic backup folder (`/backup`, mount it from another volume; can be changed in Administration → Backup) |
 | `TZ` | Container time zone, for example `Europe/Paris` (backup time) |
 | `CLONE_URL_PREFIX` | Legacy DSM SSH address, shown to administrators only |
@@ -304,7 +305,7 @@ Repository → Paramètres → Branches:
 - **Who may merge a PR into a protected branch**: all members with write access (default), repository owners only, or **one specific team**.
 - **Who may push directly to a protected branch**: nobody (default, a pull request is required), owners, or **a team**. Applies to gitwebsyno's HTTPS and SSH (port 2222) pushes. Pushes through DSM's SSH are still refused.
 - **Require an approved review**: merging into a protected branch needs at least one approval and no pending change request.
-- **Require CI to pass**: merging waits for a ✓ CI on the source branch's latest commit (see the Lightweight CI section).
+- **Require CI to pass**: merging waits for a ✓ CI on the source branch's latest commit (see the CI section).
 
 ---
 
@@ -736,25 +737,91 @@ A repository's **Settings → Webhooks** (maintainers and owners): gitwebsyno se
 
 ---
 
-## 15. Lightweight CI
-gitwebsyno can run a script on every push and show the result **✓** (passed) or **✗** (failed) next to commits, branches and in pull requests.
+## 15. CI
+On every push, gitwebsyno can run jobs (build, test…) and show **✓** or **✗** next to commits, branches and in pull requests. Light jobs run on the NAS, the others on your Mac or a Linux PC, through a **runner**.
 
-1. An **administrator** enables CI for the repository: **Settings → CI**, checkbox “Run `.gitwebsyno/ci.sh` on every push”, and the time limit (10 minutes by default).
-2. Add a `.gitwebsyno/ci.sh` file to the repository, for example:
+1. An **administrator** enables CI for the repository: **Settings → CI**, with the time limit of a job (10 minutes by default, 720 at most) and how long artifacts are kept (30 days by default).
+2. Add a `.gitwebsyno/ci.ini` file to the repository:
 
-```sh
-set -e
-python3 -m compileall -q .
-python3 -m unittest discover -s tests
+```ini
+[check]
+script = python3 -m compileall -q .
+
+[build]
+runner = linux
+script = make all
+files  = build/novaos.img
+
+[test]
+after   = build
+runner  = linux
+timeout = 20
+script  =
+    ./tests/qemu.sh
+    ./tests/others.sh
 ```
 
-3. Push: the terminal shows `CI started: http://…/-/ci/12`. The result shows up in the repository's **CI** tab (full log, duration, exit code, **↻ Re-run** button), in front of each commit in the list, on the commit page, in **Branches** and in the pull request.
+3. Push: the terminal shows `CI started: http://…/-/ci/12`. The page shows each job, its live log, duration and files to download, with **Cancel** and **↻ Re-run** buttons. The pull request shows one result per job.
 
-- The script runs with `sh`, in a **copy of the pushed commit's code** (no `.git` folder), with the variables `CI=true`, `GWS_REPO`, `GWS_BRANCH`, `GWS_SHA` and `GWS_PUSHER`. Exit code 0: ✓; anything else: ✗. Past the time limit, the script and everything it started are stopped.
-- **One run at a time**, in push order. The log is kept (200 KB at most). A gitwebsyno restart marks running jobs as interrupted.
-- The script runs **inside the gitwebsyno container**: `sh`, `python3`, `git` and `curl` are available, other tools (Node, compilers…) are not. For heavier CI, use a webhook to a real CI server.
-- **Security**: the script comes from the repository, so anyone who can push to it decides what runs on the NAS. That is why only an administrator can enable it. The script runs as `nobody` (no privileges), without gitwebsyno's environment variables; the `data/` folder (database, keys) is closed to it.
-- **Branch protection**: in **Settings → Branches**, the checkbox “Require CI to pass on the latest commit” blocks merging a PR into a protected branch until CI is ✓ on the source branch's latest commit.
+### The ci.ini file
+One section per job. Accents and capitals in keys are optional. A mistake is reported on push and on the CI page, with its line number.
+
+| Key | In French | Purpose |
+|---|---|---|
+| `script` | `script` | Commands, required. For several lines, indent them. Run with `sh -e`: the first failing command stops the job |
+| `runner` | `machine` | Where to run the job: `nas` (default), `linux`, `macos`, `arm64`, `x86_64`, a runner's name, or a label of yours. With several (`linux, qemu`), the runner must have them all |
+| `after` | `après` | Jobs that must succeed before this one. Their files are put back in the same place. If one fails, this job is skipped |
+| `files` | `fichiers` | Files to keep: paths or patterns (`*`, `**`, `?`), separated by commas. A folder counts as a whole. They are also kept when the job fails |
+| `timeout` | `délai` | Minutes before a forced stop, within the administrator's limit |
+
+- Without `ci.ini`, the former `.gitwebsyno/ci.sh` script keeps working as before, on the NAS. If both exist, only `ci.ini` counts.
+- Each job starts from a **fresh copy of the commit's code** (no `.git` folder; a Git LFS file is a pointer there), with the variables `CI=true`, `GWS_REPO`, `GWS_BRANCH`, `GWS_SHA`, `GWS_PUSHER`, `GWS_JOB` and `GWS_RUN`.
+- Exit code 0: ✓; anything else: ✗. At the end, everything the script left running is stopped.
+- The log keeps 500,000 characters per job: beyond that the middle is removed, the beginning and the end remain.
+- **Artifacts**: 2 GB and 500 files at most per job (`CI_FILES_MAX_MB`). They live in `data/ci-files/`, are deleted on their expiry date and are not part of the automatic backup. Symbolic links are ignored. To keep a file, publish it in a release or a package.
+
+### Jobs on the NAS
+They run **inside the gitwebsyno container**, one at a time: `sh`, `python3`, `git` and `curl` are available, compilers are not. The script runs as `nobody` (no privileges), without gitwebsyno's environment variables; the `data/` folder (database, keys) is closed to it. A gitwebsyno restart interrupts the job running on the NAS; waiting jobs and runners' jobs go on.
+
+### Adding a runner (Mac or Linux PC)
+The runner is a small Python program. It fetches its work: no port needs to be opened on its machine.
+
+1. **Administration → Runners → Add a runner**: give it a name and tick the repositories it serves. The token is shown only once, with the commands to copy.
+2. On the machine (Python 3.8 or later, `tar`):
+
+```sh
+mkdir -p ~/.local/bin
+curl -fsSL https://MY-NAS/-/tools/gitwebsyno-runner -o ~/.local/bin/gitwebsyno-runner
+chmod +x ~/.local/bin/gitwebsyno-runner
+~/.local/bin/gitwebsyno-runner setup https://MY-NAS     # asks for the token
+~/.local/bin/gitwebsyno-runner run                      # Ctrl+C to stop
+```
+
+- **Automatic startup**: `gitwebsyno-runner service` writes the launchd (macOS) or systemd (Linux) file and prints the command that enables it.
+- **In a container**: `setup https://MY-NAS --docker IMAGE` runs each job in a new Docker container of that image, which must contain your tools (compiler, QEMU…).
+  The runner itself stays installed on the machine, which must have the `docker` command.
+- Tools are looked up in the `PATH` of the terminal where you ran `setup`: run `setup` again if it changes.
+- A runner does **one job at a time**. Machine off: the job waits. Runner silent for 3 minutes: the job ends in error, re-run it.
+- One token per machine. For two runners on the same machine, create two tokens and give the second another folder: `gitwebsyno-runner --dir ~/.gitwebsyno-runner2 setup …`, then `… run`.
+- **Updating**: run the `curl` above again and restart the runner.
+
+### The runner in Docker (NAS, Mac or PC)
+The runner can also run in a container itself, including **on the NAS**, next to gitwebsyno: this is how to compile without installing anything on the machine. It has its own image, with the tools you choose.
+
+1. Create the runner in **Administration → Runners** and copy its token.
+2. Copy gitwebsyno's `runner/` folder to the machine (two files, nothing else). In it: `cp docker-compose.yml.modele docker-compose.yml`, then set the address (`GWS_URL`), the token and the Ubuntu packages you need, for example `PAQUETS: build-essential nasm qemu-system-x86`.
+3. `sudo docker compose up -d --build`
+
+- Jobs run **inside this container**, under an unprivileged account, one after another. The code is erased between jobs, but the container stays the same. `--docker` (a new container per job) does not work from this runner.
+- For `runner`, it counts as `linux`, even on a Mac. A `macos` job needs the runner installed directly on the Mac.
+- On a modest NAS, compiling may slow everything else down: the template shows how to limit memory and CPU.
+
+### Security
+- The scripts come from the repository: anyone who can push to it decides what runs. That is why only an administrator enables CI and picks a runner's repositories.
+- **Without `--docker`, a job has all the rights of the account that started the runner** (your files, your SSH keys, the runner's token). Keep it for repositories you trust, or use `--docker`, a dedicated account or a virtual machine.
+- A PR coming from a **fork** is not sent to your machines if its author cannot push to the repository: review the code, then click **↻ Re-run** to allow it.
+- Use the HTTPS address: over HTTP, the token and the code travel unencrypted.
+- **Branch protection**: in **Settings → Branches**, the checkbox “Require CI to pass on the latest commit” blocks merging a PR into a protected branch until every job is ✓ on the source branch's latest commit.
 
 ---
 
@@ -943,7 +1010,9 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `prs.py` | Pull requests, merging, API called by the hooks |
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
 | `templates.py` | Issue templates (default, saved, repository files) |
-| `ci.py`, `pages_ci.py` | Lightweight CI: runs `.gitwebsyno/ci.sh` on push, log, ✓ ✗ badges |
+| `ci.py`, `pages_ci.py` | CI: queue, jobs on the NAS, log, ✓ ✗ badges |
+| `ci_config.py`, `ci_files.py` | Reading `.gitwebsyno/ci.ini`; CI artifacts |
+| `runners.py`, `tools/gitwebsyno-runner` | Runners: API and administration; program to install on the other machine |
 | `secretscan.py`, `pages_secrets.py` | Secret detection: rules, commit scan, history page |
 | `backup.py` | Automatic backup of repositories and database |
 | `webhooks.py` | Webhooks to Slack, Discord or any URL |

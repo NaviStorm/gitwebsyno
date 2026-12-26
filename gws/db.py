@@ -311,6 +311,50 @@ CREATE TABLE IF NOT EXISTS ci_runs(
   exit_code INTEGER,
   log TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ci_runs_repo_sha ON ci_runs(repo, sha);
+CREATE TABLE IF NOT EXISTS ci_jobs(
+  id INTEGER PRIMARY KEY,
+  run_id INTEGER NOT NULL REFERENCES ci_runs(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  machine TEXT NOT NULL,
+  script TEXT NOT NULL,
+  after TEXT NOT NULL DEFAULT '[]',
+  files TEXT NOT NULL DEFAULT '[]',
+  timeout INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'queued',
+  runner_id INTEGER,
+  runner TEXT NOT NULL DEFAULT '',
+  started TEXT,
+  finished TEXT,
+  exit_code INTEGER,
+  seen REAL NOT NULL DEFAULT 0,
+  log TEXT NOT NULL DEFAULT '',
+  log_bytes INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ci_jobs_run ON ci_jobs(run_id);
+CREATE INDEX IF NOT EXISTS ci_jobs_state ON ci_jobs(state);
+CREATE TABLE IF NOT EXISTS ci_files(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL REFERENCES ci_jobs(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  executable INTEGER NOT NULL DEFAULT 0,
+  created TEXT NOT NULL,
+  expires TEXT NOT NULL,
+  UNIQUE(job_id, path));
+CREATE TABLE IF NOT EXISTS ci_runners(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  token TEXT NOT NULL UNIQUE,
+  labels TEXT NOT NULL DEFAULT '',
+  system TEXT NOT NULL DEFAULT '',
+  host TEXT NOT NULL DEFAULT '',
+  version TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  last_seen TEXT);
+CREATE TABLE IF NOT EXISTS ci_runner_repos(
+  runner_id INTEGER NOT NULL REFERENCES ci_runners(id) ON DELETE CASCADE,
+  repo TEXT NOT NULL,
+  PRIMARY KEY(runner_id, repo));
 CREATE TABLE IF NOT EXISTS secret_scans(
   repo TEXT PRIMARY KEY,
   state TEXT NOT NULL,

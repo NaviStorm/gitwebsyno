@@ -10,7 +10,7 @@ from .db import _db_write, db, now_iso
 from .gitrepo import (
     branch_sha, default_branch, find_repos, fix_ownership, gconf, git, hook_status, install_hooks,
     ci_required, is_archived, merge_rule, push_rule, read_only_notice, review_required, refs, repo_description, repo_lock, repo_writable)
-from .ci import enabled as ci_enabled, SCRIPT as CI_SCRIPT, timeout_min as ci_timeout
+from .ci import CONFIG as CI_CONFIG, enabled as ci_enabled, keep_days as ci_keep, MAX_TIMEOUT as CI_MAX, SCRIPT as CI_SCRIPT, timeout_min as ci_timeout
 from .templates import db_templates, defaults_disabled, file_templates
 from .pages_issues import clean_labels
 from .webhooks import EVENTS as WH_EVENTS, hooks_of, KINDS as WH_KINDS, test_hook, URL_RE as WH_URL, valid_lang as wh_lang
@@ -173,13 +173,16 @@ def page_settings(name, repo, q):
     on = ci_enabled(repo)
     if acc().admin:
         ci_inner = (f'<label><input type="checkbox" name="enabled" value="1"{" checked" if on else ""}{dis}> '
-                    + T("Lancer {script} à chaque push", script=f'<span class="mono">{CI_SCRIPT}</span>') + '</label>'
+                    + T("Lancer la CI à chaque push ({config} ou {script})", config=f'<span class="mono">{CI_CONFIG}</span>',
+                        script=f'<span class="mono">{CI_SCRIPT}</span>') + '</label>'
                     f'<label class="lbl">{T("Délai maximal (minutes)")}</label>'
-                    f'<input type="number" name="timeout" min="1" max="120" value="{ci_timeout(repo)}"{dis}>'
-                    f'<p class="muted small">{T("Le script vient du dépôt : toute personne qui peut y pousser choisit ce qui s’exécute sur le NAS. Il tourne dans le conteneur, sous un compte sans droits, dans une copie du code.")}</p>'
+                    f'<input type="number" name="timeout" min="1" max="{CI_MAX}" value="{ci_timeout(repo)}"{dis}>'
+                    f'<label class="lbl">{T("Garder les fichiers produits (jours)")}</label>'
+                    f'<input type="number" name="keep" min="1" max="365" value="{ci_keep(repo)}"{dis}>'
+                    f'<p class="muted small">{T("Les scripts viennent du dépôt : toute personne qui peut y pousser choisit ce qui s’exécute. Sur le NAS, ils tournent dans le conteneur, sous un compte sans droits, dans une copie du code. Pour les lancer sur une autre machine, ajoutez-la dans Administration → Exécuteurs.")}</p>'
                     f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
     else:
-        ci_inner = (f'<p>{T("CI activée : chaque push lance {script}.", script=f"<span class=mono>{CI_SCRIPT}</span>") if on else T("CI désactivée. Seul un administrateur peut l’activer.")}</p>')
+        ci_inner = (f'<p>{T("CI activée : chaque push lance {config} ou {script}.", config=f"<span class=mono>{CI_CONFIG}</span>", script=f"<span class=mono>{CI_SCRIPT}</span>") if on else T("CI désactivée. Seul un administrateur peut l’activer.")}</p>')
     body += section("ci", "CI", ci_inner)
     body += section("wiki", "Wiki",
                     f'<label><input type="checkbox" name="enabled" value="1"{" checked" if wiki_enabled(repo) else ""}{dis}> '
@@ -525,8 +528,11 @@ def post_settings(name, repo, f):
                 else:
                     git(repo, "config", "--unset", "gitwebsyno.ci", check=False)
                 t = f.get("timeout", "")
-                if t.isdigit() and 1 <= int(t) <= 120:
+                if t.isdigit() and 1 <= int(t) <= CI_MAX:
                     git(repo, "config", "gitwebsyno.citimeout", t)
+                k = f.get("keep", "")
+                if k.isdigit() and 1 <= int(k) <= 365:
+                    git(repo, "config", "gitwebsyno.cikeep", k)
                 with _db_write, db() as con:
                     audit(con, "a activé la CI de {repo}" if f.get("enabled") else "a désactivé la CI de {repo}", repo=name)
                 return done(T("Réglages de la CI enregistrés."))
