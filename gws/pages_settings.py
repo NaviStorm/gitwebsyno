@@ -10,6 +10,7 @@ from .db import _db_write, db, now_iso
 from .gitrepo import (
     branch_sha, default_branch, find_repos, fix_ownership, gconf, git, hook_status, install_hooks,
     ci_required, is_archived, merge_rule, push_rule, read_only_notice, review_required, refs, repo_description, repo_lock, repo_writable)
+from .branches import delete_after_merge, pull_mirror
 from .ci import CONFIG as CI_CONFIG, enabled as ci_enabled, keep_days as ci_keep, MAX_TIMEOUT as CI_MAX, SCRIPT as CI_SCRIPT, timeout_min as ci_timeout
 from .templates import db_templates, defaults_disabled, file_templates
 from .pages_issues import clean_labels
@@ -26,7 +27,9 @@ from .runners import post_repo as post_runners, repo_box as runners_box
 from .pages_discussions import enabled as discussions_enabled
 from .wiki import enabled as wiki_enabled
 from .mirrors import post_settings as post_mirrors, settings_box as mirrors_box
+from .github_import import post_settings as post_import, settings_box as import_box
 from .lfs import post_settings as post_lfs, settings_box as lfs_box
+from .deps import post_settings as post_deps, settings_inner as deps_inner
 from .sitepages import post_settings as post_pages, settings_inner as pages_inner
 from .settings_menu import ADMIN_PAGES, section_url, settings_page
 from .web import (
@@ -159,6 +162,12 @@ def _branches(name, repo, c):
                     + (f' <span class="ko small">{T("(sans effet : la CI de ce dépôt est désactivée)")}</span>' if queue_on(repo) and not ci_enabled(repo) else "")
                     + f'<p></p><label><input type="checkbox" name="deny_ff" value="1"{" checked" if noff else ""}{c.dis}> '
                     f'{T("Interdire les force-push (sur tout le dépôt)")}</label>'
+                    f'<p></p><label><input type="checkbox" name="delete_merged" value="1"{" checked" if delete_after_merge(repo) else ""}{c.dis}> '
+                    f'{T("Supprimer la branche source après la fusion d’une PR")}</label>'
+                    f'<p class="muted small" style="margin-top:4px">{T("Coche d’avance la case de la page de la PR, et vaut pour une fusion par l’API. Une branche protégée ou utilisée par une autre PR ouverte est toujours gardée.")}'
+                    + (f' {T("Ce dépôt est recopié d’un autre serveur (miroir entrant) : une branche supprimée ici revient à la synchronisation suivante.")}'
+                       if pull_mirror(name) else "")
+                    + f'<br><a href="{url(name, "branches/merged")}">{T("Voir et supprimer les branches déjà fusionnées")}</a></p>'
                     f'<div class="bar"><span class="grow"></span><button class="btn green"{c.dis}>{T("Enregistrer")}</button></div>')
 
 
@@ -281,8 +290,10 @@ PAGES = {
     "templates": lambda name, repo, c: templates_box(name, repo, c.act),
     "webhooks": lambda name, repo, c: webhooks_box(name, c.act),
     "mirrors": lambda name, repo, c: mirrors_box(name, c.act),
+    "import": lambda name, repo, c: import_box(name, c.act, c.is_owner),
     "lfs": lambda name, repo, c: lfs_box(name, repo, c.act),
     "secrets": lambda name, repo, c: secrets_box(name, repo, c.act),
+    "deps": lambda name, repo, c: c.section("deps", T("Alertes sur les dépendances"), deps_inner(name)),
     "runners": lambda name, repo, c: runners_box(name, c.act),
     "pages": lambda name, repo, c: c.section("pages", T("Pages statiques"), pages_inner(name, repo, c.is_owner, c.dis)),
 }
@@ -504,8 +515,12 @@ def post_settings(name, repo, f):
         return post_webhooks(name, f, done)
     if sec == "mirrors":
         return post_mirrors(name, f, done)
+    if sec == "import":
+        return post_import(name, repo, f, is_owner, done)
     if sec == "lfs":
         return post_lfs(name, f, done)
+    if sec == "deps":
+        return post_deps(name, f, done)
     if sec == "pages":
         return post_pages(name, repo, f, is_owner, done)
     if sec == "deploy":
@@ -589,6 +604,7 @@ def post_settings(name, repo, f):
                     with _db_write, db() as con:
                         audit(con, "a activé la file de fusion de {repo}" if f.get("merge_queue") else "a désactivé la file de fusion de {repo}",
                               repo=name)
+                git(repo, "config", "gitwebsyno.deletemerged", "true" if f.get("delete_merged") else "false")
                 if f.get("deny_ff"):
                     git(repo, "config", "receive.denyNonFastForwards", "true")
                 else:

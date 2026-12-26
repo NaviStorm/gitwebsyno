@@ -226,7 +226,7 @@ def ep_issue(name, repo, q, f, n):
     i = issue_get(name, int(n))
     with db() as con:
         evs = [dict(r) for r in con.execute(
-            "SELECT id, kind, author, body, created FROM issue_events WHERE issue_id=? AND deleted IS NULL ORDER BY id",
+            "SELECT id, kind, author, body, created FROM issue_events WHERE issue_id=? AND deleted IS NULL ORDER BY created, id",
             (i["id"],))]
     return issue_json(name, i) | {"comments": [{"id": x["id"], "author": x["author"], "body": x["body"], "created": x["created"]}
                                                for x in evs if x["kind"] == "comment"],
@@ -296,6 +296,7 @@ def ep_pull_comment(name, repo, q, f, n):
 
 def ep_pull_merge(name, repo, q, f, n):
     from .pages_pulls import post_pull_action
+    from .branches import delete_after_merge
     from .prs import pr_get
     need_repo(name, WRITE)
     _need_write()
@@ -304,19 +305,22 @@ def ep_pull_merge(name, repo, q, f, n):
     method = f.get("method", "merge")
     if method not in ("merge", "squash", "rebase"):
         raise ApiError(400, T("method doit valoir merge, squash ou rebase."))
-    _via(post_pull_action, name, repo, int(n), "merge",
-         {"method": method, "delete_branch": "1" if str(f.get("delete_branch", "")).lower() in ("1", "true") else ""})
+    delete = str(f.get("delete_branch", "")).lower()
+    delete = delete in ("1", "true") if delete else delete_after_merge(repo, unset=False)
+    _via(post_pull_action, name, repo, int(n), "merge", {"method": method, "delete_branch": "1" if delete else ""})
     return ep_pull(name, repo, q, f, n)
 
 
 def ep_pull_queue(name, repo, q, f, n):
+    from .branches import delete_after_merge
     from .pages_pulls import post_pull_action
     need_repo(name, WRITE)
     _need_write()
     leave = str(f.get("remove", "")).lower() in ("1", "true")
+    delete = str(f.get("delete_branch", "")).lower()
+    delete = delete in ("1", "true") if delete else delete_after_merge(repo, unset=False)
     _via(post_pull_action, name, repo, int(n), "queue",
-         {"do": "remove" if leave else "add", "method": f.get("method", "merge"),
-          "delete_branch": "1" if str(f.get("delete_branch", "")).lower() in ("1", "true") else ""})
+         {"do": "remove" if leave else "add", "method": f.get("method", "merge"), "delete_branch": "1" if delete else ""})
     return ep_pull(name, repo, q, f, n)
 
 

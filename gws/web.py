@@ -55,6 +55,8 @@ ICON_FILE = '<svg class="ico" viewBox="0 0 16 16"><path d="M2 1.75C2 .78 2.78 0 
 ICON_REPO = '<svg class="ico" viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.71.75.75 0 0 1-1.06 1.06A2.49 2.49 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.71A2.49 2.49 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.09a.25.25 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg>'
 ICON_BRANCH = '<svg class="ico" viewBox="0 0 16 16"><path d="M9.5 3.25a2.25 2.25 0 1 1 3 2.12V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.13a2.25 2.25 0 1 1-1.5 0V5.37a2.25 2.25 0 1 1 1.5 0v1.66A2.49 2.49 0 0 1 6 7h4a1 1 0 0 0 1-1v-.63A2.25 2.25 0 0 1 9.5 3.25Zm-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Zm8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z"/></svg>'
 ICON_TAG = '<svg class="ico" viewBox="0 0 16 16"><path d="M1 7.78V2.75C1 1.78 1.78 1 2.75 1h5.03c.46 0 .91.18 1.24.51l6.25 6.25a1.75 1.75 0 0 1 0 2.48l-5.03 5.03a1.75 1.75 0 0 1-2.48 0L1.51 9.02A1.75 1.75 0 0 1 1 7.78Zm1.5 0c0 .07.03.13.07.18l6.25 6.25c.1.1.26.1.36 0l5.03-5.03a.25.25 0 0 0 0-.36L7.96 2.57a.25.25 0 0 0-.18-.07H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"/></svg>'
+ICON_PACKAGE = ('<svg class="ico" viewBox="0 0 16 16"><path fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linejoin="round" '
+                'd="M8 1.3 14 4.5v7L8 14.7 2 11.5v-7ZM2.2 4.6 8 7.8l5.8-3.2M8 7.8v6.7"/></svg>')
 ICON_RELEASE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8.75 1.75V5H12a.75.75 0 0 1 .53 1.28l-4 4a.75.75 0 0 1-1.06 0l-4-4A.75.75 0 0 1 4 5h3.25V1.75a.75.75 0 0 1 1.5 0ZM2.75 12.5h10.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5Z"/></svg>')
 ICON_DISCUSSION = ('<svg class="ico" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" '
                    'd="M1.75 1.75h8.5v6.5h-5l-2 2v-2h-1.5ZM12.5 5.75h1.75v6.5h-1.5v2l-2-2h-4v-1.5"/></svg>')
@@ -133,6 +135,7 @@ table.list{width:100%;border-collapse:collapse}
 table.list td{padding:8px 16px;border-top:1px solid var(--border);vertical-align:middle}
 table.list tr:first-child td{border-top:0}
 table.list tr:hover td{background:var(--hover)}
+@media(max-width:700px){table.deps td{display:block;text-align:left;white-space:normal;overflow-wrap:anywhere}table.deps td+td{border-top:0;padding-top:0}}
 table.list td.n{display:flex;gap:8px;align-items:center}
 .muted{color:var(--muted)}.right{text-align:right;white-space:nowrap}
 .empty{padding:24px;text-align:center;color:var(--muted)}
@@ -161,6 +164,7 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .menu.mright .mbox{left:auto;right:0}.mbox>input{width:100%;margin-bottom:6px}.mlist{max-height:300px;overflow:auto}
 .mlist a{display:block;padding:6px 8px 6px 26px;border-radius:6px;color:var(--fg);overflow-wrap:anywhere;position:relative}.mlist a:hover{background:var(--hover);text-decoration:none}
 .mlist a.on{font-weight:600}.mlist a.on:before{content:"✓";position:absolute;left:8px}.mlist [hidden]{display:none}
+.mcommit{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}.mcommit input{flex:1;min-width:0}
 .mhead{padding:6px 8px 2px;font-size:12px;font-weight:600;color:var(--muted)}
 .mdates{border-top:1px solid var(--border);margin-top:6px;padding:8px 8px 0;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
 .mdates input{color-scheme:light dark;width:100%;background:var(--bg2);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font:inherit}
@@ -277,6 +281,8 @@ h3.addc{font-size:16px;margin:24px 0 8px}.newcomment .box{margin-bottom:8px}.new
 .wikiside ul{list-style:none;margin:0;padding:6px 0}.wikiside li a{display:block;padding:4px 16px}
 .wikiside li.on a{font-weight:600;background:var(--bg2)}.wikiside{margin-bottom:12px}
 @media (max-width:900px){.issue-grid{grid-template-columns:minmax(0,1fr)}.imain .chead{flex-wrap:wrap}}
+.snipvis{display:flex;padding:4px 0}.snipvis input{margin:0}.snippeople{display:flex;gap:6px 18px;flex-wrap:wrap;margin:10px 0 0 24px}.snippeople[hidden]{display:none}
+#snippublic{margin:12px 0 0}.snipfile textarea{border-radius:0}.sniphead .grow{flex:1}.snipdel[hidden]{display:none}
 .dgrid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}.dcat{font-size:18px}
 @media (max-width:900px){.dgrid{grid-template-columns:minmax(0,1fr)}.dgrid .wikiside{margin-bottom:0}}
 .answer>.comment{border-color:var(--accent)}.answerbar{display:flex;gap:10px;align-items:center;padding:0 16px 12px}
@@ -692,6 +698,7 @@ def user_menu():
     items = []
     if acc().create_targets():
         items.append(f'<a href="/-/new" title="{T("Nouveau dépôt")}">＋ {T("Nouveau dépôt")}</a>')
+    items.append(f'<a href="/-/snippets">{ICON_CODE} {T("Extraits")}</a>')
     items.append(f'<a href="/-/teams">{ICON_TEAM} {T("Équipes")}</a>')
     if u["is_admin"]:
         items.append(f'<a href="/-/admin">{ICON_GEAR} {T("Administration")}</a>')
@@ -715,6 +722,7 @@ def repo_header(name, tab, ref=None):
             ("discussions", T("Discussions"), url(name, "discussions"), ICON_DISCUSSION),
             ("wiki", "Wiki", url(name, "wiki"), ICON_BOOK),
             ("ci", "CI", url(name, "ci"), ICON_CI),
+            ("deps", T("Dépendances"), url(name, "deps"), ICON_PACKAGE),
             ("settings", T("Paramètres"), url(name, "settings"), ICON_GEAR)]
     lvl = acc().repo(name)
     if lvl < 2.5:  # Paramètres : Mainteneur ou Propriétaire
@@ -728,7 +736,11 @@ def repo_header(name, tab, ref=None):
         tabs = [t for t in tabs if t[0] != "wiki"]
     if repo_path and gconf(repo_path, "gitwebsyno.discussions").lower() == "false":
         tabs = [t for t in tabs if t[0] != "discussions"]
-    counts = {}
+    from .deps import tab_count
+    alerts = tab_count(name) if lvl >= 2 else None  # Développeur
+    if alerts is None and tab != "deps":
+        tabs = [t for t in tabs if t[0] != "deps"]
+    counts = {"deps": alerts}
     try:
         counts["pulls"] = pr_counts(name)[0]
         with db() as con:

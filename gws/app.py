@@ -25,7 +25,7 @@ from .prs import api_create_pr, api_install_hooks, api_push, pr_list, pr_url
 from .web import page_error, safe_next
 from .wiki import page_wiki, post_wiki
 from .passkeys import post_login_passkey
-from . import extauth, packages, restapi, sitepages
+from . import extauth, packages, pages_snippets, restapi, sitepages
 from .mirrors import tick as mirrors_tick
 from .stats import page_stats
 from .devicelogin import api_code as api_device_code, api_token as api_device_token, page_device, page_tool, post_device
@@ -37,8 +37,10 @@ from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_ac
 from .pages_discussions import page_discussion, page_discussion_new, page_discussions, post_discussion_action, post_discussion_new
 from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action, post_pull_new
 from .pages_code import (
-    page_blame, page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
+    page_blame, page_blob, page_branches, page_commit, page_commits, page_merged_branches,
+    page_raw, page_tags, page_tree, post_merged_branches)
 from .pages_settings import page_settings, post_settings
+from .pages_compare import page_compare
 from .pages_search import page_search
 from .pages_board import page_board
 from .pages_help import CI as HELP_CI, page_help_ci
@@ -49,7 +51,9 @@ from .ci import recover as ci_recover, tick as ci_tick
 from . import runners
 from .secretscan import api_secret_scan
 from .pages_secrets import page_secrets, post_secrets, recover as secrets_recover
+from .github_import import recover as import_recover
 from .backup import tick as backup_tick
+from .deps import page_deps, post_deps, recover as deps_recover, tick as deps_tick
 from .pages_releases import page_archive, page_release_form, page_releases, post_release
 from .pages_orgs import (
     page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_global_teams, post_org)
@@ -137,6 +141,9 @@ def route(raw_path):
         if site:
             return site
     if not REQ.user:
+        public = pages_snippets.public_get(path)
+        if public:
+            return public
         if path.startswith("/api/"):
             raise AuthRequired()
         if not user_count():
@@ -164,6 +171,8 @@ def route(raw_path):
                  "admin/backup": page_admin_backup, "admin/runners": runners.page_admin_runners}
         if sub in pages:
             return html_ok(pages[sub](q))
+        if sub == "snippets" or sub.startswith("snippets/"):
+            return pages_snippets.route_get(sub[9:], q)
         if sub == "search":
             return html_ok(page_search(q))
         if sub == "notifications":
@@ -229,6 +238,8 @@ def route(raw_path):
         return html_ok(packages.page_packages(name, repo, q))
     if action == "secrets" and not arg:
         return html_ok(page_secrets(name, repo, q))
+    if action == "deps" and not arg:
+        return html_ok(page_deps(name, repo, q))
     if action == "stats" and not arg:
         return html_ok(page_stats(name, repo, q))
     if action == "fork" and not arg:
@@ -251,6 +262,8 @@ def route(raw_path):
         return 200, HTML, page_discussion(name, repo, pr_number(arg), q), {}
     if action == "pull" and arg:
         return 200, HTML, page_pull(name, repo, pr_number(arg), q), {}
+    if action == "branches" and arg == "merged":
+        return html_ok(page_merged_branches(name, repo, q))
     if action in handlers and not arg:
         return 200, HTML, handlers[action](name, repo, q), {}
     raise NotFound(T("Page introuvable"))
@@ -306,6 +319,8 @@ def route_post(raw_path, form):
             return post_new_repo(f)
         if sub == "profile":
             return post_profile(f)
+        if sub.startswith("snippets/"):
+            return pages_snippets.route_post(sub[9:], form)
         if sub == "notifications":
             return post_notifications(f)
         if sub == "device":
@@ -334,6 +349,8 @@ def route_post(raw_path, form):
     if action == "pull" and "/" in arg:
         num, _, sub = arg.partition("/")
         return post_pull_action(name, repo, pr_number(num), sub, f)
+    if action == "branches" and arg == "merged":
+        return post_merged_branches(name, repo, form)
     if action == "settings" and not arg:
         return post_settings(name, repo, f)
     if action == "edit" and not arg:
@@ -342,6 +359,8 @@ def route_post(raw_path, form):
         return post_wiki(name, repo, f)
     if action == "secrets" and not arg:
         return post_secrets(name, repo, f)
+    if action == "deps" and not arg:
+        return post_deps(name, repo, f)
     if action == "packages" and not arg:
         return packages.post_packages(name, repo, f)
     if action == "fork" and not arg:
@@ -522,6 +541,8 @@ def main():
     mergequeue.recover()  # avant la CI : elle passe en erreur les tâches interrompues
     ci_recover()
     secrets_recover()
+    deps_recover()
+    import_recover()
     write_hook_secret_file()
     print(f"{len(find_repos(True))} dépôt(s) trouvé(s), {len(namespaces(True)[0])} organisation(s)", flush=True)
     if not user_count():
@@ -536,6 +557,7 @@ def main():
                 backup_tick()
                 mirrors_tick()
                 ci_tick()
+                deps_tick()
                 trim_memory()
                 if sshd["p"] is not None and sshd["p"].poll() is not None:
                     print("SSH intégré arrêté : redémarrage.", flush=True)

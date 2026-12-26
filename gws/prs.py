@@ -16,6 +16,7 @@ from .mail import notify_pr
 from .keywords import push_issue, scan_merge, scan_push
 from .webhooks import fire_push
 from .ci import enqueue as ci_enqueue
+from .branches import can_delete_source
 
 
 def pr_list(repo_name, state="open"):
@@ -72,7 +73,7 @@ def pr_open_for(repo_name, source, target=None):
 
 def pr_events(pr_id):
     with db() as con:
-        return [dict(r) for r in con.execute("SELECT * FROM events WHERE pr_id=? ORDER BY id", (pr_id,))]
+        return [dict(r) for r in con.execute("SELECT * FROM events WHERE pr_id=? ORDER BY created, id", (pr_id,))]
 
 
 def pr_event(pr_id, kind, author="", body="", notify_to=()):
@@ -138,8 +139,8 @@ def pr_shas(repo, pr):
     """(base, head) du diff de la PR, ou (None, None)."""
     if pr["state"] == "open":
         t, s = branch_sha(repo, pr["target"]), branch_sha(repo, pr["source"])
-        if not (t and s):
-            return None, None
+        if not (t and s):  # PR importée de GitHub dont la branche n'est pas ici (fork)
+            return (pr["base_sha"], pr["head_sha"]) if pr["base_sha"] and pr["head_sha"] and obj_exists(repo, pr["head_sha"]) else (None, None)
         base = git(repo, "merge-base", t, s, check=False).strip() or t
         return base, s
     if pr["base_sha"] and pr["head_sha"] and obj_exists(repo, pr["head_sha"]):
@@ -271,8 +272,9 @@ def do_merge(name, repo, pr, method, who, delete_branch=False, tested=None):
             new = tested[2] if tested else build_merge(repo, pr, tsha, ssha, method, who)
             git(repo, "update-ref", "-m", f"gitwebsyno: PR #{pr['number']}",
                 f"refs/heads/{pr['target']}", new, tsha)
+            delete_branch = delete_branch and can_delete_source(name, repo, pr)
             if delete_branch:
-                git(repo, "update-ref", "-d", f"refs/heads/{pr['source']}", ssha, check=False)
+                git(repo, "update-ref", "--no-deref", "-d", f"refs/heads/{pr['source']}", ssha, check=False)
         finally:
             fix_ownership(repo)
         mark_merged(repo, pr, who, new, ssha, tsha)

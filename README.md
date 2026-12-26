@@ -13,18 +13,21 @@ Sans dépendance Python : la bibliothèque standard et `git` suffisent (plus `op
 Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 
 ### Fonctions
-- **Code** : arborescence, fichiers avec coloration, README, commits, branches, tags, comparaison, diff unifié ou côte à côte.
+- **Code** : arborescence, fichiers avec coloration, README, commits, branches, tags, comparaison de branches, tags ou commits, diff unifié ou côte à côte.
 - **Pull requests** : création dans le navigateur ou au push (`git push -o pr.title="…"`), commentaires Markdown, brouillons, revues demandées à une personne ou à une équipe, fusion (commit de fusion, squash, avance rapide), détection des conflits.
 - **Releases** : notes de version (générées à partir des PR et des commits si on le souhaite) et archives zip / tar.gz liées aux tags.
 - **Sauvegarde automatique** quotidienne des dépôts (`git bundle`) et de la base vers un autre volume, avec rotation.
 - **CI** : plusieurs tâches par push (`.gitwebsyno/ci.ini`), sur le NAS ou sur un Mac ou un PC Linux par un exécuteur, journal en direct, fichiers produits à télécharger, tâches planifiées, variables secrètes réservées aux branches protégées, ✓ ou ✗ sur les commits, branches et PR, fusion bloquée si la CI échoue (option).
 - **Détection de secrets** : un push qui contient une clé privée, un jeton ou un mot de passe quasi certain est refusé ; analyse de l'historique pour les administrateurs.
+- **Alertes sur les dépendances vulnérables** (à activer par dépôt) : les versions des fichiers de verrouillage sont comparées à la base publique OSV.
 - **Webhooks** vers Slack, Discord ou une URL (JSON signé) : push, demandes, pull requests, releases.
+- **Import depuis GitHub** : demandes et pull requests avec commentaires, étiquettes, auteurs et dates ; relançable sans doublon.
 - **Recherche** : code de la branche par défaut, demandes, pull requests et commits, dans tous les dépôts ou dans un seul.
 - **Comptes** : connexion, jetons d'accès (avec date d'expiration), clés SSH, administrateur initial, commande `reset-admin`.
 - **Organisations** : un dossier sous `/volume1/git` = une organisation (`novaos/app.git` → `/novaos/app`). Les dépôts de la racine et les espaces personnels fonctionnent aussi.
 - **Demandes** (issues) : étiquettes, assignation, commentaires et réponses, @mentions, barre Markdown avec aperçu, fermeture ; suppression réservée aux propriétaires. Modèles (bug, évolution) et réactions 👍. Tableau Kanban (À faire, En cours, Fait). Fermeture par commit (`Fixes #12`) et création ou assignation au push (`git push -o issue.title="…"`).
 - **Discussions** : questions avec réponse choisie, idées, annonces ; désactivables par dépôt.
+- **Extraits de code** (comme Gist) : privés par défaut, partagés avec des comptes choisis, tous les comptes, ou par un lien public.
 - **E-mails** : notifications (@mentions, réponses, revues demandées, assignations, fusions) envoyées par un serveur SMTP externe (Gmail, OVH, box…), configuré dans Administration → E-mails avec un bouton de test.
 - **Rôles** lecture / demandes / écriture / propriétaire, sur une organisation ou sur un dépôt, donnés à un utilisateur ou à une équipe. Le plus élevé l'emporte.
 - **Équipes** : globales (indépendantes des organisations) ou d'organisation, avec des mainteneurs qui gèrent les membres. Vue « Qui a accès » par dépôt et historique de tous les changements de droits.
@@ -75,12 +78,15 @@ The full user guide is in [MANUEL_EN.md](MANUEL_EN.md) (French: [MANUEL.md](MANU
 - **Automatic daily backup** of repositories (`git bundle`) and database to another volume, with rotation.
 - **CI**: several jobs per push (`.gitwebsyno/ci.ini`), on the NAS or on a Mac or Linux PC through a runner, live log, artifacts to download, scheduled jobs, secret variables for protected branches only, ✓ or ✗ on commits, branches and PRs, merge blocked when CI fails (optional).
 - **Secret detection**: a push containing a private key, a token or a near-certain password is refused; history scan for administrators.
+- **Vulnerable dependency alerts** (turned on per repository): versions from lock files are compared with the public OSV database.
 - **Webhooks** to Slack, Discord or any URL (signed JSON): pushes, issues, pull requests, releases.
+- **Import from GitHub**: issues and pull requests with comments, labels, authors and dates; can be run again without duplicates.
 - **Search**: code on the default branch, issues, pull requests and commits, across all repositories or in one.
 - **Accounts**: sign-in, access tokens (with an expiry date), SSH keys, initial administrator, `reset-admin` command.
 - **Organizations**: a folder under `/volume1/git` is an organization (`novaos/app.git` → `/novaos/app`). Top-level repositories and personal spaces work too.
 - **Issues** (« Demandes »): labels, assignee, comments and replies, @mentions, Markdown toolbar with preview, closing; deletion reserved to owners. Templates (bug, enhancement) and 👍 reactions. Kanban board (To do, In progress, Done). Closing from a commit (`Fixes #12`) and creating or assigning on push (`git push -o issue.title="…"`).
 - **Discussions**: questions with a chosen answer, ideas, announcements; can be turned off per repository.
+- **Code snippets** (like Gist): private by default, shared with chosen accounts, all accounts, or through a public link.
 - **Email**: notifications (@mentions, replies, review requests, assignments, merges) sent through an external SMTP server (Gmail, OVH, your ISP…), set up in Administration → E-mails with a test button.
 - **Roles**: read / issues / write / owner, on an organization or on a single repository, granted to a user or to a team. The highest one wins.
 - **Teams**: global (independent of organizations) or per organization, with maintainers who manage members. A "who has access" view per repository and a history of every permission change.

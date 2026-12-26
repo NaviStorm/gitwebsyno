@@ -19,7 +19,7 @@ SUGGEST_RE = re.compile(r"```suggestion[ \t]*\r?\n(.*?)\r?\n?```", re.S)
 
 def comments_for(pr_id):
     with db() as con:
-        return [dict(r) for r in con.execute("SELECT * FROM pr_line_comments WHERE pr_id=? ORDER BY id", (pr_id,))]
+        return [dict(r) for r in con.execute("SELECT * FROM pr_line_comments WHERE pr_id=? ORDER BY created, id", (pr_id,))]
 
 
 def comment_get(pr_id, cid):

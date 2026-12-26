@@ -329,6 +329,25 @@ CREATE TABLE IF NOT EXISTS discussion_subs(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   sub INTEGER NOT NULL,
   PRIMARY KEY(discussion_id, user_id));
+CREATE TABLE IF NOT EXISTS snippets(
+  id INTEGER PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL DEFAULT '',
+  visibility TEXT NOT NULL DEFAULT 'private',
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS snippets_user ON snippets(user_id);
+CREATE TABLE IF NOT EXISTS snippet_files(
+  snippet_id INTEGER NOT NULL REFERENCES snippets(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  content TEXT NOT NULL,
+  PRIMARY KEY(snippet_id, position));
+CREATE TABLE IF NOT EXISTS snippet_shares(
+  snippet_id INTEGER NOT NULL REFERENCES snippets(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY(snippet_id, user_id));
 CREATE TABLE IF NOT EXISTS issue_templates(
   id INTEGER PRIMARY KEY,
   repo TEXT NOT NULL,
@@ -434,7 +453,72 @@ CREATE TABLE IF NOT EXISTS secret_scans(
   commits INTEGER NOT NULL DEFAULT 0,
   complete INTEGER NOT NULL DEFAULT 0,
   findings TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS dep_alerts(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo TEXT NOT NULL UNIQUE,
+  author TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'queued',
+  sha TEXT NOT NULL DEFAULT '',
+  files_key TEXT NOT NULL DEFAULT '',
+  tried TEXT,
+  checked TEXT,
+  error TEXT NOT NULL DEFAULT '',
+  packages INTEGER NOT NULL DEFAULT 0,
+  open INTEGER NOT NULL DEFAULT 0,
+  report TEXT NOT NULL DEFAULT '[]',
+  alerts TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS dep_ignored(
+  repo TEXT NOT NULL,
+  eco TEXT NOT NULL,
+  package TEXT NOT NULL,
+  vuln TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  PRIMARY KEY(repo, eco, package, vuln));
+CREATE TABLE IF NOT EXISTS osv_vulns(
+  id TEXT PRIMARY KEY,
+  modified TEXT NOT NULL,
+  data TEXT NOT NULL,
+  used TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS github_imports(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo TEXT NOT NULL UNIQUE,
+  url TEXT NOT NULL DEFAULT '',
+  token TEXT NOT NULL DEFAULT '',
+  what TEXT NOT NULL DEFAULT '',
+  people TEXT NOT NULL DEFAULT '{}',
+  source TEXT NOT NULL DEFAULT '',
+  since TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT '',
+  step TEXT NOT NULL DEFAULT '',
+  resume TEXT NOT NULL DEFAULT '',
+  counts TEXT NOT NULL DEFAULT '{}',
+  error TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '[]',
+  author TEXT NOT NULL DEFAULT '',
+  started TEXT,
+  finished TEXT);
+CREATE TABLE IF NOT EXISTS github_items(
+  repo TEXT NOT NULL,
+  source TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  gh_id INTEGER NOT NULL,
+  local_id INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  url TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY(repo, source, kind, gh_id));
+CREATE INDEX IF NOT EXISTS github_items_local ON github_items(local_id);
 """
+
+# Élément importé de GitHub puis supprimé ici : local_id passe à 0. L'import ne le recrée pas, et ne touche pas non plus
+# à une ligne plus récente qui aurait repris le même identifiant.
+for _table, _kinds in (("issues", "'issue'"), ("prs", "'pr'"), ("issue_events", "'issue_comment','issue_event'"),
+                       ("events", "'pr_comment','pr_event','review','review_comment'"), ("pr_line_comments", "'line'")):
+    SCHEMA += (f"CREATE TRIGGER IF NOT EXISTS github_{_table}_deleted AFTER DELETE ON {_table} BEGIN\n"
+               f"  UPDATE github_items SET local_id=0 WHERE local_id=OLD.id AND kind IN ({_kinds}); END;\n")
+
 
 _db_write = threading.Lock()
 _db_ready = False

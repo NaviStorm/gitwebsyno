@@ -13,6 +13,7 @@ from .gitrepo import is_archived
 from .accounts import (
     acc, audit, GUEST, ISSUES, MAINTAIN, me, need_repo, repo_access_list, ROLE_LABEL, ROLE_NAMES, team_label, team_url,
     teams_with_access)
+from .github_import import origin
 from .mail import notify_issue
 from .templates import template_get, templates_for
 from .web import avatar, flash_from, ICON_COMMIT, ICON_ISSUE, ICON_TEAM, md_block, md_textarea, mini_form, page, repo_header, when, who_html
@@ -476,7 +477,7 @@ def page_issue(name, repo, number, q):
     archived = is_archived(repo)
     iu = issue_url(name, number)
     with db() as con:
-        events = [dict(r) for r in con.execute("SELECT * FROM issue_events WHERE issue_id=? ORDER BY id", (i["id"],))]
+        events = [dict(r) for r in con.execute("SELECT * FROM issue_events WHERE issue_id=? ORDER BY created, id", (i["id"],))]
     ncom = sum(1 for ev in events if ev["kind"] == "comment" and not ev.get("deleted"))
     access = repo_access_list(name)
     roles = {p["username"]: ROLE_LABEL[ROLE_NAMES[p["level"]]] for p in access}
@@ -490,7 +491,7 @@ def page_issue(name, repo, number, q):
     editbtn = f'<a class="btn" href="{iu}?edit=1">{T("Modifier")}</a>' if manage and not archived else ""
     head = (f'<div class="ihead"><h1>{e(i["title"])} <span class="muted">#{i["number"]}</span>{pencil}</h1>'
             f'<span class="ibtns">{editbtn}{newbtn}</span></div>'
-            f'<div class="bar isub">{issue_badge(i)}{private_badge(i)}<span class="muted">'
+            f'<div class="bar isub">{issue_badge(i)}{private_badge(i)}{origin("issue", i["id"])}<span class="muted">'
             + T("{who} a ouvert cette demande {when}", who=f'<b>{e(i["author"] or "?")}</b>', when=when(i["created"]))
             + " · " + T("{n} commentaires" if ncom > 1 else "{n} commentaire", n=ncom) + '</span></div>')
     body = head + flash_from(q)
@@ -592,7 +593,8 @@ def page_issue(name, repo, number, q):
         + f'<p class="muted small">{note}</p>')
     people = participants(i, events)
     side += sidebar_section("people", T("Participants ({n})", n=len(people)),
-                            "".join(f'<a href="/{quote(p)}" title="{e(p)}">{avatar(p)}</a> ' for p in people))
+                            "".join(avatar(p) + " " if "@" in p else  # personne de GitHub sans compte ici
+                                    f'<a href="/{quote(p)}" title="{e(p)}">{avatar(p)}</a> ' for p in people))
     acts = (f'<a href="#" class="act" data-copylink="{e(iu)}">{ICON_LINK} {T("Copier le lien")}</a>')
     if can_create(name, repo):
         acts += f'<a href="{url(name, "issues/new")}" class="act">{ICON_ISSUE} {T("Nouvelle demande")}</a>'

@@ -21,6 +21,7 @@ Variables d'environnement :
   MAX_PUSH_MB       taille maximale d'un push HTTP (défaut 2048)
   CI_FILES_MAX_MB   taille maximale des fichiers produits par une tâche de CI (défaut 2048)
   GITHUB_URL        adresse de GitHub (défaut https://github.com ; à changer pour GitHub Enterprise Server)
+  OSV_URL           base de failles des alertes sur les dépendances (défaut https://api.osv.dev ; vide : fonction coupée partout)
   BACKUP_DIR        dossier par défaut de la sauvegarde automatique (/backup ; modifiable dans Administration → Sauvegarde)
 """
 import html
@@ -29,7 +30,7 @@ import threading
 from urllib.parse import quote, urlencode
 
 
-VERSION = "2026.12.26.56"
+VERSION = "2026.12.26.60"
 REPOS_DIR = os.path.abspath(os.environ.get("REPOS_DIR", "/repos"))
 PORT = int(os.environ.get("PORT", "8080"))
 SITE_TITLE = os.environ.get("SITE_TITLE", "Dépôts Git")
@@ -39,6 +40,7 @@ DATA_DIR = os.path.abspath(os.environ.get("DATA_DIR", "/data"))
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 HOOK_URL = os.environ.get("HOOK_URL", "http://127.0.0.1:8200").rstrip("/")
 GITHUB_URL = os.environ.get("GITHUB_URL", "").rstrip("/") or "https://github.com"
+OSV_URL = os.environ.get("OSV_URL", "https://api.osv.dev").strip().rstrip("/")
 AUTO_HOOKS = os.environ.get("AUTO_HOOKS", "1") not in ("0", "false", "no", "")
 MERGE_EMAIL = os.environ.get("MERGE_EMAIL", "gitwebsyno@localhost")
 ADMIN_USER = os.environ.get("ADMIN_USER", "").strip()

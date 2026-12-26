@@ -5,11 +5,12 @@ from urllib.parse import urlencode
 from .i18n import T, TDict
 from .config import e, GitError, MAX_DIFF, NotFound, PRError, redirect, url
 from .gitrepo import (
-    branch_sha, default_branch, find_repos, gconf, git, is_ancestor, is_archived, LOG_FMT, obj_exists, parse_log,
+    branch_sha, default_branch, find_repos, git, is_ancestor, is_archived, LOG_FMT, obj_exists, parse_log,
     read_only_notice, refs, repo_writable)
 from .config import REQ
 from .db import _db_write, db, now_iso
 from .gitrepo import ci_required, is_protected, review_required
+from .branches import can_delete_source, delete_after_merge
 from .ci import badge as ci_badge, jobs_line as ci_jobs_line, latest as ci_latest
 from .accounts import (
     acc, Access, get_user, MAINTAIN, me, merge_denied, need_repo, repo_access_list, review_status, team_label, teams_for_repo,
@@ -19,6 +20,7 @@ from .pages_queue import queue_box, queue_button
 from .prs import (
     comment_counts, do_merge, mark_closed, mark_merged, merge_check, pr_counts, pr_create, pr_event,
     pr_events, pr_get, pr_list, pr_open_for, pr_shas, pr_update, pr_url)
+from .github_import import origin
 from .diff import parse_diff, render_diff
 from .linecomments import comments_for, form_js, notes_for, post_line_action, render_comment
 from .web import (
@@ -249,12 +251,12 @@ def merge_box(name, repo, pr):
     if status == "ff" and not queued:
         methods.append(("ff", T("Avance rapide (sans commit de fusion)")))
     opts = "".join(f'<option value="{k}">{e(v)}</option>' for k, v in methods)
-    protected = [p.strip() for p in gconf(repo, "gitwebsyno.protected").split(",") if p.strip()]
-    keep = pr["source"] in protected or pr["source"] == default_branch(repo)
+    keep = not can_delete_source(name, repo, pr)
+    ticked = " checked" if delete_after_merge(repo) else ""
     return (f'<form class="mergebox mok" method="post" action="{pr_url(name, pr["number"])}/{"queue" if queued else "merge"}">'
             f'<div><b>✓ {T("Aucun conflit avec {target}.", target=e(pr["target"]))}</b><div class="bar" style="margin:8px 0 0">'
             f'<select name="method">{opts}</select>{name_input()}'
-            + ("" if keep else f'<label><input type="checkbox" name="delete_branch" value="1" checked> {T("Supprimer la branche source")}</label>')
+            + ("" if keep else f'<label><input type="checkbox" name="delete_branch" value="1"{ticked}> {T("Supprimer la branche source")}</label>')
             + (f'<button class="btn green" type="submit">{T("Mettre dans la file de fusion")}</button>'
                + (f'<button class="btn" formaction="{pr_url(name, pr["number"])}/merge">{T("Fusionner sans attendre")}</button>'
                   if acc().repo(name) >= MAINTAIN and not merge_denied(name, repo, pr["target"], pr) else "")
@@ -380,6 +382,8 @@ def _source_html(name, pr):
         return f'<a class="mono br" href="{url(o[0], "tree", ref=o[1])}">{e(o[0])}:{e(o[1])}</a>'
     if o:
         return f'<span class="mono br">{e(o[0])}:{e(o[1])}</span>'
+    if ":" in pr["source"]:  # importée de GitHub, branche d'un fork
+        return f'<span class="mono br">{e(pr["source"])}</span>'
     return f'<a class="mono br" href="{url(name, "tree", ref=pr["source"])}">{e(pr["source"])}</a>'
 
 
@@ -411,7 +415,7 @@ def page_pull(name, repo, number, q):
                        "{who} voulait fusionner {n} commit de {source} dans {target}")}[pr["state"]]
     can_edit = acc().repo(name) >= 2 or (pr["author"] and pr["author"] == me())
     head_html = (f'<div class="prhead"><h1>{e(pr["title"])} <span class="muted">#{pr["number"]}</span></h1>'
-                 f'<div class="bar">{state_badge(pr)}<span>'
+                 f'<div class="bar">{state_badge(pr)}{origin("pr", pr["id"])}<span>'
                  + T(verb, who=f'<b>{e(pr["author"] or "?")}</b>', n=len(commits),
                      source=_source_html(name, pr),
                      target=f'<a class="mono br" href="{url(name, "tree", ref=pr["target"])}">{e(pr["target"])}</a>')

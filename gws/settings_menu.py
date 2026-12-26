@@ -6,7 +6,7 @@ from .config import e, url
 from .accounts import acc
 from .notifications import ICON_BELL
 from .web import (
-    flash_from, ICON_BRANCH, ICON_CAL, ICON_CI, ICON_CODE, ICON_GEAR, ICON_ISSUE, ICON_KEY, ICON_TEAM, page, repo_header)
+    flash_from, ICON_BRANCH, ICON_CAL, ICON_CI, ICON_CODE, ICON_GEAR, ICON_ISSUE, ICON_KEY, ICON_PACKAGE, ICON_TEAM, page, repo_header)
 
 
 def _line(d):
@@ -16,6 +16,7 @@ def _line(d):
 
 ICON_SERVER = _line("M1.5 2h13v5h-13ZM1.5 9h13v5h-13ZM4 4.5h.5M7.5 4.5H12M4 11.5h.5M7.5 11.5H12")
 ICON_SYNC = _line("M2.5 7a5.7 5.7 0 0 1 10.2-2.5M13 1.5v3.2H9.8M13.5 9a5.7 5.7 0 0 1-10.2 2.5M3 14.5v-3.2h3.2")
+ICON_IMPORT = _line("M8 1.5v8.5M4.5 6.8 8 10.2l3.5-3.4M1.5 11v3.5h13V11")
 ICON_ARCHIVE = _line("M1.5 2h13v3.5h-13ZM2.5 5.5V14h11V5.5M6.5 8.5h3")
 ICON_BROWSER = _line("M1.5 2.5h13v11h-13ZM1.5 6h13M4 4.3h.1M6.5 4.3h.1")
 ICON_SHIELD = _line("M8 1.2 13.8 3v4.8c0 3.2-2.4 5.5-5.8 7-3.4-1.5-5.8-3.8-5.8-7V3ZM5.5 8l1.8 1.8 3.2-3.4")
@@ -35,10 +36,11 @@ def menu():
         (T("Code et automatisation"), [
             ("branches", "Branches", ICON_BRANCH), ("templates", T("Modèles de demande"), ICON_ISSUE), ("ci", "CI", ICON_CI),
             ("runners", T("Exécuteurs de CI"), ICON_SERVER), ("webhooks", "Webhooks", ICON_BELL), ("mirrors", T("Miroirs"), ICON_SYNC),
+            ("import", T("Import GitHub"), ICON_IMPORT),
             ("lfs", "Git LFS", ICON_ARCHIVE), ("pages", T("Pages statiques"), ICON_BROWSER), ("hooks", T("Hooks Git"), ICON_CODE)]),
         (T("Sécurité"), [
             ("deploy", T("Clés de déploiement"), ICON_KEY), ("secrets", T("Variables secrètes de la CI"), ICON_ASTERISK),
-            ("scan", T("Détection de secrets"), ICON_SHIELD)]),
+            ("deps", T("Alertes sur les dépendances"), ICON_PACKAGE), ("scan", T("Détection de secrets"), ICON_SHIELD)]),
     ]
     admin = acc().admin
     return [(title, [it for it in items if admin or it[0] not in ADMIN_PAGES]) for title, items in groups]
