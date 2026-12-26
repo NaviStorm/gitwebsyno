@@ -1,4 +1,6 @@
 """Pages, connexion, droits et API."""
+import re
+
 from outils import Cas, Client, MDP
 
 
@@ -45,7 +47,7 @@ class Pages(Cas):
                  "/-/releases", "/-/releases/new", "/-/wiki", "/-/packages", "/-/stats", "/-/secrets", "/-/ci", "/-/settings", "/-/forks",
                  "/-/search?q=bonjour", "/-/new-file?ref=main", "/-/edit?ref=main&path=src/a.py"]
         generales = ["/", "/-/new", "/-/profile", "/-/admin", "/-/admin/orgs", "/-/admin/audit", "/-/admin/mail", "/-/admin/backup",
-                     "/-/admin/runners", "/-/admin/auth", "/-/admin/users/admin", "/-/notifications", "/-/search?q=bonjour", "/-/api", "/-/teams"]
+                     "/-/admin/runners", "/-/admin/auth", "/-/admin/users/admin", "/-/notifications", "/-/search?q=bonjour", "/-/api", "/-/teams", "/-/help/ci"]
         for langue in ("fr", "en"):
             for chemin in [f"/{depot}{p}" for p in pages] + generales:
                 with self.subTest(langue=langue, page=chemin):
@@ -55,6 +57,18 @@ class Pages(Cas):
         self.assertEqual(self.admin.get(f"/{depot}/-/raw?ref=main&path=src/a.py").brut, b"print('bonjour')\n")
         for chemin in ("/inconnu", f"/{depot}/-/inconnu", f"/{depot}/-/commit/{'0' * 40}", f"/{depot}/-/blob?ref=main&path=absent"):
             self.assertEqual(self.admin.get(chemin).status, 404, chemin)
+
+    def test_aide_de_la_ci(self):
+        fr = self.admin.get("/-/help/ci")
+        en = self.admin.get("/-/help/ci?lang=en")
+        self.assertIn("Une tâche reste en attente", fr.visible)
+        self.assertIn("A job stays pending", en.visible)
+        self.assertIn(f"setup {self.s.url}", fr.visible)
+        rubriques = [re.findall(r'<h[23] id="(\w+)"', r.texte) for r in (fr, en)]
+        self.assertEqual(*rubriques)
+        for r in (fr, en):
+            self.assertLessEqual(set(re.findall(r'href="#(\w+)"', r.texte)), set(rubriques[0]))
+        self.assertEqual(Client(self.s).get("/-/help/ci").status, 303)
 
     def test_html_neutralise(self):
         depot = self.depot()

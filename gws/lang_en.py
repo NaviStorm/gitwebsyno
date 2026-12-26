@@ -1621,4 +1621,5 @@ EN = {
     "Le nom {name} est réservé.": "The name {name} is reserved.",
     "La valeur doit faire entre {a} et {b} caractères : plus courte, elle ne pourrait pas être cachée dans les journaux.": "The value must be between {a} and {b} characters: a shorter one could not be hidden in logs.",
     "{n} variables au plus par dépôt.": "{n} variables at most per repository.",
+    "Aide de la CI": "CI help",
 }

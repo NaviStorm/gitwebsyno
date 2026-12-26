@@ -14,6 +14,7 @@ from .ci import (
     STATES, timeout_min)
 from .ci_config import NAS, parse_when
 from .ci_schedule import next_time, planned
+from .pages_help import help_link
 from .runners import waiting_for
 from .web import fdate, flash_from, human_size, mini_form, page, repo_header, when, who_html
 
@@ -52,7 +53,7 @@ def page_ci_list(name, repo, q):
     status = (T("CI activée : chaque push lance les tâches de {config}, ou {script} (délai maximal : {n} min).",
                 config=f'<span class="mono">{CONFIG}</span>', script=f'<span class="mono">{SCRIPT}</span>',
                 n=timeout_min(repo)) if enabled(repo) else T("CI désactivée pour ce dépôt (un administrateur l'active dans Paramètres → CI)."))
-    body = (flash_from(q) + f'<h2 style="margin-top:0">CI</h2><p class="muted">{status}</p>' + _plan_box(name, repo)
+    body = (flash_from(q) + f'<h2 style="margin-top:0">CI</h2><p class="muted">{status} {help_link()}</p>' + _plan_box(name, repo)
             + (f'<div class="box"><table class="list"><tbody>{rows}</tbody></table></div>' if rows
                else f'<div class="box empty">{T("Aucune exécution pour l’instant.")}</div>'))
     return page(f"CI · {name}", body, repo_header(name, "ci"))
@@ -119,6 +120,7 @@ def page_ci_run(name, repo, run_id, q):
             f'<td class="right muted small">{T("expire {when}", when=when(f["expires"]))}</td></tr>' for f in files)
         body += (f'<div class="box"><div class="boxhead"><b>{T("Fichiers produits")}</b> <span class="count">{len(files)}</span></div>'
                  f'<table class="list"><tbody>{rows}</tbody></table></div>')
+    note = ""
     if cur:
         log, head = job_log(cur["id"]), f'<b>{e(cur["name"])}</b> {state_icon(cur["state"], True)}'
         if cur["exit_code"] is not None:
@@ -128,6 +130,7 @@ def page_ci_run(name, repo, run_id, q):
         if log:
             head += f'<span class="grow"></span><a class="small" href="{url(name, f"ci/{run_id}/log/{cur["id"]}")}">{T("Journal brut")}</a>'
         if cur["state"] == "queued":
+            note = f'<p class="small">{help_link("waiting")}</p>'
             log = (T("En attente de : {names}.", names=", ".join(cur["after"])) if any(
                        j["name"] in cur["after"] and j["state"] != "success" for j in jobs)
                    else T("En attente de son tour sur le NAS.") if cur["machine"] == NAS else waiting_for(name, cur["machine"]))
@@ -135,8 +138,10 @@ def page_ci_run(name, repo, run_id, q):
             log = T("Ignorée : une tâche précédente n'a pas réussi.")
     else:
         log, head = r["log"], ""
+        if r["state"] == "error":  # ci.ini mal écrit
+            note = f'<p class="small">{help_link("config")}</p>'
     body += ((f'<div class="box"><div class="boxhead">{head}</div>' if head else '<div class="box">')
-             + f'<pre class="plain mono cilog">{e(log) or e(T("(pas encore de sortie)"))}</pre></div>'
+             + f'<pre class="plain mono cilog">{e(log) or e(T("(pas encore de sortie)"))}</pre></div>{note}'
              + ("<script>document.querySelectorAll('.cilog').forEach(function(p){p.scrollTop=p.scrollHeight})</script>" if active else ""))
     return page(f"CI #{r['id']} · {name}", body, repo_header(name, "ci"))
 
