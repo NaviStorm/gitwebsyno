@@ -24,7 +24,8 @@ ICON_ASTERISK = _line("M2 2h12v12H2ZM8 5v6M5.4 6.5l5.2 3M10.6 6.5l-5.2 3")
 
 ADMIN_PAGES = ("runners", "scan")  # réservées aux administrateurs de gitwebsyno
 # Sections de formulaire placées dans une autre rubrique que celle de leur nom.
-SECTION_PAGE = {"default": "general", "rename": "general", "wiki": "general", "transfer": "general", "archive": "general", "delete": "general"}
+SECTION_PAGE = {"default": "general", "rename": "general", "wiki": "general", "discussions": "general",
+                "transfer": "general", "archive": "general", "delete": "general"}
 
 
 def menu():

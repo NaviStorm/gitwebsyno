@@ -34,6 +34,7 @@ from .forks import page_fork, page_forks, post_fork, post_fork_sync
 from .pages_edit import page_edit, post_edit
 from .notifications import open_notification, page_notifications, post_notifications
 from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_action, post_issue_new
+from .pages_discussions import page_discussion, page_discussion_new, page_discussions, post_discussion_action, post_discussion_new
 from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action, post_pull_new
 from .pages_code import (
     page_blame, page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
@@ -204,7 +205,7 @@ def route(raw_path):
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
                 "pulls": page_pulls, "issues": page_issues, "board": page_board,
-                "releases": page_releases, "blame": page_blame}
+                "discussions": page_discussions, "releases": page_releases, "blame": page_blame}
     if action == "settings":
         return html_ok(page_settings(name, repo, q, arg))
     if action == "ci":
@@ -243,6 +244,10 @@ def route(raw_path):
         return 200, HTML, page_issue_new(name, repo, q), {}
     if action == "issue" and arg:
         return 200, HTML, page_issue(name, repo, pr_number(arg), q), {}
+    if action == "discussions" and arg == "new":
+        return 200, HTML, page_discussion_new(name, repo, q), {}
+    if action == "discussion" and arg:
+        return 200, HTML, page_discussion(name, repo, pr_number(arg), q), {}
     if action == "pull" and arg:
         return 200, HTML, page_pull(name, repo, pr_number(arg), q), {}
     if action in handlers and not arg:
@@ -251,12 +256,12 @@ def route(raw_path):
 
 
 # Pages ouvertes aux rôles Invité et Planificateur (sans accès au code).
-GUEST_GET = {"issues", "issue", "board", "search"}
-GUEST_POST = {"issues", "issue"}
+GUEST_GET = {"issues", "issue", "board", "search", "discussions", "discussion"}
+GUEST_POST = {"issues", "issue", "discussions", "discussion"}
 
 
 def guest_gate(name, action):
-    """Invité / Planificateur : seulement les demandes et le tableau ; la page Code renvoie vers les demandes."""
+    """Invité / Planificateur : seulement les demandes, le tableau et les discussions ; la page Code renvoie vers les demandes."""
     if acc().repo(name) >= READ or action in GUEST_GET:
         return None
     if action == "tree":
@@ -354,6 +359,11 @@ def route_post(raw_path, form):
     if action == "issue" and "/" in arg:
         num, _, sub = arg.partition("/")
         return post_issue_action(name, repo, pr_number(num), sub, f)
+    if action == "discussions" and arg == "new":
+        return post_discussion_new(name, repo, f)
+    if action == "discussion" and "/" in arg:
+        num, _, sub = arg.partition("/")
+        return post_discussion_action(name, repo, pr_number(num), sub, f)
     raise NotFound(T("Page introuvable"))
 
 
