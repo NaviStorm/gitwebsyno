@@ -19,6 +19,7 @@ from .keys import add_ssh_key, write_authorized_keys
 from .accounts import (
     acc, db_forget_repo, get_user, MAINTAIN, me, move_repo, need_admin, need_repo, ns_kind, OWNER, repo_ns, ROLE_LABEL, ROLES,
     audit, audit_rows, repo_access_list, role_tr, rule_labels, rule_ref, tr, team_label, team_url, teams_for_repo)
+from .mergequeue import switched_on as queue_on
 from .codeowners import required as codeowners_required
 from .pages_help import help_link
 from .ci_secrets import post_settings as post_secrets, settings_box as secrets_box
@@ -156,7 +157,10 @@ def _branches(name, repo, c):
                     f'{T("Exiger l’approbation d’un propriétaire du code (fichier CODEOWNERS) pour fusionner dans une branche protégée")}</label><br>'
                     f'<label><input type="checkbox" name="require_ci" value="1"{" checked" if ci_required(repo) else ""}{c.dis}> '
                     f'{T("Exiger que la CI réussisse sur le dernier commit pour fusionner dans une branche protégée")}</label><br>'
-                    f'<p></p><label><input type="checkbox" name="deny_ff" value="1"{" checked" if noff else ""}{c.dis}> '
+                    f'<label><input type="checkbox" name="merge_queue" value="1"{" checked" if queue_on(repo) else ""}{c.dis}> '
+                    f'{T("File de fusion : tester chaque PR avec la CI sur le résultat de sa fusion, puis la fusionner si la CI réussit")}</label>'
+                    + (f' <span class="ko small">{T("(sans effet : la CI de ce dépôt est désactivée)")}</span>' if queue_on(repo) and not ci_enabled(repo) else "")
+                    + f'<p></p><label><input type="checkbox" name="deny_ff" value="1"{" checked" if noff else ""}{c.dis}> '
                     f'{T("Interdire les force-push (sur tout le dépôt)")}</label>'
                     f'<p></p><label><input type="checkbox" name="delete_merged" value="1"{" checked" if delete_after_merge(repo) else ""}{c.dis}> '
                     f'{T("Supprimer la branche source après la fusion d’une PR")}</label>'
@@ -592,6 +596,14 @@ def post_settings(name, repo, f):
                     git(repo, "config", "gitwebsyno.requireci", "true")
                 else:
                     git(repo, "config", "--unset", "gitwebsyno.requireci", check=False)
+                if bool(f.get("merge_queue")) != queue_on(repo):
+                    if f.get("merge_queue"):
+                        git(repo, "config", "gitwebsyno.mergequeue", "true")
+                    else:
+                        git(repo, "config", "--unset", "gitwebsyno.mergequeue", check=False)
+                    with _db_write, db() as con:
+                        audit(con, "a activé la file de fusion de {repo}" if f.get("merge_queue") else "a désactivé la file de fusion de {repo}",
+                              repo=name)
                 git(repo, "config", "gitwebsyno.deletemerged", "true" if f.get("delete_merged") else "false")
                 if f.get("deny_ff"):
                     git(repo, "config", "receive.denyNonFastForwards", "true")

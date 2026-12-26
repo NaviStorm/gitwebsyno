@@ -45,6 +45,8 @@ from .pages_search import page_search
 from .pages_board import page_board
 from .pages_help import CI as HELP_CI, page_help_ci
 from .pages_ci import get_ci, page_ci_list, post_ci, post_plan
+from .pages_queue import page_queue
+from . import mergequeue
 from .ci import recover as ci_recover, tick as ci_tick
 from . import runners
 from .secretscan import api_secret_scan
@@ -213,7 +215,7 @@ def route(raw_path):
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
                 "pulls": page_pulls, "issues": page_issues, "board": page_board,
-                "discussions": page_discussions, "releases": page_releases, "blame": page_blame}
+                "discussions": page_discussions, "releases": page_releases, "blame": page_blame, "queue": page_queue}
     if action == "settings":
         return html_ok(page_settings(name, repo, q, arg))
     if action == "ci":
@@ -536,6 +538,7 @@ def main():
     db().close()
     print(f"Base : {os.path.join(DATA_DIR, 'gitwebsyno.db')}", flush=True)
     bootstrap_admin()
+    mergequeue.recover()  # avant la CI : elle passe en erreur les tâches interrompues
     ci_recover()
     secrets_recover()
     deps_recover()

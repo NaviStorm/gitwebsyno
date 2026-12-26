@@ -603,6 +603,20 @@ git fetch --prune
 - L'**Historique des accès** garde le nom et le commit de chaque branche supprimée : `git push origin COMMIT:refs/heads/NOM` depuis un clone qui a encore ce commit la recrée.
 - Sur un **miroir entrant**, la suppression est désactivée : la branche reviendrait à la synchronisation suivante. Supprime-la sur l'autre serveur.
 
+### File de fusion
+Deux PR peuvent réussir la CI chacune de leur côté et casser la branche une fois fusionnées toutes les deux. La file de fusion l'évite : elle teste chaque PR **telle qu'elle sera une fois fusionnée**, puis la fusionne toute seule si la CI réussit.
+
+1. Active-la : **Paramètres → Branches → File de fusion**. La CI du dépôt doit être active.
+2. Dans la PR, le bouton **Fusionner** devient **Mettre dans la file de fusion** (rôle Développeur, et les règles de la branche protégée ; la CI de la branche source n'a pas besoin d'être finie).
+3. Suis l'avancement dans la PR, ou sur la page **File de fusion** (bouton de la liste des PR).
+
+- Il y a une file par branche cible. Chaque PR est testée avec celles placées devant elle, jusqu'à trois à la fois, et elles sont fusionnées dans l'ordre. Le commit testé est exactement celui qui arrive sur la branche.
+- La PR **sort de la file**, avec la raison dans sa conversation et une notification, si la CI échoue ou est annulée, s'il y a un conflit avec la cible, si sa branche reçoit un nouveau push, si elle repasse en brouillon, ou si les règles de fusion ne sont plus remplies. Les suivantes sont alors retestées sans elle.
+- Un push direct sur la branche cible fait aussi retester la file.
+- **Retirer de la file** : l'auteur de la PR ou un développeur. **Fusionner sans attendre** (mainteneurs et propriétaires) contourne la file, par exemple quand l'exécuteur est arrêté ; les règles de la branche protégée restent valables.
+- Dans une tâche de CI, `GWS_BRANCH` vaut `merge-queue/<cible>/pr-<n>` pour ces essais, et les variables secrètes ne sont pas données.
+- Sur un dépôt recopié par un miroir entrant, toute fusion faite ici est écrasée à la synchronisation suivante : fusionne sur le serveur d'origine.
+
 ### Conflits
 La boîte de fusion liste les fichiers en conflit. Résous-les en local :
 ```sh
@@ -635,7 +649,7 @@ Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les 
 | Description | Texte affiché sur les cartes du dépôt |
 | Renommer | Change le nom dans la même organisation. Les PR, droits et clés suivent |
 | Branche par défaut | Branche affichée à l'ouverture du dépôt et visée par les nouvelles PR (page **Général**) |
-| Branches | Branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, interdiction des force-push, suppression de la branche source après une fusion |
+| Branches | Branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, file de fusion, interdiction des force-push, suppression de la branche source après une fusion |
 | Accès | Utilisateurs et équipes ajoutés directement au dépôt, avec leur rôle |
 | Qui a accès | Rôle effectif de chaque personne et d'où il vient |
 | Historique des accès | Qui a donné ou retiré quels droits sur ce dépôt, et quand |
@@ -1133,6 +1147,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `keys.py` | Clés SSH et lancement du sshd intégré |
 | `transport.py` | git en SSH (commande forcée) et en HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
+| `mergequeue.py`, `pages_queue.py` | File de fusion : essais, ordre, fusion ; sa page |
 | `branches.py` | Branches déjà fusionnées : lesquelles supprimer sans rien perdre |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
 | `templates.py` | Modèles de demande (par défaut, enregistrés, fichiers du dépôt) |

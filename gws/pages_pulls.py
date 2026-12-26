@@ -13,8 +13,10 @@ from .gitrepo import ci_required, is_protected, review_required
 from .branches import can_delete_source, delete_after_merge
 from .ci import badge as ci_badge, jobs_line as ci_jobs_line, latest as ci_latest
 from .accounts import (
-    acc, Access, get_user, me, merge_denied, need_repo, repo_access_list, review_status, team_label, teams_for_repo,
+    acc, Access, get_user, MAINTAIN, me, merge_denied, need_repo, repo_access_list, review_status, team_label, teams_for_repo,
     teams_with_access)
+from . import mergequeue
+from .pages_queue import queue_box, queue_button
 from .prs import (
     comment_counts, do_merge, mark_closed, mark_merged, merge_check, pr_counts, pr_create, pr_event,
     pr_events, pr_get, pr_list, pr_open_for, pr_shas, pr_update, pr_url)
@@ -79,7 +81,7 @@ def page_pulls(name, repo, q):
     new_btn = "" if is_archived(repo) or acc().repo(name) < 2 else f'<a class="btn green" href="{url(name, "pulls/new")}">{T("Nouvelle pull request")}</a>'
     body = (flash_from(q) + pr_suggestions(name, repo, heads, default)
             + f'<div class="bar"><input type="search" id="filter" placeholder="{T("Filtrer les pull requests…")}">'
-              f'<span class="grow"></span>{new_btn}</div>'
+              f'<span class="grow"></span>{queue_button(name, repo)}{new_btn}</div>'
             + f'<div class="box"><div class="boxhead subtabs">{tabs}</div>'
             + (f'<table class="list"><tbody>{"".join(rows)}</tbody></table>' if rows else
                f'<div class="empty">{T("Aucune pull request ici.")}<br><span class="small">{T("Depuis le Mac :")} '
@@ -186,12 +188,17 @@ def timeline_item(ev, name):
     labels = TDict({"merged": "a fusionné cette pull request", "closed": "a fermé cette pull request",
                     "reopened": "a rouvert cette pull request", "ready": "a marqué la PR prête pour la revue",
                     "draft": "a repassé la PR en brouillon", "branch_deleted": "a supprimé la branche source",
-                    "edited": "a modifié la pull request", "retarget": "a changé la branche cible"})
+                    "edited": "a modifié la pull request", "retarget": "a changé la branche cible",
+                    "queued": "a mis la pull request dans la file de fusion", "dequeued": "a retiré la pull request de la file de fusion"})
     extra = ""
     if k == "merged" and ev["body"]:
         extra = f' <a class="sha" href="{url(name, "commit/" + ev["body"])}">{e(ev["body"][:8])}</a>'
     elif k in ("retarget", "edited") and ev["body"]:
         extra = f' <span class="muted">{e(ev["body"])}</span>'
+    elif k == "dequeued" and ev["body"]:
+        extra = f' <span class="muted">({e(mergequeue.reason(ev["body"]))})</span>'
+        if ev["body"].startswith("ci|"):
+            extra += f' <a href="{url(name, "ci/" + ev["body"].split("|")[1])}">{T("Voir le journal")}</a>'
     return f'<div class="ev ev-{e(k)}">{ICON_PR} {who} {labels.get(k, e(k))}{extra} {t}</div>'
 
 
@@ -210,6 +217,9 @@ def merge_box(name, repo, pr):
         missing = pr["target"] if not tsha else pr["source"]
         return f'<div class="mergebox conflict"><div><b>{T("La branche {name} n'existe plus.", name=e(missing))}</b></div></div>'
     can_write = acc().repo(name) >= 2 or pr["author"] == me()
+    rank, entry = mergequeue.position(name, pr)
+    if entry:
+        return queue_box(name, pr, rank, entry, can_write)
     if pr["draft"]:
         if not can_write:
             return f'<div class="mergebox draft">{ICON_PR}<div><b>{T("Brouillon.")}</b> {T("Elle ne peut pas encore être fusionnée.")}</div></div>'
@@ -232,21 +242,27 @@ def merge_box(name, repo, pr):
         return f'<div class="mergebox draft"><div>{T("Dépôt archivé : fusion désactivée.")}</div></div>'
     if acc().repo(name) < 2:
         return f'<div class="mergebox mok"><div><b>✓ {T("Fusion possible.")}</b> {T("Un membre en écriture peut la fusionner.")}</div></div>'
-    denied = merge_denied(name, repo, pr["target"], pr)
+    queued = mergequeue.enabled(repo)
+    denied = merge_denied(name, repo, pr["target"], pr, ci=not queued)
     if denied:
         return f'<div class="mergebox draft"><div><b>✓ {T("Aucun conflit.")}</b> {e(denied)}</div></div>'
     methods = [("merge", T("Commit de fusion")), ("squash", T("Squash (un seul commit)")),
                ("rebase", T("Rebase (commits rejoués sur la cible, sans commit de fusion)"))]
-    if status == "ff":
+    if status == "ff" and not queued:
         methods.append(("ff", T("Avance rapide (sans commit de fusion)")))
     opts = "".join(f'<option value="{k}">{e(v)}</option>' for k, v in methods)
     keep = not can_delete_source(name, repo, pr)
     ticked = " checked" if delete_after_merge(repo) else ""
-    return (f'<form class="mergebox mok" method="post" action="{pr_url(name, pr["number"])}/merge">'
+    return (f'<form class="mergebox mok" method="post" action="{pr_url(name, pr["number"])}/{"queue" if queued else "merge"}">'
             f'<div><b>✓ {T("Aucun conflit avec {target}.", target=e(pr["target"]))}</b><div class="bar" style="margin:8px 0 0">'
             f'<select name="method">{opts}</select>{name_input()}'
             + ("" if keep else f'<label><input type="checkbox" name="delete_branch" value="1"{ticked}> {T("Supprimer la branche source")}</label>')
-            + f'<button class="btn green" type="submit">{T("Fusionner")}</button></div></div></form>')
+            + (f'<button class="btn green" type="submit">{T("Mettre dans la file de fusion")}</button>'
+               + (f'<button class="btn" formaction="{pr_url(name, pr["number"])}/merge">{T("Fusionner sans attendre")}</button>'
+                  if acc().repo(name) >= MAINTAIN and not merge_denied(name, repo, pr["target"], pr) else "")
+               + f'</div><p class="muted small" style="margin:8px 0 0">{T("La CI teste le résultat de la fusion, avec les PR placées devant ; la PR est fusionnée toute seule si elle réussit.")}</p>'
+               if queued else f'<button class="btn green" type="submit">{T("Fusionner")}</button></div>')
+            + '</div></form>')
 
 
 def mention_users(name):
@@ -540,8 +556,23 @@ def post_pull_action(name, repo, number, action, f):
             pr_event(pr["id"], "edited", who)
         pr_update(pr["id"], **fields)
         return redirect(back)
+    if action == "queue":
+        if f.get("do") == "remove":
+            if not mergequeue.remove(name, repo, pr, who):
+                return redirect(back + "?" + urlencode({"err": T("Cette pull request n’est pas dans la file de fusion, ou sa fusion est en cours.")}))
+            return redirect(back + "?" + urlencode({"msg": T("Pull request retirée de la file de fusion.")}))
+        need_repo(name, 2)
+        err = merge_denied(name, repo, pr["target"], pr, ci=False)
+        try:
+            if not err:
+                mergequeue.add(name, repo, pr, f.get("method", "merge"), bool(f.get("delete_branch")), who)
+        except (PRError, GitError) as ex:
+            err = str(ex)
+        return redirect(back + "?" + urlencode({"err": err} if err else {"msg": T("Pull request mise dans la file de fusion.")}))
     if action == "merge":
         need_repo(name, 2)
+        if mergequeue.enabled(repo) and acc().repo(name) < MAINTAIN:
+            return redirect(back + "?" + urlencode({"err": T("Ce dépôt a une file de fusion : mettez-y la pull request.")}))
         denied = merge_denied(name, repo, pr["target"], pr)
         if denied:
             return redirect(back + "?" + urlencode({"err": denied}))

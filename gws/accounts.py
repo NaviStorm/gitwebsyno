@@ -606,14 +606,15 @@ def review_status(pr_id):
     return out
 
 
-def merge_denied(name, repo, target, pr=None):
-    """Raison du refus de fusion sur une branche protégée réservée, ou None."""
+def merge_denied(name, repo, target, pr=None, ci=True):
+    """Raison du refus de fusion sur une branche protégée réservée, ou None.
+    ci=False : sans regarder la CI de la branche source (la file de fusion teste mieux, le résultat de la fusion)."""
     if not is_protected(repo, target):
         return None
     msg = rule_denied(acc(), name, merge_rule(repo), T("fusionner dans {target}", target=target))
     if msg:
         return msg
-    if pr is not None and ci_required(repo):
+    if ci and pr is not None and ci_required(repo):
         from .ci import latest
         head = git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{pr['source']}", check=False).strip()
         run = latest(name, head) if head else None
