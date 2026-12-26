@@ -24,6 +24,7 @@ Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 - **Comptes** : connexion, jetons d'accès (avec date d'expiration), clés SSH, administrateur initial, commande `reset-admin`.
 - **Organisations** : un dossier sous `/volume1/git` = une organisation (`novaos/app.git` → `/novaos/app`). Les dépôts de la racine et les espaces personnels fonctionnent aussi.
 - **Demandes** (issues) : étiquettes, assignation, commentaires et réponses, @mentions, barre Markdown avec aperçu, fermeture ; suppression réservée aux propriétaires. Modèles (bug, évolution) et réactions 👍. Tableau Kanban (À faire, En cours, Fait). Fermeture par commit (`Fixes #12`) et création ou assignation au push (`git push -o issue.title="…"`).
+- **Discussions** : questions avec réponse choisie, idées, annonces ; désactivables par dépôt.
 - **E-mails** : notifications (@mentions, réponses, revues demandées, assignations, fusions) envoyées par un serveur SMTP externe (Gmail, OVH, box…), configuré dans Administration → E-mails avec un bouton de test.
 - **Rôles** lecture / demandes / écriture / propriétaire, sur une organisation ou sur un dépôt, donnés à un utilisateur ou à une équipe. Le plus élevé l'emporte.
 - **Équipes** : globales (indépendantes des organisations) ou d'organisation, avec des mainteneurs qui gèrent les membres. Vue « Qui a accès » par dépôt et historique de tous les changements de droits.
@@ -79,6 +80,7 @@ The full user guide is in [MANUEL_EN.md](MANUEL_EN.md) (French: [MANUEL.md](MANU
 - **Accounts**: sign-in, access tokens (with an expiry date), SSH keys, initial administrator, `reset-admin` command.
 - **Organizations**: a folder under `/volume1/git` is an organization (`novaos/app.git` → `/novaos/app`). Top-level repositories and personal spaces work too.
 - **Issues** (« Demandes »): labels, assignee, comments and replies, @mentions, Markdown toolbar with preview, closing; deletion reserved to owners. Templates (bug, enhancement) and 👍 reactions. Kanban board (To do, In progress, Done). Closing from a commit (`Fixes #12`) and creating or assigning on push (`git push -o issue.title="…"`).
+- **Discussions**: questions with a chosen answer, ideas, announcements; can be turned off per repository.
 - **Email**: notifications (@mentions, replies, review requests, assignments, merges) sent through an external SMTP server (Gmail, OVH, your ISP…), set up in Administration → E-mails with a test button.
 - **Roles**: read / issues / write / owner, on an organization or on a single repository, granted to a user or to a team. The highest one wins.
 - **Teams**: global (independent of organizations) or per organization, with maintainers who manage members. A "who has access" view per repository and a history of every permission change.
