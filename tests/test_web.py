@@ -46,7 +46,7 @@ class Pages(Cas):
         r = self.admin.post(f"/{depot}/-/issues/new", title="Une demande", body="texte")
         self.assertEqual(r.status, 303)
         pages = ["", "/-/tree?ref=main&path=src", "/-/blob?ref=main&path=src/a.py", "/-/blame?ref=main&path=src/a.py", "/-/commits", f"/-/commit/{sha}",
-                 "/-/branches", "/-/branches/merged", "/-/tags", "/-/compare", "/-/pulls", "/-/pulls/new", "/-/issues", "/-/issues/new", "/-/issue/1", "/-/board",
+                 "/-/branches", "/-/branches/merged", "/-/tags", "/-/compare", "/-/pulls", "/-/pulls/new", "/-/issues", "/-/issues/new", "/-/issue/1", "/-/board", "/-/discussions", "/-/discussions/new",
                  "/-/releases", "/-/releases/new", "/-/wiki", "/-/packages", "/-/stats", "/-/secrets", "/-/ci", "/-/forks", "/-/settings",
                  *(f"/-/settings/{r}" for r in RUBRIQUES),
                  "/-/search?q=bonjour", "/-/new-file?ref=main", "/-/edit?ref=main&path=src/a.py"]
