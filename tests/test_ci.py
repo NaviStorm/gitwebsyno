@@ -94,6 +94,60 @@ class Ci(Cas):
         self.assertIn("Par a", texte)
         self.assertEqual(self.admin.get(re.search(r'href="([^"]+/files/\d+)"', texte).group(1)).texte, "produit\n")
 
+    def test_variables_secretes(self):
+        script = 'script =\n    echo "Vu [$JETON]"\n    test -z "$JETON" || printf %s "$JETON" | wc -c\n    printf %s "$JETON" | cut -c1-5 | tr -d "\\n"; sleep 1; printf %s "$JETON" | cut -c6-\n'
+        depot, c, sortie = self.pousser(f"[a]\n{script}")
+        self.assertIn("Vu []", self.attendre_fin(self.page(depot, sortie)))
+        valeur = "valeur-tres-secrete"
+
+        def regler(qui, **champs):
+            return qui.post(f"/{depot}/-/settings", section="secrets", **champs)
+        for champs in ({"name": "PATH", "value": valeur}, {"name": "GWS_X", "value": valeur}, {"name": "jeton", "value": valeur}, {"name": "JETON", "value": "court"}):
+            self.assertTrue(regler(self.admin, do="set", **champs).erreur, champs)
+        dev = self.compte()
+        self.role(depot, dev, "developer")
+        self.assertNotEqual(regler(dev, do="set", name="JETON", value=valeur).status, 303)
+        self.assertEqual(regler(self.admin, do="set", name="JETON", value=valeur).erreur, "")
+        r = self.admin.get(f"/{depot}/-/settings")
+        self.assertIn("JETON", r.visible)
+        self.assertNotIn(valeur, r.texte)
+
+        def relancer(branche):
+            c.commit("Encore", {"n": self.nom("n")})
+            texte = self.attendre_fin(self.page(depot, c.git("push", "origin", f"HEAD:refs/heads/{branche}")))
+            self.assertNotIn(valeur, texte)
+            return texte
+        texte = relancer("main")
+        self.assertIn("non données", texte)
+        self.assertIn("Vu []", texte)
+        self.regler(depot, "branches", default="main", protected="main, fork/*", pushers="owners")
+        texte = relancer("main")
+        self.assertIn("Variables secrètes données : JETON", texte)
+        self.assertIn("Vu [***]", texte)
+        self.assertIn(str(len(valeur)), texte)
+        self.assertNotIn("valeu", texte)
+        for branche in ("travail", "fork/x"):
+            self.assertIn("Vu []", relancer(branche))
+        self.regler(depot, "secrets", do="del", name="JETON")
+        self.assertIn("Vu []", relancer("main"))
+
+    def test_tache_planifiee(self):
+        depot, c, sortie = self.pousser("[a]\nscript = echo au push $GWS_EVENT\n[b]\nscript = echo jamais\n"
+                                        "[nuit]\naprès = a\nquand = tous les jours à 03:00\nscript = echo la nuit $GWS_EVENT\n")
+        texte = self.attendre_fin(self.page(depot, sortie))
+        self.assertIn("au push push", texte)
+        self.assertNotIn("nuit", texte)
+        attendre(lambda: "tous les jours à 03:00" in self.admin.get(f"/{depot}/-/ci").visible, 90, "tâche planifiée absente de la page")
+        self.assertNotEqual(self.compte().post(f"/{depot}/-/ci/plan", job="nuit").status, 303)
+        self.assertTrue(self.admin.post(f"/{depot}/-/ci/plan", job="b").erreur)
+        r = self.admin.post(f"/{depot}/-/ci/plan", job="nuit")
+        self.attendre_fin(r.lieu)
+        lien = re.search(r'href="([^"]+)">nuit</a>', self.admin.get(r.lieu).texte).group(1)
+        texte = self.admin.get(lien).visible
+        self.assertIn("planifiée : nuit", texte)
+        self.assertIn("la nuit schedule", texte)
+        self.assertNotIn("jamais", texte)
+
     def test_jeton_d_executeur_inconnu(self):
         r = self.admin.requete("POST", "/api/ci/claim", "{}", {"Authorization": "Bearer gwr_inconnu", "Cookie": ""})
         self.assertEqual(r.status, 401)

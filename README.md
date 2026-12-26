@@ -17,7 +17,7 @@ Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 - **Pull requests** : création dans le navigateur ou au push (`git push -o pr.title="…"`), commentaires Markdown, brouillons, revues demandées à une personne ou à une équipe, fusion (commit de fusion, squash, avance rapide), détection des conflits.
 - **Releases** : notes de version (générées à partir des PR et des commits si on le souhaite) et archives zip / tar.gz liées aux tags.
 - **Sauvegarde automatique** quotidienne des dépôts (`git bundle`) et de la base vers un autre volume, avec rotation.
-- **CI** : plusieurs tâches par push (`.gitwebsyno/ci.ini`), sur le NAS ou sur un Mac ou un PC Linux par un exécuteur, journal en direct, fichiers produits à télécharger, ✓ ou ✗ sur les commits, branches et PR, fusion bloquée si la CI échoue (option).
+- **CI** : plusieurs tâches par push (`.gitwebsyno/ci.ini`), sur le NAS ou sur un Mac ou un PC Linux par un exécuteur, journal en direct, fichiers produits à télécharger, tâches planifiées, variables secrètes réservées aux branches protégées, ✓ ou ✗ sur les commits, branches et PR, fusion bloquée si la CI échoue (option).
 - **Détection de secrets** : un push qui contient une clé privée, un jeton ou un mot de passe quasi certain est refusé ; analyse de l'historique pour les administrateurs.
 - **Webhooks** vers Slack, Discord ou une URL (JSON signé) : push, demandes, pull requests, releases.
 - **Recherche** : code de la branche par défaut, demandes, pull requests et commits, dans tous les dépôts ou dans un seul.
@@ -72,7 +72,7 @@ The full user guide is in [MANUEL_EN.md](MANUEL_EN.md) (French: [MANUEL.md](MANU
 - **Pull requests**: created in the browser or on push (`git push -o pr.title="…"`), Markdown comments, drafts, review requests to a person or a team, merge (merge commit, squash, fast-forward), conflict detection.
 - **Releases**: release notes (optionally generated from PRs and commits) and zip / tar.gz archives tied to tags.
 - **Automatic daily backup** of repositories (`git bundle`) and database to another volume, with rotation.
-- **CI**: several jobs per push (`.gitwebsyno/ci.ini`), on the NAS or on a Mac or Linux PC through a runner, live log, artifacts to download, ✓ or ✗ on commits, branches and PRs, merge blocked when CI fails (optional).
+- **CI**: several jobs per push (`.gitwebsyno/ci.ini`), on the NAS or on a Mac or Linux PC through a runner, live log, artifacts to download, scheduled jobs, secret variables for protected branches only, ✓ or ✗ on commits, branches and PRs, merge blocked when CI fails (optional).
 - **Secret detection**: a push containing a private key, a token or a near-certain password is refused; history scan for administrators.
 - **Webhooks** to Slack, Discord or any URL (signed JSON): pushes, issues, pull requests, releases.
 - **Search**: code on the default branch, issues, pull requests and commits, across all repositories or in one.

@@ -26,9 +26,9 @@ import traceback
 from .i18n import T, TDict
 from .config import DATA_DIR, e, url
 from .db import _db_write, db, now_iso, public_url
-from .gitrepo import find_repos, gconf, git, is_archived
-from . import ci_files, github_status
-from .ci_config import ConfigError, NAS, parse
+from .gitrepo import default_branch, find_repos, gconf, git, is_archived
+from . import ci_files, ci_schedule, ci_secrets, github_status
+from .ci_config import ConfigError, NAS, parse, select as select_jobs
 
 SCRIPT = ".gitwebsyno/ci.sh"
 CONFIG = ".gitwebsyno/ci.ini"
@@ -37,6 +37,7 @@ HEAD_LOG = 100_000
 MAX_TIMEOUT = 720        # minutes
 LOST_AFTER = 180         # secondes sans nouvelles d'un exécuteur
 NOBODY = 65534
+SECRET_UID = 65533        # tâches avec des variables secrètes : ce qu'une autre tâche aurait laissé tourner n'y a pas accès
 RUNNER_TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "gitwebsyno-runner")
 STATES = TDict({"queued": "en attente", "running": "en cours", "success": "réussie", "failure": "échouée",
                 "error": "erreur", "cancelled": "annulée", "skipped": "ignorée"})
@@ -79,20 +80,21 @@ def load_jobs(repo, sha):
         return parse(git(repo, "cat-file", "blob", f"{sha}:{CONFIG}")[:200_000], timeout_min(repo))
     if _has(repo, sha, SCRIPT):
         return [{"name": "ci.sh", "machine": [NAS], "script": f"sh {SCRIPT}\n", "after": [], "files": [],
-                 "timeout": timeout_min(repo)}]
+                 "timeout": timeout_min(repo), "when": ""}]
     return None
 
 
 # --------------------------------------------------------------------------- base
 
-RUN_COLS = "id, repo, sha, branch, state, pusher, created, started, finished, exit_code"
+RUN_COLS = "id, repo, sha, branch, state, pusher, created, started, finished, exit_code, planned"
 JOB_COLS = ("id, run_id, name, machine, script, after, files, timeout, state, runner_id, runner, "
-            "started, finished, exit_code, seen, log_bytes")
+            "started, finished, exit_code, seen, log_bytes, secrets")
 
 
 def latest(name, sha):
+    """Dernière exécution d'un commit au push : une tâche planifiée ne change pas son résultat."""
     with db() as con:
-        r = con.execute("SELECT * FROM ci_runs WHERE repo=? AND sha=? ORDER BY id DESC LIMIT 1", (name, sha)).fetchone()
+        r = con.execute("SELECT * FROM ci_runs WHERE repo=? AND sha=? AND planned='' ORDER BY id DESC LIMIT 1", (name, sha)).fetchone()
     return dict(r) if r else None
 
 
@@ -105,7 +107,7 @@ def latest_many(name, shas):
         for i in range(0, len(shas), 400):
             part = shas[i:i + 400]
             q = ",".join("?" * len(part))
-            for r in con.execute(f"SELECT {RUN_COLS} FROM ci_runs WHERE repo=? AND sha IN ({q}) ORDER BY id", (name, *part)):
+            for r in con.execute(f"SELECT {RUN_COLS} FROM ci_runs WHERE repo=? AND planned='' AND sha IN ({q}) ORDER BY id", (name, *part)):
                 out[r["sha"]] = dict(r)
     return out
 
@@ -140,7 +142,7 @@ def jobs_of(run_ids):
 def job_get(job_id):
     """Une tâche et son exécution (repo, sha, branch, pusher), ou None."""
     with db() as con:
-        r = con.execute(f"SELECT {', '.join('j.' + c.strip() for c in JOB_COLS.split(','))}, r.repo, r.sha, r.branch, r.pusher "
+        r = con.execute(f"SELECT {', '.join('j.' + c.strip() for c in JOB_COLS.split(','))}, r.repo, r.sha, r.branch, r.pusher, r.planned "
                         "FROM ci_jobs j JOIN ci_runs r ON r.id=j.run_id WHERE j.id=?", (job_id,)).fetchone()
     return _job(r) if r else None
 
@@ -190,20 +192,34 @@ def _trusted(name, branch, pusher):
 
 def enqueue(name, repo, branch, sha, pusher):
     """Appelé au push. Renvoie la ligne à afficher dans le terminal, ou None."""
+    run = launch(name, repo, branch, sha, pusher)
+    if branch == default_branch(repo):
+        ci_schedule.tick_repo(name, repo, time.time())
+    if not run:
+        return None
+    link = public_url() + url(name, f"ci/{run[0]}")
+    return T("CI en erreur : {msg} {url}", msg=run[1], url=link) if run[1] else T("CI lancée : {url}", url=link)
+
+
+def launch(name, repo, branch, sha, pusher, planned=()):
+    """Crée une exécution : les tâches du push, ou les tâches planifiées données et celles dont elles dépendent.
+    Renvoie (numéro, erreur), ou None s'il n'y a rien à lancer."""
     if not enabled(repo):
         return None
     error = ""
     try:
-        jobs = load_jobs(repo, sha)
-        if jobs is None:
+        jobs = load_jobs(repo, sha) or []
+        jobs = select_jobs(jobs, planned) if planned else [j for j in jobs if not j["when"]]
+        if not jobs:
             return None
     except ConfigError as ex:
         jobs, error = [], T("{file} : {msg}", file=CONFIG, msg=ex)
     trusted = _trusted(name, branch, pusher)
     t = now_iso()
     with _db_write, db() as con:
-        run_id = con.execute("INSERT INTO ci_runs(repo,sha,branch,state,pusher,created,finished,log) VALUES(?,?,?,?,?,?,?,?)",
-                             (name, sha, branch, "error" if error else "queued", pusher or "", t, t if error else None, error)).lastrowid
+        run_id = con.execute("INSERT INTO ci_runs(repo,sha,branch,state,pusher,created,finished,log,planned) VALUES(?,?,?,?,?,?,?,?,?)",
+                             (name, sha, branch, "error" if error else "queued", pusher or "", t, t if error else None, error,
+                              json.dumps(list(planned), ensure_ascii=False) if planned else "")).lastrowid
         for j in jobs:
             held = j["machine"] != [NAS] and not trusted
             con.execute("INSERT INTO ci_jobs(run_id,name,machine,script,after,files,timeout,state,finished,log) "
@@ -216,8 +232,7 @@ def enqueue(name, repo, branch, sha, pusher):
             _settle(con, run_id)
     _start_worker()
     github_status.wake()
-    link = public_url() + url(name, f"ci/{run_id}")
-    return T("CI en erreur : {msg} {url}", msg=error, url=link) if error else T("CI lancée : {url}", url=link)
+    return run_id, error
 
 
 def _settle(con, run_id):
@@ -286,13 +301,17 @@ def append_log(job_id, text, offset=None, size=None):
     """Ajoute au journal d'une tâche en cours. offset (octets déjà envoyés) rend un renvoi sans effet.
     False si la tâche n'est plus en cours : il faut l'arrêter."""
     with _db_write, db() as con:
-        r = con.execute("SELECT state, log_bytes FROM ci_jobs WHERE id=?", (job_id,)).fetchone()
+        r = con.execute("SELECT j.state, j.log_bytes, j.secrets, r.repo FROM ci_jobs j JOIN ci_runs r ON r.id=j.run_id WHERE j.id=?",
+                        (job_id,)).fetchone()
         if not r or r["state"] != "running":
             return False
         if text and (offset is None or offset >= r["log_bytes"]):
             log = con.execute("SELECT log FROM ci_jobs WHERE id=?", (job_id,)).fetchone()[0]
+            shown = text.replace("\0", "")
+            if r["secrets"]:
+                shown = ci_secrets.mask(con, job_id, r["repo"], shown)
             con.execute("UPDATE ci_jobs SET log=?, log_bytes=?, seen=? WHERE id=?",
-                        (_trim(log + text.replace("\0", "")), (offset or 0) + (size or len(text)) if offset is not None
+                        (_trim(log + shown), (offset or 0) + (size or len(text)) if offset is not None
                          else r["log_bytes"] + len(text), time.time(), job_id))
         else:
             con.execute("UPDATE ci_jobs SET seen=? WHERE id=?", (time.time(), job_id))
@@ -302,10 +321,14 @@ def append_log(job_id, text, offset=None, size=None):
 def finish(job_id, state, exit_code=None, note=""):
     """Termine une tâche en cours ou en attente. False si elle l'était déjà."""
     with _db_write, db() as con:
-        r = con.execute("SELECT run_id, state, log FROM ci_jobs WHERE id=?", (job_id,)).fetchone()
+        r = con.execute("SELECT j.run_id, j.state, j.log, j.secrets, r.repo FROM ci_jobs j JOIN ci_runs r ON r.id=j.run_id WHERE j.id=?",
+                        (job_id,)).fetchone()
         if not r or r["state"] not in ACTIVE:
             return False
         log = r["log"]
+        if r["secrets"]:
+            log += ci_secrets.mask(con, job_id, r["repo"], "", final=True)
+            note = ci_secrets.mask(con, job_id, r["repo"], note, final=True)
         if note:
             log += ("" if not log or log.endswith("\n") else "\n") + note + "\n"
         con.execute("UPDATE ci_jobs SET state=?, exit_code=?, finished=?, log=? WHERE id=?", (state, exit_code, now_iso(), log, job_id))
@@ -323,12 +346,13 @@ def cancel(run_id, who):
 
 
 def rerun(name, repo, run, pusher):
-    return enqueue(name, repo, run["branch"], run["sha"], pusher)
+    return launch(name, repo, run["branch"], run["sha"], pusher, json.loads(run["planned"] or "[]"))
 
 
 def job_env(job):
     return {"CI": "true", "GITWEBSYNO": "1", "GWS_REPO": job["repo"], "GWS_BRANCH": job["branch"], "GWS_SHA": job["sha"],
-            "GWS_PUSHER": job["pusher"], "GWS_RUN": str(job["run_id"]), "GWS_JOB": job["name"]}
+            "GWS_PUSHER": job["pusher"], "GWS_RUN": str(job["run_id"]), "GWS_JOB": job["name"],
+            "GWS_EVENT": "schedule" if job["planned"] else "push"}
 
 
 def inputs(job):
@@ -377,13 +401,15 @@ def _next_nas():
     return None
 
 
-def _drop_privileges():
-    os.setsid()
-    if os.geteuid() == 0:
-        os.setgroups([])
-        os.setgid(NOBODY)
-        os.setuid(NOBODY)
-    os.umask(0o022)
+def _drop_privileges(uid):
+    def drop():
+        os.setsid()
+        if os.geteuid() == 0:
+            os.setgroups([])
+            os.setgid(uid)
+            os.setuid(uid)
+        os.umask(0o022)
+    return drop
 
 
 def _chown_tree(path, uid):
@@ -407,14 +433,16 @@ def _execute(job):
         del data
         for f in inputs(job):
             ci_files.place(f, work)
+        given = ci_secrets.give(job, find_repos()[job["repo"]])
+        uid = SECRET_UID if given else NOBODY
         with open(os.path.join(tmp, "job.sh"), "w", encoding="utf-8") as fh:
             fh.write(job["script"])
         if os.geteuid() == 0:
-            _chown_tree(tmp, NOBODY)
+            _chown_tree(tmp, uid)
         env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": tmp, "LANG": "C.UTF-8",
                "LC_ALL": "C.UTF-8", "TMPDIR": tmp, **job_env(job)}
-        p = subprocess.Popen(["sh", "-e", os.path.join(tmp, "job.sh")], cwd=work, env=env, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=_drop_privileges)
+        p = subprocess.Popen(["sh", "-e", os.path.join(tmp, "job.sh")], cwd=work, env={**env, **given}, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=_drop_privileges(uid))
         why = _follow(p, job)
         if why == "cancelled":
             return
@@ -423,7 +451,7 @@ def _execute(job):
         state = "success" if rc == 0 and not why else "failure"
         if job["files"]:
             try:
-                kept = _collect(job, work, env)
+                kept = _collect(job, work, env, uid)
             except ValueError as ex:
                 state, kept = "error", str(ex)
             note = "\n".join(x for x in (note, kept) if x)
@@ -470,14 +498,14 @@ def _follow(p, job):
     return why
 
 
-def _collect(job, work, env):
+def _collect(job, work, env, uid):
     """Garde les fichiers produits. Ils sont lus sous le compte sans droits du script : un lien symbolique
     vers la base ou les clés ne donne donc rien. Renvoie le texte à ajouter au journal."""
     with open(RUNNER_TOOL, encoding="utf-8") as fh:
         code = fh.read()
     with tempfile.TemporaryFile() as err:
         p = subprocess.Popen([sys.executable, "-I", "-c", code, "_collect", *job["files"]], cwd=work, env=env,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err, preexec_fn=_drop_privileges)
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err, preexec_fn=_drop_privileges(uid))
         try:
             with tarfile.open(fileobj=p.stdout, mode="r|") as tf:
                 for m in tf:
@@ -513,10 +541,11 @@ def recover():
 
 
 def tick():
-    """Chaque minute : exécuteurs disparus et fichiers expirés."""
+    """Chaque minute : exécuteurs disparus, fichiers expirés et tâches planifiées."""
     with db() as con:
         lost = [(r["id"], r["runner"]) for r in con.execute(
             "SELECT id, runner FROM ci_jobs WHERE state='running' AND machine!=? AND seen<?", (NAS, time.time() - LOST_AFTER))]
     for i, runner in lost:
         finish(i, "error", note=T("Plus de nouvelles de l'exécuteur « {name} » : tâche abandonnée.", name=runner))
     ci_files.purge()
+    ci_schedule.tick(time.time())

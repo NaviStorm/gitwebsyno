@@ -1,17 +1,21 @@
 """Fonctions seules, sans serveur."""
 import ast
+import base64
 import glob
 import os
 import re
 import secrets
 import string
 import sys
+import tempfile
 import unittest
+from datetime import datetime
+from unittest import mock
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RACINE)
 
-from gws import ci_config, diff, i18n, keywords, secretscan, twofa  # noqa: E402
+from gws import ci_config, ci_schedule, ci_secrets, diff, i18n, keywords, secretscan, twofa  # noqa: E402
 from gws.config import REQ  # noqa: E402
 from gws.lang_en import EN  # noqa: E402
 
@@ -36,9 +40,65 @@ class CiIni(unittest.TestCase):
             with self.subTest(texte), self.assertRaisesRegex(ci_config.ConfigError, attendu):
                 self.lire(texte)
 
+    def test_quand(self):
+        for texte, jours, heures in (("tous les jours à 03:00", list(range(7)), [(3, 0)]), ("Lundi,  jeudi à 3h30, 15h", [0, 3], [(3, 30), (15, 0)]),
+                                     ("les lundis et mardis a 8:05 et 20:00", [0, 1], [(8, 5), (20, 0)]), ("every monday at 23:59", [0], [(23, 59)])):
+            with self.subTest(texte):
+                self.assertEqual(ci_config.parse_when(texte), (jours, heures))
+        for texte in ("", "03:00", "tous les jours", "lundo à 3:00", "lundi à 24:00", "lundi à 3:60", "lundi à 3", "à 03:00", "lundi à ²:00"):
+            with self.subTest(texte), self.assertRaisesRegex(ci_config.ConfigError, "quand"):
+                self.lire(f"[a]\nscript = x\nquand = {texte}\n")
+        with self.assertRaisesRegex(ci_config.ConfigError, "planifiée"):
+            self.lire("[a]\nscript = x\nquand = lundi à 3h00\n[b]\nscript = x\naprès = a\n")
+        taches = self.lire("[a]\nscript = x\n[b]\nscript = x\n[c]\nscript = x\naprès = a\nquand = lundi à 3h00\n")
+        self.assertEqual([j["name"] for j in ci_config.select(taches, ["c"])], ["a", "c"])
+
+    def test_echeances(self):
+        def t(*a):
+            return datetime(*a).timestamp()
+        quand = ci_config.parse_when("lundi, jeudi à 3h30, 15:00")  # le 5 janvier 2026 est un lundi
+        self.assertEqual(ci_schedule.next_time(quand, t(2026, 1, 5, 3, 30)), t(2026, 1, 5, 15))
+        self.assertEqual(ci_schedule.last_time(quand, t(2026, 1, 5, 3, 30)), t(2026, 1, 5, 3, 30))
+        self.assertEqual(ci_schedule.next_time(quand, t(2026, 1, 8, 16)), t(2026, 1, 12, 3, 30))
+        self.assertEqual(ci_schedule.last_time(quand, t(2026, 1, 5, 3)), t(2026, 1, 1, 15))
+
     def test_fichier_du_depot(self):
         with open(os.path.join(RACINE, ".gitwebsyno", "ci.ini"), encoding="utf-8") as fh:
             self.assertTrue(self.lire(fh.read()))
+
+
+class VariablesSecretes(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        p = mock.patch.object(ci_secrets, "KEY_FILE", os.path.join(d.name, "ci-key"))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_chiffrement(self):
+        a, b = (ci_secrets.encrypt("JETON", "valeur é " * 20) for _ in range(2))
+        self.assertNotEqual(a, b)
+        self.assertEqual(ci_secrets.decrypt("JETON", a), "valeur é " * 20)
+        self.assertEqual(os.stat(ci_secrets.KEY_FILE).st_mode & 0o777, 0o600)
+        with self.assertRaises(ci_secrets.Unreadable):
+            ci_secrets.decrypt("AUTRE", a)
+        os.unlink(ci_secrets.KEY_FILE)
+        with self.assertRaises(ci_secrets.Unreadable):
+            ci_secrets.decrypt("JETON", a)
+
+    def test_masquage(self):
+        """Le résultat est le même où que le journal soit coupé."""
+        valeurs = ["motdepasse", "motdepasse123", "ligne-une\nligne/deux"]
+        texte = "a motdepasse motdepasse123 ligne-une\nx ligne/deux ligne%2Fdeux bW90ZGVwYXNzZQ== motdep fin motdepa"
+        attendu = "a *** *** ***\nx *** *** ***== motdep fin motdepa"
+        for pas in range(1, len(texte) + 1):
+            ci_secrets._masks[1] = ci_secrets._pattern(valeurs)
+            sortie = "".join(ci_secrets.mask(None, 1, "", texte[i:i + pas]) for i in range(0, len(texte), pas))
+            self.assertEqual(sortie + ci_secrets.mask(None, 1, "", "", final=True), attendu, pas)
+        for i in range(4):
+            ci_secrets._masks[1] = ci_secrets._pattern(["un-jeton-assez-long"])
+            self.assertIn("***", ci_secrets.mask(None, 1, "", base64.b64encode(b"x" * i + b"un-jeton-assez-long\n").decode(), final=True))
+        self.assertFalse(ci_secrets._masks or ci_secrets._held)
 
 
 class Secrets(unittest.TestCase):

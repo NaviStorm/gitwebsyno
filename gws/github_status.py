@@ -79,8 +79,8 @@ def _publish_all():
     with db() as con:
         todo = [dict(r) for r in con.execute(
             "SELECT m.id AS mirror, m.url, m.status_token, r.id, r.repo, r.sha, r.state FROM mirrors m JOIN ci_runs r ON r.repo=m.repo "
-            "WHERE m.direction='pull' AND m.enabled=1 AND m.status_token!='' AND r.published!=r.state AND r.created>=? "
-            "AND r.id=(SELECT MAX(id) FROM ci_runs WHERE repo=r.repo AND sha=r.sha) ORDER BY r.id DESC", (since,))]
+            "WHERE m.direction='pull' AND m.enabled=1 AND m.status_token!='' AND r.published!=r.state AND r.created>=? AND r.planned='' "
+            "AND r.id=(SELECT MAX(id) FROM ci_runs WHERE repo=r.repo AND sha=r.sha AND planned='') ORDER BY r.id DESC", (since,))]
     for r in todo:
         if _paused.get(r["mirror"], 0) > time.monotonic():
             continue
@@ -141,7 +141,7 @@ def set_token(m, token):
     with _db_write, db() as con:
         con.execute("UPDATE mirrors SET status_token=?, status_time=NULL, status_error='' WHERE id=?", (token, m["id"]))
         if token:  # republier la dernière exécution montre tout de suite si le jeton marche
-            con.execute("UPDATE ci_runs SET published='' WHERE id=(SELECT MAX(id) FROM ci_runs WHERE repo=?)", (m["repo"],))
+            con.execute("UPDATE ci_runs SET published='' WHERE id=(SELECT MAX(id) FROM ci_runs WHERE repo=? AND planned='')", (m["repo"],))
     retry(m["id"])
 
 

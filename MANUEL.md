@@ -772,15 +772,43 @@ Une section par tâche. Les accents et les majuscules des clés sont facultatifs
 | `après` | `after` | Tâches qui doivent réussir avant celle-ci. Leurs fichiers sont remis à la même place. Si l'une échoue, celle-ci est ignorée |
 | `fichiers` | `files` | Fichiers à garder : chemins ou motifs (`*`, `**`, `?`), séparés par des virgules. Un dossier compte en entier. Ils sont gardés aussi quand la tâche échoue |
 | `délai` | `timeout` | Minutes avant l'arrêt forcé, dans la limite réglée par l'administrateur |
+| `quand` | `when` | Heure fixe au lieu du push : voir « Tâches planifiées » |
 
 - Sans `ci.ini`, l'ancien script `.gitwebsyno/ci.sh` continue de marcher comme avant, sur le NAS. Si les deux existent, seul `ci.ini` compte.
-- Chaque tâche part d'une **copie neuve du code du commit** (sans dossier `.git` ; un fichier Git LFS y est un pointeur), avec les variables `CI=true`, `GWS_REPO`, `GWS_BRANCH`, `GWS_SHA`, `GWS_PUSHER`, `GWS_JOB` et `GWS_RUN`.
+- Chaque tâche part d'une **copie neuve du code du commit** (sans dossier `.git` ; un fichier Git LFS y est un pointeur), avec les variables `CI=true`, `GWS_REPO`, `GWS_BRANCH`, `GWS_SHA`, `GWS_PUSHER`, `GWS_JOB`, `GWS_RUN` et `GWS_EVENT` (`push` ou `schedule`).
 - Code de sortie 0 : ✓ ; autre chose : ✗. À la fin, tout ce que le script a laissé tourner est arrêté.
 - Le journal garde 500 000 caractères par tâche : au-delà, le milieu est retiré, le début et la fin restent.
 - **Fichiers produits** : 2 Go et 500 fichiers au plus par tâche (`CI_FILES_MAX_MB`). Ils sont dans `data/ci-files/`, s'effacent à leur date d'expiration et ne font pas partie de la sauvegarde automatique. Les liens symboliques sont ignorés. Pour garder un fichier, publie-le dans une release ou un paquet.
 
+### Tâches planifiées
+Avec `quand`, une tâche part à heure fixe et non plus au push :
+
+```ini
+[nuit]
+quand   = tous les jours à 03:00
+machine = linux
+script  = ./tests/longs.sh
+```
+
+- Autres écritures : `lundi, jeudi à 3h30`, `chaque jour à 8:00, 20:00`, `every day at 03:00`, `monday at 3:30`. L'heure est celle du conteneur gitwebsyno (`TZ`).
+- Seul le `ci.ini` de la **branche par défaut** compte. La tâche tourne sur le dernier commit de cette branche.
+- La page **CI** du dépôt donne la prochaine heure de chaque tâche, avec un bouton **Lancer maintenant** pour l'essayer (rôle Développeur ou plus).
+- `après` lance d'abord les tâches citées, même celles du push. L'inverse est refusé : une tâche du push ne peut pas attendre une tâche planifiée.
+- Exécuteur éteint : la tâche attend qu'il revienne, et une seule attend à la fois. gitwebsyno éteint à l'heure dite : la tâche part au redémarrage, si le retard est de moins de 24 heures.
+- Une tâche nouvelle ou dont l'heure change attend sa prochaine échéance.
+- Le résultat ne change ni le ✓ ou ✗ du commit, ni la fusion des PR, ni l'état publié sur GitHub.
+
+### Variables secrètes
+Pour un mot de passe ou un jeton dont un script a besoin : **Paramètres → Variables secrètes de la CI** (rôle Mainteneur ou plus). Donne un nom, `JETON_SERVEUR` par exemple, puis utilise `$JETON_SERVEUR` dans le script.
+
+- Elles ne sont données qu'aux tâches d'une **branche protégée** (**Paramètres → Branches**), planifiées ou non, et à condition que le commit en fasse toujours partie. Une autre branche, une PR ou un fork ne les reçoit jamais : la variable y est vide, et le journal le dit.
+- Dans les journaux, la valeur est remplacée par `***`, de même que chacune de ses lignes et ses écritures en base64 et dans une URL. Une ligne de moins de 8 caractères n'est pas cachée. **Un script peut toujours transformer une valeur autrement, l'envoyer ailleurs ou l'écrire dans un fichier produit** : relis ce qui entre dans une branche protégée.
+- La valeur est chiffrée dans la base et ne s'affiche plus jamais. La clé est dans `data/ci-key`, que la sauvegarde automatique ne copie pas : une sauvegarde seule ne révèle rien, mais après une restauration sans ce fichier, il faut saisir les valeurs de nouveau. Un administrateur du NAS peut lire les deux.
+- Sur un exécuteur sans `--docker`, une autre tâche du même compte pourrait lire ces valeurs pendant que la tâche tourne : préfère `--docker`.
+- Un exécuteur installé avant cette version marche encore, mais avec `--docker` il montre les valeurs dans la liste des processus de sa machine : mets-le à jour.
+
 ### Tâches sur le NAS
-Elles tournent **dans le conteneur gitwebsyno**, une à la fois : `sh`, `python3`, `git` et `curl` sont disponibles, pas les compilateurs. Le script est lancé sous le compte `nobody` (sans droits), sans les variables d'environnement de gitwebsyno ; le dossier `data/` (base, clés) lui est fermé. Un redémarrage de gitwebsyno interrompt la tâche en cours sur le NAS ; celles qui attendent et celles des exécuteurs continuent.
+Elles tournent **dans le conteneur gitwebsyno**, une à la fois : `sh`, `python3`, `git` et `curl` sont disponibles, pas les compilateurs. Le script est lancé sous le compte `nobody` (sans droits), ou sous un autre compte sans droits quand il reçoit des variables secrètes, sans les variables d'environnement de gitwebsyno ; le dossier `data/` (base, clés) lui est fermé. Un redémarrage de gitwebsyno interrompt la tâche en cours sur le NAS ; celles qui attendent et celles des exécuteurs continuent.
 
 ### Ajouter un exécuteur (Mac ou PC Linux)
 L'exécuteur est un petit programme Python. Il vient chercher le travail : aucun port n'est à ouvrir sur sa machine.
@@ -1023,7 +1051,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
 | `templates.py` | Modèles de demande (par défaut, enregistrés, fichiers du dépôt) |
 | `ci.py`, `pages_ci.py` | CI : file d'attente, tâches sur le NAS, journal, pastilles ✓ ✗ |
-| `ci_config.py`, `ci_files.py` | Lecture de `.gitwebsyno/ci.ini` ; fichiers produits par la CI |
+| `ci_config.py`, `ci_files.py`, `ci_schedule.py`, `ci_secrets.py` | Lecture de `.gitwebsyno/ci.ini` ; fichiers produits, tâches planifiées et variables secrètes de la CI |
 | `runners.py`, `tools/gitwebsyno-runner` | Exécuteurs : API et administration ; programme à installer sur l'autre machine |
 | `secretscan.py`, `pages_secrets.py` | Détection de secrets : règles, analyse des commits, page de l'historique |
 | `backup.py` | Sauvegarde automatique des dépôts et de la base |

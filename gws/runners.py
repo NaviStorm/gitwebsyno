@@ -28,7 +28,7 @@ from .i18n import T
 from .config import e, GIT_ENV, HTML, NotFound, redirect, REQ, url
 from .db import _db_write, db, now_iso, public_url, sha256
 from .gitrepo import find_repos, is_archived
-from . import ci, ci_files
+from . import ci, ci_files, ci_secrets
 from .ci_config import LABEL_ALIASES, labels, NAS
 
 ONLINE = 90  # secondes
@@ -207,7 +207,7 @@ class RunnersHTTP:
 
 def _payload(job, r):
     return {"id": job["id"], "run": job["run_id"], "name": job["name"], "repo": job["repo"], "script": job["script"],
-            "timeout": job["timeout"], "files": job["files"], "env": ci.job_env(job), "runner": r["name"],
+            "timeout": job["timeout"], "files": job["files"], "env": {**ci_secrets.give(job, find_repos()[job["repo"]]), **ci.job_env(job)}, "runner": r["name"],
             "inputs": [{k: f[k] for k in ("id", "path", "executable")} for f in ci.inputs(job)]}
 
 

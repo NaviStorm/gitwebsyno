@@ -40,7 +40,7 @@ from .pages_code import (
 from .pages_settings import page_settings, post_settings
 from .pages_search import page_search
 from .pages_board import page_board
-from .pages_ci import get_ci, page_ci_list, post_ci
+from .pages_ci import get_ci, page_ci_list, post_ci, post_plan
 from .ci import recover as ci_recover, tick as ci_tick
 from . import runners
 from .secretscan import api_secret_scan
@@ -336,6 +336,8 @@ def route_post(raw_path, form):
         return post_fork(name, repo, f)
     if action == "fork-sync" and not arg:
         return post_fork_sync(name, repo, f)
+    if action == "ci" and arg == "plan":
+        return post_plan(name, repo, f)
     if action == "ci" and "/" in arg and arg.split("/")[0].isdigit():
         num, _, sub = arg.partition("/")
         return post_ci(name, repo, int(num), sub)

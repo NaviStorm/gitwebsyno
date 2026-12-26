@@ -313,7 +313,8 @@ CREATE TABLE IF NOT EXISTS ci_runs(
   finished TEXT,
   exit_code INTEGER,
   log TEXT NOT NULL DEFAULT '',
-  published TEXT NOT NULL DEFAULT '');
+  published TEXT NOT NULL DEFAULT '',
+  planned TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ci_runs_repo_sha ON ci_runs(repo, sha);
 CREATE TABLE IF NOT EXISTS ci_jobs(
   id INTEGER PRIMARY KEY,
@@ -332,7 +333,21 @@ CREATE TABLE IF NOT EXISTS ci_jobs(
   exit_code INTEGER,
   seen REAL NOT NULL DEFAULT 0,
   log TEXT NOT NULL DEFAULT '',
-  log_bytes INTEGER NOT NULL DEFAULT 0);
+  log_bytes INTEGER NOT NULL DEFAULT 0,
+  secrets INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS ci_secrets(
+  repo TEXT NOT NULL,
+  name TEXT NOT NULL,
+  value TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT '',
+  updated TEXT NOT NULL,
+  PRIMARY KEY(repo, name));
+CREATE TABLE IF NOT EXISTS ci_schedules(
+  repo TEXT NOT NULL,
+  job TEXT NOT NULL,
+  spec TEXT NOT NULL,
+  last REAL NOT NULL,
+  PRIMARY KEY(repo, job));
 CREATE INDEX IF NOT EXISTS ci_jobs_run ON ci_jobs(run_id);
 CREATE INDEX IF NOT EXISTS ci_jobs_state ON ci_jobs(state);
 CREATE TABLE IF NOT EXISTS ci_files(
@@ -442,6 +457,11 @@ def db():
             con.execute("ALTER TABLE mirrors ADD COLUMN status_error TEXT NOT NULL DEFAULT ''")
         if "published" not in {r[1] for r in con.execute("PRAGMA table_info(ci_runs)")}:
             con.execute("ALTER TABLE ci_runs ADD COLUMN published TEXT NOT NULL DEFAULT ''")
+        if "planned" not in {r[1] for r in con.execute("PRAGMA table_info(ci_runs)")}:
+            # Tâches planifiées d'une exécution (liste JSON) ; vide pour un push.
+            con.execute("ALTER TABLE ci_runs ADD COLUMN planned TEXT NOT NULL DEFAULT ''")
+        if "secrets" not in {r[1] for r in con.execute("PRAGMA table_info(ci_jobs)")}:
+            con.execute("ALTER TABLE ci_jobs ADD COLUMN secrets INTEGER NOT NULL DEFAULT 0")
         # Rôles GitLab (2026.12.20.25) : Lecture et Demandes → Rapporteur, Écriture → Développeur ; Propriétaire inchangé.
         for table in ("repo_users", "repo_teams", "org_members", "teams"):
             con.execute(f"UPDATE {table} SET role=CASE role WHEN 'write' THEN 'developer' ELSE 'reporter' END "

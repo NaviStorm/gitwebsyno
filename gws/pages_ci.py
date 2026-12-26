@@ -1,20 +1,42 @@
 """Pages de la CI : liste des exécutions, tâches et journal, fichiers produits, relance et annulation."""
+import json
+import time
 from datetime import datetime
 from urllib.parse import urlencode
 
 from .i18n import T
 from .config import e, NotFound, redirect, url
-from .gitrepo import is_archived
+from .gitrepo import branch_sha, default_branch, is_archived
 from .accounts import acc, me, need_repo
 from . import ci_files
 from .ci import (
-    ACTIVE, badge, cancel, CONFIG, enabled, job_get, job_log, jobs_of, latest, rerun, run_get, runs, SCRIPT, state_icon,
+    ACTIVE, badge, cancel, CONFIG, enabled, job_get, job_log, jobs_of, launch, rerun, run_get, runs, SCRIPT, state_icon,
     STATES, timeout_min)
-from .ci_config import NAS
+from .ci_config import NAS, parse_when
+from .ci_schedule import next_time, planned
 from .runners import waiting_for
-from .web import flash_from, human_size, mini_form, page, repo_header, when, who_html
+from .web import fdate, flash_from, human_size, mini_form, page, repo_header, when, who_html
 
 SHOWN_LOG = 200_000  # au-delà, la page montre la fin du journal
+
+
+def _plan_box(name, repo):
+    """Tâches planifiées : prochaine échéance, et lancement tout de suite."""
+    if not enabled(repo):
+        return ""
+    can = acc().repo(name) >= 2 and not is_archived(repo)
+    rows = ""
+    for p in planned(name):
+        due = datetime.fromtimestamp(next_time(parse_when(p["spec"]), time.time())).isoformat(" ", "minutes")
+        rows += (f'<tr><td><b>{e(p["job"])}</b> <span class="muted small">{e(p["spec"])} · {T("prochaine fois {when}", when=f"{fdate(due)} {due[11:]}")}</span></td><td class="right">'
+                 + (mini_form(url(name, "ci/plan"), {"job": p["job"]}, "", T("Lancer maintenant"), "btn small") if can else "") + "</td></tr>")
+    return (f'<div class="box"><div class="boxhead"><b>{T("Tâches planifiées")}</b></div><table class="list"><tbody>{rows}</tbody></table></div>'
+            if rows else "")
+
+
+def _origin(r):
+    """« planifiée : nuit » pour une exécution planifiée, sinon rien."""
+    return T("planifiée : {names}", names=", ".join(json.loads(r["planned"]))) if r["planned"] else ""
 
 
 def page_ci_list(name, repo, q):
@@ -24,13 +46,13 @@ def page_ci_list(name, repo, q):
     rows = "".join(
         f'<tr><td class="n">{badge(r, name)}<div><a class="t" href="{url(name, "ci/" + str(r["id"]))}">#{r["id"]} · '
         f'{e(r["branch"])}</a> <a class="sha" href="{url(name, "commit/" + r["sha"])}">{r["sha"][:8]}</a>'
-        f'<div class="muted small">{e(STATES.get(r["state"], r["state"]))} · {e(r["pusher"] or "?")} · {when(r["created"])}</div></div></td>'
+        f'<div class="muted small">{e(STATES.get(r["state"], r["state"]))} · {e(" · ".join(x for x in (_origin(r), r["pusher"]) if x) or "?")} · {when(r["created"])}</div></div></td>'
         f'<td class="right">{"".join(state_icon(j["state"]) for j in jobs[r["id"]]) if len(jobs[r["id"]]) > 1 else ""}</td></tr>'
         for r in lst)
     status = (T("CI activée : chaque push lance les tâches de {config}, ou {script} (délai maximal : {n} min).",
                 config=f'<span class="mono">{CONFIG}</span>', script=f'<span class="mono">{SCRIPT}</span>',
                 n=timeout_min(repo)) if enabled(repo) else T("CI désactivée pour ce dépôt (un administrateur l'active dans Paramètres → CI)."))
-    body = (flash_from(q) + f'<h2 style="margin-top:0">CI</h2><p class="muted">{status}</p>'
+    body = (flash_from(q) + f'<h2 style="margin-top:0">CI</h2><p class="muted">{status}</p>' + _plan_box(name, repo)
             + (f'<div class="box"><table class="list"><tbody>{rows}</tbody></table></div>' if rows
                else f'<div class="box empty">{T("Aucune exécution pour l’instant.")}</div>'))
     return page(f"CI · {name}", body, repo_header(name, "ci"))
@@ -75,7 +97,7 @@ def page_ci_run(name, repo, run_id, q):
             + f'<div class="bar"><h2 style="margin:0">CI #{r["id"]}</h2>{badge(r, name, True)}<span class="grow"></span>'
               f'<a class="btn" href="{url(name, "ci")}">{T("Toutes les exécutions")}</a>{btn}</div>'
             + f'<p class="muted">{T("Branche")} <b class="mono">{e(r["branch"])}</b> · commit '
-              f'<a class="sha" href="{url(name, "commit/" + r["sha"])}">{r["sha"][:8]}</a> · {who_html(r["pusher"])} · '
+              f'<a class="sha" href="{url(name, "commit/" + r["sha"])}">{r["sha"][:8]}</a> · {e(_origin(r))}{" · " if r["planned"] and r["pusher"] else ""}{who_html(r["pusher"]) if r["pusher"] or not r["planned"] else ""} · '
               f'{when(r["created"])}{" · " + dur if dur else ""}</p>')
     if len(jobs) > 1:
         rows = ""
@@ -146,9 +168,22 @@ def post_ci(name, repo, run_id, action):
         return redirect(url(name, f"ci/{run_id}"))
     if is_archived(repo) or not enabled(repo):
         raise PermissionError(T("La CI n'est pas activée pour ce dépôt."))
-    line = rerun(name, repo, r, me())
-    if not line:
+    new = rerun(name, repo, r, me())
+    if not new:
         return redirect(url(name, f"ci/{run_id}") + "?" + urlencode(
             {"err": T("Ce commit n'a ni {config} ni {script}.", config=CONFIG, script=SCRIPT)}))
-    new = latest(name, r["sha"])
-    return redirect(url(name, f"ci/{new['id']}"))
+    return redirect(url(name, f"ci/{new[0]}"))
+
+
+def post_plan(name, repo, f):
+    """Lance tout de suite une tâche planifiée, sur la branche par défaut."""
+    need_repo(name, 2)
+    if is_archived(repo) or not enabled(repo):
+        raise PermissionError(T("La CI n'est pas activée pour ce dépôt."))
+    branch = default_branch(repo)
+    job = f.get("job", "")
+    new = (launch(name, repo, branch, branch_sha(repo, branch), me(), [job])
+           if branch and job in [p["job"] for p in planned(name)] else None)
+    if not new:
+        return redirect(url(name, "ci") + "?" + urlencode({"err": T("Cette tâche n'est plus planifiée.")}))
+    return redirect(url(name, f"ci/{new[0]}"))
