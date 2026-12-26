@@ -305,20 +305,20 @@ def _inapp(repo, typ, number, title, verb, people, actor, exclude, min_level):
 def _notify(repo, default_why, number, title, link, thread, lines, people, actor, reasons=None, exclude=(), verb=""):
     """lines : fonction qui renvoie les lignes du message, appelée dans la langue de chaque destinataire.
     verb : texte français de l'action, pour la notification dans l'interface."""
-    kind_label = "demande" if "demande" in default_why else "pull request"
+    kind_label = next((k for k in ("demande", "discussion") if k in default_why), "pull request")
+    min_level = 1 if kind_label == "pull request" else 0.5  # demandes et discussions : dès le rôle Invité ; PR : Rapporteur
     reasons = {k.lower(): v for k, v in (reasons or {}).items()}
     people = _expand_teams(repo, people, reasons)
     try:
-        _inapp(repo, "issue" if kind_label == "demande" else "pr", number, title, verb, people, actor,
-               {x.lower() for x in exclude}, 0.5 if kind_label == "demande" else 1)
+        _inapp(repo, {"demande": "issue", "discussion": "discussion"}.get(kind_label, "pr"), number, title, verb, people, actor,
+               {x.lower() for x in exclude}, min_level)
     except Exception:  # noqa: BLE001 : la cloche ne doit pas empêcher les e-mails
         traceback.print_exc()
     if not mail_ready():
         if smtp_settings()["host"]:
             _note_status(None, lambda: T("notification non envoyée : la case « Envoyer les notifications par e-mail » n'est pas cochée"))
         return
-    # Demandes : visibles dès le rôle Invité ; pull requests : Rapporteur ou plus.
-    rcpt, skipped = _recipients(repo, people, actor, 0.5 if kind_label == "demande" else 1)
+    rcpt, skipped = _recipients(repo, people, actor, min_level)
     for u in [u for u in rcpt if u.lower() in exclude]:
         del rcpt[u]
         skipped.append(_why("{user} : désabonné(e) de cette {kind}", user=u, kind=kind_label))
@@ -416,6 +416,50 @@ def _notify_issue(issue_id, kind, actor, body):
 
     _notify(i["repo"], "vous participez à cette demande", i["number"], i["title"], link, f"<issue-{i['id']}@gitwebsyno>",
             lines, people, actor, reasons, exclude, dict.__getitem__(ISSUE_VERB, kind))
+
+
+# Discussions
+
+DISCUSSION_VERB = TDict({"comment": "a commenté", "closed": "a fermé la discussion", "reopened": "a rouvert la discussion",
+                         "opened": "a ouvert la discussion", "answered": "a choisi la réponse à la discussion"})
+
+
+def notify_discussion(did, kind, actor, body="", to=""):
+    """to : auteur de la réponse choisie (kind « answered »)."""
+    _submit(lambda: _notify_discussion(did, kind, actor, body, to))
+
+
+def _notify_discussion(did, kind, actor, body, to):
+    with db() as con:
+        d = con.execute("SELECT * FROM discussions WHERE id=?", (did,)).fetchone()
+        if not d:
+            return
+        commenters = {r[0] for r in con.execute("SELECT DISTINCT author FROM discussion_comments WHERE discussion_id=? AND deleted IS NULL", (did,))}
+        subs = {r["username"]: r["sub"] for r in con.execute(
+            "SELECT u.username, s.sub FROM discussion_subs s JOIN users u ON u.id=s.user_id WHERE s.discussion_id=?", (did,))}
+    ment = mentions(body) if kind in ("opened", "comment") else set()
+    reasons = {m: _why("vous êtes mentionné(e)") for m in ment}
+    people = set(ment)
+    if to:
+        people.add(to)
+        reasons[to.lower()] = _why("votre réponse a été choisie")
+    if kind != "opened":
+        people |= {d["author"]} | (set() if kind == "answered" else commenters)
+        reasons.setdefault(d["author"].lower(), _why("vous avez ouvert cette discussion"))
+    for u, on in subs.items():
+        if on:
+            people.add(u)
+            reasons.setdefault(u.lower(), _why("vous êtes abonné(e) à cette discussion"))
+    exclude = {u.lower() for u, on in subs.items() if not on} - ment
+    link = public_url() + url(d["repo"], f"discussion/{d['number']}")
+
+    def lines():
+        out = [T("{actor} {verb} « {title} » (#{n}) dans {repo}.", actor=actor or T("Quelqu’un"), verb=DISCUSSION_VERB[kind],
+                 title=d["title"], n=d["number"], repo=d["repo"])]
+        return out + (["", _excerpt(body)] if body else [])
+
+    _notify(d["repo"], "vous participez à cette discussion", d["number"], d["title"], link, f"<discussion-{did}@gitwebsyno>",
+            lines, people, actor, reasons, exclude, dict.__getitem__(DISCUSSION_VERB, kind))
 
 
 # Pull requests

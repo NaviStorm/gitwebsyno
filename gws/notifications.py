@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from .i18n import T
 from .config import e, NotFound, redirect, REQ, url
 from .db import _db_write, db
-from .web import avatar, flash_from, ICON_ISSUE, ICON_PR, mini_form, page, when
+from .web import avatar, flash_from, ICON_DISCUSSION, ICON_ISSUE, ICON_PR, mini_form, page, when
 
 ICON_BELL = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8 16a2 2 0 0 0 1.985-1.75c.017-.137-.097-.25-.235-.25h-3.5c-.138 0'
              '-.252.113-.235.25A2 2 0 0 0 8 16ZM3 5a5 5 0 0 1 10 0v2.947c0 .05.015.098.042.139l1.703 2.555A1.519 1.519 0 0 1 13.482'
@@ -43,7 +43,7 @@ def mark_read(uid, repo, typ, number):
 
 
 def _link(n):
-    return url(n["repo"], ("issue/" if n["type"] == "issue" else "pull/") + str(n["number"]))
+    return url(n["repo"], {"issue": "issue", "discussion": "discussion"}.get(n["type"], "pull") + f"/{n['number']}")
 
 
 def page_notifications(q):
@@ -60,7 +60,7 @@ def page_notifications(q):
             f'<a class="{"on" if show_all else ""}" href="/-/notifications?all=1">{T("Toutes")}</a>')
     items = []
     for n in rows:
-        icon = ICON_ISSUE if n["type"] == "issue" else ICON_PR
+        icon = {"issue": ICON_ISSUE, "discussion": ICON_DISCUSSION}.get(n["type"], ICON_PR)
         actor = f'{avatar(n["actor"])} <b>{e(n["actor"])}</b> ' if n["actor"] else ""
         items.append(
             f'<tr class="{"" if n["read"] else "unread"}"><td class="n">{icon}<div>'
