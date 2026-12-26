@@ -85,12 +85,24 @@ def html_ok(body):
     return body if isinstance(body, tuple) else (200, HTML, body, {})
 
 
+# Icône du site : servie sans connexion (la page de connexion l'affiche aussi). Les adresses des pages portent ?v=VERSION.
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+STATIC = {"/favicon.ico": ("favicon.ico", "image/x-icon"),
+          "/-/static/icon.svg": ("icon.svg", "image/svg+xml"),
+          "/-/static/icon-180.png": ("icon-180.png", "image/png")}
+
+
+def static_file(name, mime):
+    with open(os.path.join(STATIC_DIR, name), "rb") as f:
+        return 200, mime, f.read(), {"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"}
+
+
 def route(raw_path):
     u = urlsplit(raw_path)
     path = unquote(u.path)
     q = {k: v[0] for k, v in parse_qs(u.query).items()}
-    if path == "/favicon.ico":
-        return 204, "text/plain", b"", {}
+    if path in STATIC:
+        return static_file(*STATIC[path])
     if path == "/-/login":
         if REQ.user:
             return redirect(safe_next(q.get("next", "/")))
@@ -396,7 +408,8 @@ class Handler(GitHTTP, packages.PackagesHTTP, BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size if stream else len(body)))
-            self.send_header("Cache-Control", "no-store")
+            if "Cache-Control" not in headers:
+                self.send_header("Cache-Control", "no-store")
             if ctype == HTML:
                 self.send_header("X-Frame-Options", "DENY")
                 if "Referrer-Policy" not in headers:
