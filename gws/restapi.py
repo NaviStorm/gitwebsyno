@@ -279,7 +279,8 @@ def ep_pull(name, repo, q, f, n):
     need_repo(name, READ)
     p = pr_get(name, int(n))
     evs = pr_events(p["id"])
-    return pr_json(name, p) | {"comments": [{"id": x["id"], "author": x["author"], "body": x["body"], "created": x["created"]}
+    from .mergequeue import position
+    return pr_json(name, p) | {"queue_position": position(name, p)[0] or None} | {"comments": [{"id": x["id"], "author": x["author"], "body": x["body"], "created": x["created"]}
                                             for x in evs if x["kind"] == "comment"]}
 
 
@@ -305,6 +306,17 @@ def ep_pull_merge(name, repo, q, f, n):
         raise ApiError(400, T("method doit valoir merge, squash ou rebase."))
     _via(post_pull_action, name, repo, int(n), "merge",
          {"method": method, "delete_branch": "1" if str(f.get("delete_branch", "")).lower() in ("1", "true") else ""})
+    return ep_pull(name, repo, q, f, n)
+
+
+def ep_pull_queue(name, repo, q, f, n):
+    from .pages_pulls import post_pull_action
+    need_repo(name, WRITE)
+    _need_write()
+    leave = str(f.get("remove", "")).lower() in ("1", "true")
+    _via(post_pull_action, name, repo, int(n), "queue",
+         {"do": "remove" if leave else "add", "method": f.get("method", "merge"),
+          "delete_branch": "1" if str(f.get("delete_branch", "")).lower() in ("1", "true") else ""})
     return ep_pull(name, repo, q, f, n)
 
 
@@ -343,6 +355,8 @@ ENDPOINTS = [
     ("GET", "/repos/{repo}/pulls/{number}", ep_pull, "Une pull request, avec ses commentaires", "One pull request, with its comments", ()),
     ("POST", "/repos/{repo}/pulls/{number}/comments", ep_pull_comment, "Commenter une pull request", "Comment on a pull request", ("body",)),
     ("POST", "/repos/{repo}/pulls/{number}/merge", ep_pull_merge, "Fusionner (method=merge|squash|rebase)", "Merge (method=merge|squash|rebase)", ("method", "delete_branch")),
+    ("POST", "/repos/{repo}/pulls/{number}/queue", ep_pull_queue, "Mettre dans la file de fusion (remove=true : retirer)",
+     "Add to the merge queue (remove=true: take out)", ("method", "delete_branch", "remove")),
     ("GET", "/repos/{repo}/releases", ep_releases, "Releases", "Releases", ()),
     ("GET", "/repos/{repo}/forks", ep_forks, "Forks", "Forks", ()),
 ]

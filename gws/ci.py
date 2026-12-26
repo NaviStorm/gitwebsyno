@@ -45,6 +45,8 @@ ICONS = {"queued": ("●", "ci-wait"), "running": ("●", "ci-run"), "success": 
          "error": ("!", "ci-ko"), "cancelled": ("⊘", "ci-off"), "skipped": ("–", "ci-off")}
 ACTIVE = ("queued", "running")
 
+ON_FINISH = []           # fonctions appelées quand une tâche se termine (file de fusion)
+
 _worker = {"t": None}
 _lock = threading.Lock()
 _wake = threading.Event()
@@ -335,6 +337,8 @@ def finish(job_id, state, exit_code=None, note=""):
         _settle(con, r["run_id"])
     _wake.set()
     github_status.wake()
+    for cb in ON_FINISH:
+        cb()
     return True
 
 

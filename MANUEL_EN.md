@@ -579,6 +579,20 @@ git branch -d feature/login
 git fetch --prune
 ```
 
+### Merge queue
+Two PRs can each pass CI on their own and still break the branch once both are merged. The merge queue prevents that: it tests each PR **as it will be once merged**, then merges it automatically if CI succeeds.
+
+1. Turn it on: **Settings → Branches → Merge queue**. The repository's CI must be enabled.
+2. On the PR, the **Merge** button becomes **Add to merge queue** (Developer role, plus the protected branch rules; CI on the source branch does not have to be finished).
+3. Follow progress on the PR, or on the **Merge queue** page (button in the PR list).
+
+- There is one queue per target branch. Each PR is tested together with those ahead of it, up to three at a time, and they are merged in order. The tested commit is exactly the one that lands on the branch.
+- The PR **leaves the queue**, with the reason in its conversation and a notification, if CI fails or is cancelled, if it conflicts with the target, if its branch gets a new push, if it goes back to draft, or if the merge rules are no longer met. The following ones are then tested again without it.
+- A direct push to the target branch also makes the queue test again.
+- **Remove from queue**: the PR author or a developer. **Merge without waiting** (maintainers and owners) bypasses the queue, for example when the runner is stopped; the protected branch rules still apply.
+- In a CI job, `GWS_BRANCH` is `merge-queue/<target>/pr-<n>` for these test runs, and secret variables are not given.
+- In a repository copied by an incoming mirror, any merge made here is overwritten at the next sync: merge on the original server.
+
 ### Conflicts
 The merge box lists conflicting files. Resolve them locally:
 ```sh
@@ -611,7 +625,7 @@ Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old l
 | Description | Text shown on the repository cards |
 | Renommer (rename) | Changes the name within the same organization. PRs, permissions and keys follow |
 | Default branch | Branch shown when the repository is opened and targeted by new PRs (**General** page) |
-| Branches | Protected branches (`main, release/*`: go through a PR), who may merge into them, who may push directly to them, approved review required, no force-push |
+| Branches | Protected branches (`main, release/*`: go through a PR), who may merge into them, who may push directly to them, approved review required, merge queue, no force-push |
 | Accès (access) | Users and teams added directly to the repository, with their role |
 | Qui a accès (who has access) | Each person's effective role and where it comes from |
 | Historique des accès (access history) | Who granted or removed which permissions on this repository, and when |
@@ -1060,6 +1074,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `keys.py` | SSH keys and starting the built-in sshd |
 | `transport.py` | git over SSH (forced command) and HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, merging, API called by the hooks |
+| `mergequeue.py`, `pages_queue.py` | Merge queue: test runs, order, merging; its page |
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
 | `templates.py` | Issue templates (default, saved, repository files) |
 | `ci.py`, `pages_ci.py` | CI: queue, jobs on the NAS, log, ✓ ✗ badges |

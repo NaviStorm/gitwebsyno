@@ -83,6 +83,9 @@ def pr_event(pr_id, kind, author="", body="", notify_to=()):
                           (pr_id, kind, author, body, t)).lastrowid
         con.execute("UPDATE prs SET updated=? WHERE id=?", (t, pr_id))
     notify_pr(pr_id, kind, author, body, notify_to)
+    if kind in ("merged", "closed", "branch_deleted", "draft", "retarget"):
+        from .mergequeue import wake as queue_wake
+        queue_wake()
     return eid
 
 
@@ -207,7 +210,44 @@ def rebase_commits(repo, tsha, ssha, ident):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def do_merge(name, repo, pr, method, who, delete_branch=False):
+class TargetMoved(PRError):
+    """La branche cible ou la source n'est plus celle qui a été testée (file de fusion)."""
+
+
+def build_merge(repo, pr, tsha, ssha, method, who):
+    """Prépare le commit qui fusionne ssha sur tsha, sans toucher à aucune branche ; PRError en cas de conflit.
+    À appeler sous repo_lock, suivi de fix_ownership."""
+    wu = get_user(who) or {}
+    wname, wmail = wu.get("full_name") or who, wu.get("email") or MERGE_EMAIL
+    ident = dict(GIT_AUTHOR_NAME=wname, GIT_AUTHOR_EMAIL=wmail,
+                 GIT_COMMITTER_NAME=wname, GIT_COMMITTER_EMAIL=wmail)
+    if method == "ff":
+        if not is_ancestor(repo, tsha, ssha):
+            raise PRError(T("Avance rapide impossible : la cible a divergé."))
+        return ssha
+    if method == "rebase":
+        return rebase_commits(repo, tsha, ssha, ident)
+    p = subprocess.run(["git", "--git-dir", repo, "merge-tree", "--write-tree", "--no-messages",
+                        tsha, ssha], capture_output=True, env=GIT_ENV, timeout=120)
+    if p.returncode == 1:
+        raise PRError(T("Conflits : fusionnez localement puis poussez."))
+    if p.returncode != 0:
+        raise PRError(p.stderr.decode("utf-8", "replace").strip() or T("merge-tree a échoué"))
+    tree = p.stdout.decode().split()[0]
+    if method == "squash":
+        commits = git(repo, "log", "--format=* %s", "--reverse", f"{tsha}..{ssha}").strip()
+        msg = f"{pr['title']} (#{pr['number']})\n\n{pr['body'].strip()}\n\n{commits}\n"
+        parents = ["-p", tsha]
+    else:
+        msg = (T("Fusion de la PR #{n} depuis {source}", n=pr["number"], source=pr["source"])
+               + f"\n\n{pr['title']}\n\n{pr['body'].strip()}\n")
+        parents = ["-p", tsha, "-p", ssha]
+    return git(repo, "commit-tree", tree, *parents, "-F", "-", env=ident, input=msg.encode("utf-8")).strip()
+
+
+def do_merge(name, repo, pr, method, who, delete_branch=False, tested=None):
+    """Fusionne la PR. tested (cible, source, commit) : commit déjà préparé par la file de fusion, posé tel quel si
+    les deux branches n'ont pas bougé, sinon TargetMoved."""
     if not repo_writable(repo):
         raise PRError(T("Les dépôts sont montés en lecture seule."))
     if is_archived(repo):
@@ -221,39 +261,14 @@ def do_merge(name, repo, pr, method, who, delete_branch=False):
         tsha, ssha = branch_sha(repo, pr["target"]), branch_sha(repo, pr["source"])
         if not (tsha and ssha):
             raise PRError(T("Une des deux branches n'existe plus."))
+        if tested and (tsha, ssha) != tested[:2]:
+            raise TargetMoved(T("La branche a changé pendant la fusion."))
         if is_ancestor(repo, ssha, tsha):
             mark_merged(repo, pr, who, tsha, ssha, tsha)
             pr_event(pr["id"], "merged", who, tsha)
             return tsha
-        wu = get_user(who) or {}
-        wname, wmail = wu.get("full_name") or who, wu.get("email") or MERGE_EMAIL
-        ident = dict(GIT_AUTHOR_NAME=wname, GIT_AUTHOR_EMAIL=wmail,
-                     GIT_COMMITTER_NAME=wname, GIT_COMMITTER_EMAIL=wmail)
         try:
-            if method == "ff":
-                if not is_ancestor(repo, tsha, ssha):
-                    raise PRError(T("Avance rapide impossible : la cible a divergé."))
-                new = ssha
-            elif method == "rebase":
-                new = rebase_commits(repo, tsha, ssha, ident)
-            else:
-                p = subprocess.run(["git", "--git-dir", repo, "merge-tree", "--write-tree", "--no-messages",
-                                    tsha, ssha], capture_output=True, env=GIT_ENV, timeout=120)
-                if p.returncode == 1:
-                    raise PRError(T("Conflits : fusionnez localement puis poussez."))
-                if p.returncode != 0:
-                    raise PRError(p.stderr.decode("utf-8", "replace").strip() or T("merge-tree a échoué"))
-                tree = p.stdout.decode().split()[0]
-                if method == "squash":
-                    commits = git(repo, "log", "--format=* %s", "--reverse", f"{tsha}..{ssha}").strip()
-                    msg = f"{pr['title']} (#{pr['number']})\n\n{pr['body'].strip()}\n\n{commits}\n"
-                    parents = ["-p", tsha]
-                else:
-                    msg = (T("Fusion de la PR #{n} depuis {source}", n=pr["number"], source=pr["source"])
-                           + f"\n\n{pr['title']}\n\n{pr['body'].strip()}\n")
-                    parents = ["-p", tsha, "-p", ssha]
-                new = git(repo, "commit-tree", tree, *parents, "-F", "-", env=ident,
-                          input=msg.encode("utf-8")).strip()
+            new = tested[2] if tested else build_merge(repo, pr, tsha, ssha, method, who)
             git(repo, "update-ref", "-m", f"gitwebsyno: PR #{pr['number']}",
                 f"refs/heads/{pr['target']}", new, tsha)
             if delete_branch:
@@ -391,6 +406,8 @@ def api_push(form):
             out.append("  " + public_url() + url(name, "pulls/new", source=branch))
     from .mirrors import after_push as mirrors_after_push
     mirrors_after_push(name)
+    from .mergequeue import wake as queue_wake
+    queue_wake()
     try:
         out += push_issue(name, form.get("opt", []), pusher)
     except Exception:  # noqa: BLE001
