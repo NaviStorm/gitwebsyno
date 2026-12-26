@@ -40,7 +40,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "1"
+VERSION = "2"
 FR = not os.environ.get("LANG", "fr").lower().startswith("en")
 POLL = 5          # secondes entre deux demandes de travail
 FLUSH = 2         # secondes entre deux envois du journal
@@ -316,11 +316,11 @@ class Runner:
         mac = platform.system() == "Darwin"
         image, name = self.conf.get("docker"), "gws-ci-%d-%d" % (job["id"], os.getpid())
         if image:
-            env = dict(os.environ, PATH=self.conf["path"])
+            env = dict(os.environ, **dict(job["env"], PATH=self.conf["path"]))
             cmd = ["docker", "run", "--rm", "--init", "--name", name, "--user", "%d:%d" % (os.getuid(), os.getgid()),
                    "-v", tmp + ":/ci", "-w", "/ci/src", "-e", "HOME=/ci/home", "-e", "TMPDIR=/ci/tmp"]
-            for k, v in job["env"].items():
-                cmd += ["-e", "%s=%s" % (k, v)]
+            for k in job["env"]:
+                cmd += ["-e", k]  # sans la valeur, que « ps » montrerait : docker la lit dans son environnement
             cmd += [image, "sh", "-e", "/ci/job.sh"]
         else:
             env = {k: os.environ[k] for k in ("HOME", "USER", "LOGNAME", "SHELL") if k in os.environ}

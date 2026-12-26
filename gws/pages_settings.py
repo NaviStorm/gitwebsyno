@@ -19,6 +19,7 @@ from .accounts import (
     acc, db_forget_repo, get_user, MAINTAIN, me, move_repo, need_repo, ns_kind, OWNER, repo_ns, ROLE_LABEL, ROLES,
     audit, audit_rows, repo_access_list, role_tr, rule_labels, rule_ref, tr, team_label, team_url, teams_for_repo)
 from .codeowners import required as codeowners_required
+from .ci_secrets import post_settings as post_secrets, settings_box as secrets_box
 from .runners import post_repo as post_runners, repo_box as runners_box
 from .wiki import enabled as wiki_enabled
 from .mirrors import post_settings as post_mirrors, settings_box as mirrors_box
@@ -184,7 +185,7 @@ def page_settings(name, repo, q):
                     f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
     else:
         ci_inner = (f'<p>{T("CI activée : chaque push lance {config} ou {script}.", config=f"<span class=mono>{CI_CONFIG}</span>", script=f"<span class=mono>{CI_SCRIPT}</span>") if on else T("CI désactivée. Seul un administrateur peut l’activer.")}</p>')
-    body += section("ci", "CI", ci_inner) + runners_box(name, act)
+    body += section("ci", "CI", ci_inner) + secrets_box(name, repo, act) + runners_box(name, act)
     body += section("wiki", "Wiki",
                     f'<label><input type="checkbox" name="enabled" value="1"{" checked" if wiki_enabled(repo) else ""}{dis}> '
                     f'{T("Activer le wiki (onglet Wiki : pages Markdown avec historique)")}</label>'
@@ -393,6 +394,8 @@ def post_settings(name, repo, f):
     do = f.get("do", "")
     if sec in OWNER_SECTIONS and not is_owner:
         raise PermissionError(T("Réservé aux propriétaires du dépôt."))
+    if sec == "secrets":
+        return post_secrets(name, f, done)
     if sec == "runners":
         return post_runners(name, f, done)
     if sec == "access":

@@ -774,15 +774,43 @@ One section per job. Accents and capitals in keys are optional. A mistake is rep
 | `after` | `après` | Jobs that must succeed before this one. Their files are put back in the same place. If one fails, this job is skipped |
 | `files` | `fichiers` | Files to keep: paths or patterns (`*`, `**`, `?`), separated by commas. A folder counts as a whole. They are also kept when the job fails |
 | `timeout` | `délai` | Minutes before a forced stop, within the administrator's limit |
+| `when` | `quand` | Fixed time instead of push: see “Scheduled jobs” |
 
 - Without `ci.ini`, the former `.gitwebsyno/ci.sh` script keeps working as before, on the NAS. If both exist, only `ci.ini` counts.
-- Each job starts from a **fresh copy of the commit's code** (no `.git` folder; a Git LFS file is a pointer there), with the variables `CI=true`, `GWS_REPO`, `GWS_BRANCH`, `GWS_SHA`, `GWS_PUSHER`, `GWS_JOB` and `GWS_RUN`.
+- Each job starts from a **fresh copy of the commit's code** (no `.git` folder; a Git LFS file is a pointer there), with the variables `CI=true`, `GWS_REPO`, `GWS_BRANCH`, `GWS_SHA`, `GWS_PUSHER`, `GWS_JOB`, `GWS_RUN` and `GWS_EVENT` (`push` or `schedule`).
 - Exit code 0: ✓; anything else: ✗. At the end, everything the script left running is stopped.
 - The log keeps 500,000 characters per job: beyond that the middle is removed, the beginning and the end remain.
 - **Artifacts**: 2 GB and 500 files at most per job (`CI_FILES_MAX_MB`). They live in `data/ci-files/`, are deleted on their expiry date and are not part of the automatic backup. Symbolic links are ignored. To keep a file, publish it in a release or a package.
 
+### Scheduled jobs
+With `when`, a job starts at a fixed time and no longer on push:
+
+```ini
+[night]
+when   = every day at 03:00
+runner = linux
+script = ./tests/long.sh
+```
+
+- Other forms: `monday, thursday at 3:30`, `every day at 8:00, 20:00`, and the same in French. The time is that of the gitwebsyno container (`TZ`).
+- Only the **default branch's** `ci.ini` counts. The job runs on that branch's latest commit.
+- The repository's **CI** page gives the next time of each job, with a **Run now** button to try it (Developer role or above).
+- `after` first runs the jobs it names, even push jobs. The reverse is refused: a push job cannot wait for a scheduled one.
+- Runner off: the job waits for it to come back, and only one waits at a time. gitwebsyno off at the given time: the job starts when it is back, if it is less than 24 hours late.
+- A new job, or one whose time changes, waits for its next time.
+- The result does not change the commit's ✓ or ✗, PR merging, or the status published on GitHub.
+
+### Secret variables
+For a password or token a script needs: **Settings → CI secret variables** (Maintainer role or above). Give a name, `SERVER_TOKEN` for example, then use `$SERVER_TOKEN` in the script.
+
+- They are given only to jobs of a **protected branch** (**Settings → Branches**), scheduled or not, and only if the commit is still part of it. Another branch, a PR or a fork never gets them: the variable is empty there, and the log says so.
+- In logs the value is replaced with `***`, and so are each of its lines and its base64 and URL forms. A line shorter than 8 characters is not hidden. **A script can still transform a value in another way, send it elsewhere or write it to an artifact**: review what enters a protected branch.
+- The value is encrypted in the database and never shown again. The key is in `data/ci-key`, which the automatic backup does not copy: a backup alone reveals nothing, but after restoring without this file the values must be entered again. A NAS administrator can read both.
+- On a runner without `--docker`, another job of the same account could read these values while the job runs: prefer `--docker`.
+- A runner installed before this version still works, but with `--docker` it shows the values in its machine's process list: update it.
+
 ### Jobs on the NAS
-They run **inside the gitwebsyno container**, one at a time: `sh`, `python3`, `git` and `curl` are available, compilers are not. The script runs as `nobody` (no privileges), without gitwebsyno's environment variables; the `data/` folder (database, keys) is closed to it. A gitwebsyno restart interrupts the job running on the NAS; waiting jobs and runners' jobs go on.
+They run **inside the gitwebsyno container**, one at a time: `sh`, `python3`, `git` and `curl` are available, compilers are not. The script runs as `nobody` (no privileges), or as another unprivileged account when it receives secret variables, without gitwebsyno's environment variables; the `data/` folder (database, keys) is closed to it. A gitwebsyno restart interrupts the job running on the NAS; waiting jobs and runners' jobs go on.
 
 ### Adding a runner (Mac or Linux PC)
 The runner is a small Python program. It fetches its work: no port needs to be opened on its machine.
@@ -1025,7 +1053,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
 | `templates.py` | Issue templates (default, saved, repository files) |
 | `ci.py`, `pages_ci.py` | CI: queue, jobs on the NAS, log, ✓ ✗ badges |
-| `ci_config.py`, `ci_files.py` | Reading `.gitwebsyno/ci.ini`; CI artifacts |
+| `ci_config.py`, `ci_files.py`, `ci_schedule.py`, `ci_secrets.py` | Reading `.gitwebsyno/ci.ini`; CI artifacts, scheduled jobs and secret variables |
 | `runners.py`, `tools/gitwebsyno-runner` | Runners: API and administration; program to install on the other machine |
 | `secretscan.py`, `pages_secrets.py` | Secret detection: rules, commit scan, history page |
 | `backup.py` | Automatic backup of repositories and database |
