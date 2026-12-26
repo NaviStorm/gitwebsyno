@@ -58,9 +58,12 @@ def _role(lvl):
 
 
 def issue_json(name, i):
+    from .pages_tasks import parent_of, spent
+    parent = parent_of(i)
     return {"number": i["number"], "title": i["title"], "body": i["body"], "state": i["state"], "author": i["author"],
             "assignee": i["assignee"] or None, "labels": [x for x in (i["labels"] or "").split(",") if x],
             "private": bool(i.get("private")), "created": i["created"], "updated": i["updated"],
+            "parent": parent["number"] if parent else None, "estimate_minutes": i["estimate"], "spent_minutes": spent(i["id"])[0],
             "closed_at": i.get("closed_at"), "html_url": _abs(url(name, f"issue/{i['number']}"))}
 
 
@@ -256,6 +259,17 @@ def ep_issue_state(name, repo, q, f, n):
     return ep_issue(name, repo, q, f, n)
 
 
+def _issue_task(action):
+    def ep(name, repo, q, f, n):
+        from .pages_issues import post_issue_action
+        need_repo(name, 0.5)
+        _need_write()
+        act = "subtask_link" if action == "subtask" and f.get("number") else action
+        _via(post_issue_action, name, repo, int(n), act, f)
+        return 201, ep_issue(name, repo, q, f, n)
+    return ep
+
+
 def ep_pulls(name, repo, q, f):
     from .prs import pr_list
     need_repo(name, READ)
@@ -354,6 +368,12 @@ ENDPOINTS = [
     ("GET", "/repos/{repo}/issues/{number}", ep_issue, "Une demande, avec ses commentaires", "One issue, with its comments", ()),
     ("POST", "/repos/{repo}/issues/{number}/comments", ep_issue_comment, "Commenter une demande", "Comment on an issue", ("body",)),
     ("POST", "/repos/{repo}/issues/{number}/state", ep_issue_state, "Fermer ou rouvrir (state=closed|open)", "Close or reopen (state=closed|open)", ("state", "body")),
+    ("POST", "/repos/{repo}/issues/{number}/subtasks", _issue_task("subtask"), "Ajouter une sous-tâche : nouvelle (title) ou existante (number)",
+     "Add a sub-task: new (title) or existing (number)", ("title", "number")),
+    ("POST", "/repos/{repo}/issues/{number}/time", _issue_task("time"), "Ajouter du temps passé (duration=1h30, day=AAAA-MM-JJ)",
+     "Add time spent (duration=1h30, day=YYYY-MM-DD)", ("duration", "day", "note")),
+    ("POST", "/repos/{repo}/issues/{number}/estimate", _issue_task("estimate"), "Estimer le temps (estimate=4h, vide pour retirer)",
+     "Estimate the time (estimate=4h, empty to remove)", ("estimate",)),
     ("GET", "/repos/{repo}/pulls", ep_pulls, "Pull requests (?state=open|closed|all)", "Pull requests (?state=open|closed|all)", ()),
     ("POST", "/repos/{repo}/pulls", ep_pull_create, "Créer une pull request", "Create a pull request", ("source", "target", "title", "body", "draft")),
     ("GET", "/repos/{repo}/pulls/{number}", ep_pull, "Une pull request, avec ses commentaires", "One pull request, with its comments", ()),

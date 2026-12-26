@@ -253,6 +253,9 @@ tr.add .x,td.add .x{background:var(--add-ln);border-radius:2px}tr.rem .x,td.rem 
 .state .ico{fill:#fff}.state-open{background:#1f883d}.state-merged{background:#8250df}.state-closed{background:#cf222e}.state-draft{background:#6e7781}
 .pr-row{gap:12px!important}.pr-row .t{font-weight:600;color:var(--fg);font-size:15px}
 .boxhead.subtabs{gap:16px}.subtabs a{color:var(--muted)}.subtabs a.on{color:var(--fg);font-weight:600}
+.meter{display:inline-block;width:100%;max-width:160px;height:6px;border-radius:3px;background:var(--border);overflow:hidden;vertical-align:middle}.meter i{display:block;height:100%;background:var(--accent)}.meter.over i{background:var(--minus)}
+.task-open .ico{fill:var(--accent)}.task-done .ico{fill:#8250df}.taskforms{display:flex;flex-wrap:wrap;gap:8px}.taskforms form{display:flex;gap:6px;margin:0}.taskforms form:first-child{flex:1;min-width:240px}.taskforms form:first-child input{flex:1;min-width:0}
+.iside details{margin-top:6px}.iside summary{cursor:pointer;color:var(--link)}.times{padding-left:16px;margin:6px 0}.timeform{display:flex;flex-direction:column;gap:6px;margin-top:6px}.timeform input{width:100%}
 .issue-grid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:32px;margin-top:16px}
 .ihead{display:flex;align-items:flex-start;gap:12px}.ihead h1{flex:1;font-size:30px;font-weight:400;margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ihead .ibtns{display:flex;gap:8px;flex:none}.iconbtn{color:var(--muted);display:inline-flex;padding:4px;border-radius:6px}.iconbtn:hover{background:var(--hover);color:var(--fg)}

@@ -8,6 +8,7 @@ from .config import e, url
 from .accounts import GUEST, need_repo
 from .pages_issues import (
     assignee_html, can_create, can_manage, issue_list, issue_url, label_chips, labels_of, private_badge)
+from .pages_tasks import chips, progress
 from .web import avatar, flash_from, ICON_ISSUE, mini_form, page, repo_header, when
 
 COLUMNS = TDict({"todo": "À faire", "doing": "En cours", "done": "Fait"})
@@ -48,7 +49,7 @@ def column_of(i):
     return "doing" if i.get("status") == "doing" else "todo"
 
 
-def card_html(name, repo, i, manage):
+def card_html(name, repo, i, manage, prog):
     col = column_of(i)
     info = (T("#{n} ouverte {when}", n=i["number"], when=when(i["created"])) if i["state"] == "open"
             else T("#{n} fermée {when}", n=i["number"], when=when(i["closed_at"] or i["updated"])))
@@ -68,7 +69,7 @@ def card_html(name, repo, i, manage):
     drag = ' draggable="true"' if manage else ""
     return (f'<div class="kcard"{drag} data-n="{i["number"]}" data-url="{act}">'
             f'<div><a class="t" href="{issue_url(name, i["number"])}">{e(i["title"])}</a> {private_badge(i)}</div>'
-            f'<div class="klabels">{label_chips(name, labels_of(i))}</div>'
+            f'<div class="klabels">{label_chips(name, labels_of(i))} {chips(i, prog)}</div>'
             f'<div class="kfoot"><span class="muted small">{info}</span><span class="grow"></span>{who}'
             f'<span class="karrows">{arrows}</span></div></div>')
 
@@ -83,9 +84,10 @@ def page_board(name, repo, q):
         cols[column_of(i)].append(i)
     cols["done"].sort(key=lambda i: i["closed_at"] or i["updated"], reverse=True)
     cols["done"] = cols["done"][:DONE_LIMIT]
+    prog = progress([i["id"] for i in issues])
     html_cols = []
     for k, title in COLUMNS.items():
-        cards = "".join(card_html(name, repo, i, manage or can_manage(name, repo, i)) for i in cols[k])
+        cards = "".join(card_html(name, repo, i, manage or can_manage(name, repo, i), prog) for i in cols[k])
         html_cols.append(f'<div class="kcol" data-col="{k}"><div class="khead"><b>{e(title)}</b> '
                          f'<span class="count kcount">{len(cols[k])}</span></div><div class="kcards">{cards}</div>'
                          f'<div class="kempty muted small"{" hidden" if cols[k] else ""}>{T("Aucune demande")}</div></div>')
