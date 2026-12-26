@@ -36,7 +36,8 @@ from .notifications import open_notification, page_notifications, post_notificat
 from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_action, post_issue_new
 from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action, post_pull_new
 from .pages_code import (
-    page_blame, page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
+    page_blame, page_blob, page_branches, page_commit, page_commits, page_compare, page_merged_branches,
+    page_raw, page_tags, page_tree, post_merged_branches)
 from .pages_settings import page_settings, post_settings
 from .pages_search import page_search
 from .pages_board import page_board
@@ -244,6 +245,8 @@ def route(raw_path):
         return 200, HTML, page_issue(name, repo, pr_number(arg), q), {}
     if action == "pull" and arg:
         return 200, HTML, page_pull(name, repo, pr_number(arg), q), {}
+    if action == "branches" and arg == "merged":
+        return html_ok(page_merged_branches(name, repo, q))
     if action in handlers and not arg:
         return 200, HTML, handlers[action](name, repo, q), {}
     raise NotFound(T("Page introuvable"))
@@ -327,6 +330,8 @@ def route_post(raw_path, form):
     if action == "pull" and "/" in arg:
         num, _, sub = arg.partition("/")
         return post_pull_action(name, repo, pr_number(num), sub, f)
+    if action == "branches" and arg == "merged":
+        return post_merged_branches(name, repo, form)
     if action == "settings" and not arg:
         return post_settings(name, repo, f)
     if action == "edit" and not arg:
