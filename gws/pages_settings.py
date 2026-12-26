@@ -19,6 +19,7 @@ from .accounts import (
     acc, db_forget_repo, get_user, MAINTAIN, me, move_repo, need_repo, ns_kind, OWNER, repo_ns, ROLE_LABEL, ROLES,
     audit, audit_rows, repo_access_list, role_tr, rule_labels, rule_ref, tr, team_label, team_url, teams_for_repo)
 from .codeowners import required as codeowners_required
+from .pages_help import help_link
 from .ci_secrets import post_settings as post_secrets, settings_box as secrets_box
 from .runners import post_repo as post_runners, repo_box as runners_box
 from .wiki import enabled as wiki_enabled
@@ -185,6 +186,7 @@ def page_settings(name, repo, q):
                     f'<div class="bar"><span class="grow"></span><button class="btn green"{dis}>{T("Enregistrer")}</button></div>')
     else:
         ci_inner = (f'<p>{T("CI activée : chaque push lance {config} ou {script}.", config=f"<span class=mono>{CI_CONFIG}</span>", script=f"<span class=mono>{CI_SCRIPT}</span>") if on else T("CI désactivée. Seul un administrateur peut l’activer.")}</p>')
+    ci_inner += f'<p class="small" style="margin-bottom:0">{help_link()}</p>'
     body += section("ci", "CI", ci_inner) + secrets_box(name, repo, act) + runners_box(name, act)
     body += section("wiki", "Wiki",
                     f'<label><input type="checkbox" name="enabled" value="1"{" checked" if wiki_enabled(repo) else ""}{dis}> '

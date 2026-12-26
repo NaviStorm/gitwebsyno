@@ -741,6 +741,8 @@ A repository's **Settings → Webhooks** (maintainers and owners): gitwebsyno se
 ## 15. CI
 On every push, gitwebsyno can run jobs (build, test…) and show **✓** or **✗** next to commits, branches and in pull requests. Light jobs run on the NAS, the others on your Mac or a Linux PC, through a **runner**.
 
+A shorter version of this help is in the interface: **Aide de la CI** (CI help) link in the CI tab and in the settings (`/-/help/ci`).
+
 1. An **administrator** enables CI for the repository: **Settings → CI**, with the time limit of a job (10 minutes by default, 720 at most) and how long artifacts are kept (30 days by default).
 2. Add a `.gitwebsyno/ci.ini` file to the repository:
 
@@ -1055,6 +1057,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `ci.py`, `pages_ci.py` | CI: queue, jobs on the NAS, log, ✓ ✗ badges |
 | `ci_config.py`, `ci_files.py`, `ci_schedule.py`, `ci_secrets.py` | Reading `.gitwebsyno/ci.ini`; CI artifacts, scheduled jobs and secret variables |
 | `runners.py`, `tools/gitwebsyno-runner` | Runners: API and administration; program to install on the other machine |
+| `pages_help.py`, `help/` | CI help page; its text, in French and English, is in `help/` |
 | `secretscan.py`, `pages_secrets.py` | Secret detection: rules, commit scan, history page |
 | `backup.py` | Automatic backup of repositories and database |
 | `webhooks.py` | Webhooks to Slack, Discord or any URL |

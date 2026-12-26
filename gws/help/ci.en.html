@@ -1,0 +1,130 @@
+<p>On every push, gitwebsyno can run <b>jobs</b> described in the repository: build, test, check. The result, <b>✓</b> or <b>✗</b>, is shown next to commits and branches and in pull requests.</p>
+
+<h2 id="start">Getting started</h2>
+<ol>
+<li>An administrator turns on CI for the repository: <b>Settings → CI</b>, “Run CI on every push” box.</li>
+<li>Add a <code>.gitwebsyno/ci.ini</code> file to the repository:
+<pre><code data-lang="ini">[tests]
+script = python3 -m unittest discover -s tests -v</code></pre></li>
+<li>Push. The terminal prints <code>CI started: …</code> with the address of the result.</li>
+</ol>
+<p>This job runs on the NAS. To compile or use other tools, add a <a href="#runners">runner</a>.</p>
+
+<h2 id="config">The ci.ini file, line by line</h2>
+<pre><code data-lang="ini"># A line starting with # is a comment.
+[build]
+runner = linux
+script = make all
+files  = build/novaos.img
+
+[test]
+after   = build
+runner  = linux
+timeout = 20
+script  =
+    ./tests/qemu.sh
+    ./tests/others.sh</code></pre>
+<table>
+<tr><th>Line</th><th>Purpose</th></tr>
+<tr><td><code>[build]</code></td><td>Name of the job, your choice. One section per job.</td></tr>
+<tr><td><code>script</code></td><td>The commands to run. The only required line. To use several lines, indent them. The first command that fails stops the job.</td></tr>
+<tr><td><code>runner</code></td><td>Where to run the job: <code>nas</code> (when the line is missing), <code>linux</code>, <code>macos</code>, <code>arm64</code>, <code>x86_64</code>, the name of a runner or a label of your own. With several, such as <code>linux, qemu</code>, the runner must have all of them.</td></tr>
+<tr><td><code>after</code></td><td>Jobs that must pass before this one. The files they kept are put back in the same place. If one fails, this job is skipped.</td></tr>
+<tr><td><code>files</code></td><td>Files to keep and download: paths or patterns (<code>*</code>, <code>**</code>, <code>?</code>) separated by commas.</td></tr>
+<tr><td><code>timeout</code></td><td>Number of minutes before the job is stopped, within the limit set in <b>Settings → CI</b>.</td></tr>
+<tr><td><code>when</code></td><td>A fixed time instead of the push: see <a href="#schedule">Scheduled jobs</a>.</td></tr>
+</table>
+<p>The French names work too: <code>script</code>, <code>machine</code>, <code>après</code>, <code>fichiers</code>, <code>délai</code>, <code>quand</code>. A mistake in the file is reported on push and on the page of the run.</p>
+<p>Each job starts from a fresh copy of the commit’s code, without the Git history. The script receives the variables <code>CI</code>, <code>GWS_REPO</code>, <code>GWS_BRANCH</code>, <code>GWS_SHA</code>, <code>GWS_PUSHER</code>, <code>GWS_JOB</code>, <code>GWS_RUN</code> and <code>GWS_EVENT</code> (<code>push</code> or <code>schedule</code>).</p>
+
+<h2 id="results">Where the tests and results are</h2>
+<ul>
+<li><b>The tests</b> are files in your repository, in a <code>tests/</code> folder for example. gitwebsyno does not provide any: it runs the command written in <code>script</code>.</li>
+<li><b>The results</b> are in the repository’s <b>CI</b> tab. Each run shows its jobs, their live log, their duration and their artifacts. The <b>Cancel</b> and <b>↻ Re-run</b> buttons require the Developer role.</li>
+<li><b>Artifacts</b> (the files kept) are deleted after 30 days, a duration you can change in <b>Settings → CI</b>. To keep one, publish it in a release.</li>
+</ul>
+<table>
+<tr><th>Sign</th><th>Meaning</th></tr>
+<tr><td>✓ passed</td><td>The script ended with code 0.</td></tr>
+<tr><td>✗ failed</td><td>A command failed, or the time limit was exceeded. The reason is at the end of the log.</td></tr>
+<tr><td>! error</td><td>The job could not complete: mistake in <code>ci.ini</code>, runner gone, gitwebsyno restarted.</td></tr>
+<tr><td>● pending, running</td><td>The job is waiting for a machine, or it is running.</td></tr>
+<tr><td>– skipped</td><td>A job listed in <code>after</code> did not pass.</td></tr>
+<tr><td>⊘ cancelled</td><td>Someone clicked <b>Cancel</b>.</td></tr>
+</table>
+<p>To block merging a pull request until CI passes: <b>Settings → Branches</b>, “Require CI to pass on the latest commit” box.</p>
+
+<h2 id="waiting">A job stays pending</h2>
+<p>Open the job: the reason is shown in place of the log.</p>
+<table>
+<tr><th>Message</th><th>What to do</th></tr>
+<tr><td>No “linux” runner is open to this repository</td><td>Either the repository is not ticked for the runner, or the runner lacks the label the job asks for. An administrator sets both in <b>Administration → Runners</b>. A Mac only has the labels <code>macos</code>, <code>arm64</code> (or <code>x86_64</code>) and its name, <b>even if it runs jobs in Docker</b>: add <code>linux</code> to it.</td></tr>
+<tr><td>Waiting for runner “…”, which is not connected</td><td>Its machine is off, asleep or offline, or the program is stopped. Start it again; the job will start by itself.</td></tr>
+<tr><td>Waiting for a free “…” runner</td><td>A runner does one job at a time. Wait, or add another one.</td></tr>
+<tr><td>Waiting for its turn on the NAS</td><td>The NAS also does one job at a time.</td></tr>
+<tr><td>Waiting for: …</td><td>A job listed in <code>after</code> is not finished.</td></tr>
+</table>
+<p>No run appears after a push? Check that CI is turned on, that <code>.gitwebsyno/ci.ini</code> is in the commit you pushed, and that the job has no <code>when</code> line. If the repository is a mirror, wait for its next <a href="#mirror">synchronization</a>.</p>
+
+<h2 id="runners">Adding a runner</h2>
+<p>A runner is a small program installed on a Mac or a Linux PC. It comes here to fetch jobs: no port needs to be opened on its machine.</p>
+<ol>
+<li>In <b>Administration → Runners</b>, an administrator names the runner, ticks the repositories it serves and adds any useful labels. The token is shown only once.</li>
+<li>On the machine (Python 3.8 or later):
+<pre><code data-lang="bash">mkdir -p ~/.local/bin
+curl -fsSL {{URL}}/-/tools/gitwebsyno-runner -o ~/.local/bin/gitwebsyno-runner
+chmod +x ~/.local/bin/gitwebsyno-runner
+~/.local/bin/gitwebsyno-runner setup {{URL}}
+~/.local/bin/gitwebsyno-runner run</code></pre>
+<code>setup</code> asks for the token. <code>run</code> starts the runner, Ctrl+C stops it.</li>
+</ol>
+<p><b>Warning:</b> without Docker, a job has all the rights of the account that started the runner. Anyone who can push to a repository it serves can therefore act on that machine.</p>
+
+<h3 id="mac">Permanently on a Mac, with Docker</h3>
+<p>Each job then runs in a fresh container, with no access to your files.</p>
+<ol>
+<li>Run <code>setup</code> again with an image that contains your tools:
+<pre><code data-lang="bash">~/.local/bin/gitwebsyno-runner setup {{URL}} --docker python:3.12</code></pre></li>
+<li>In <b>Administration → Runners</b>, add the <code>linux</code> label to this runner, so that it serves <code>runner = linux</code>.</li>
+<li>If it is running in a terminal, stop it with Ctrl+C, then prepare the automatic start:
+<pre><code data-lang="bash">~/.local/bin/gitwebsyno-runner service</code></pre>
+Run the <code>launchctl bootstrap …</code> command printed after “Start”. The runner then starts each time you log in.</li>
+<li>Set Docker (or OrbStack) to open at login too.</li>
+</ol>
+<p>While the Mac sleeps, jobs wait for it to wake up. The runner’s log is in <code>~/.gitwebsyno-runner/runner.log</code>. On Linux, <code>service</code> prepares a systemd service in the same way.</p>
+<p>The runner itself can also run in a container, on the NAS for example: see gitwebsyno’s <code>runner/</code> folder and the guide.</p>
+
+<h2 id="mirror">When the repository mirrors GitHub</h2>
+<p>With a <b>pull</b> mirror (<b>Settings → Mirrors</b>), each one has its role:</p>
+<table>
+<tr><th>Where</th><th>What happens there</th></tr>
+<tr><td><b>GitHub</b></td><td>You push the code there, and pull requests are opened and merged there.</td></tr>
+<tr><td><b>gitwebsyno, on the NAS</b></td><td>It copies GitHub at regular intervals (5 minutes at least), runs CI for each branch that changed, and keeps the logs and files.</td></tr>
+<tr><td><b>The runner, on the Mac or PC</b></td><td>It takes the jobs, runs them and sends the result back to gitwebsyno. It does not talk to GitHub.</td></tr>
+</table>
+<ul>
+<li><b>Seeing the result on GitHub:</b> add a GitHub token under the mirror, with only the <i>Commit statuses: Read and write</i> permission. A <code>gitwebsyno</code> line then appears at the bottom of pull requests.</li>
+<li><b>The result is slow to appear?</b> The mirror must copy the commit first, then the runner must be on. <b>Sync now</b> skips the wait.</li>
+<li><b>Do not push directly to gitwebsyno:</b> the next synchronization would overwrite your changes.</li>
+</ul>
+
+<h2 id="schedule">Scheduled jobs</h2>
+<pre><code data-lang="ini">[nightly]
+when   = every day at 03:00
+runner = linux
+script = ./tests/long.sh</code></pre>
+<ul>
+<li>You can also write <code>monday, thursday at 3:30</code> or <code>every day at 8:00, 20:00</code>. The time is that of the gitwebsyno server.</li>
+<li>Only the default branch’s <code>ci.ini</code> counts. The job no longer runs on push.</li>
+<li>The <b>CI</b> tab shows the next time, with a <b>Run now</b> button to try it.</li>
+<li>Runner off at that time: the job waits for it to come back.</li>
+<li>The result does not change the commit’s ✓ or ✗, pull request merging, or the status on GitHub.</li>
+</ul>
+
+<h2 id="secrets">Secret variables</h2>
+<p>For a password or token that a script needs: <b>Settings → CI secret variables</b> (Maintainer role). A variable named <code>SERVER_TOKEN</code> is used in the script as <code>$SERVER_TOKEN</code>.</p>
+<ul>
+<li>Only jobs on a <b>protected branch</b> (<b>Settings → Branches</b>) receive it. Elsewhere it is empty, and the log says so.</li>
+<li>It is replaced with <code>***</code> in logs, and its value is never shown again once saved.</li>
+<li>A script can still send it elsewhere or write it to an artifact: review what goes into a protected branch.</li>
+</ul>

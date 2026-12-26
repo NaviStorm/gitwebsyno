@@ -245,11 +245,12 @@ def _install_box(token):
 
 def page_admin_runners(q, token=None):
     from .accounts import need_admin
+    from .pages_help import help_link
     from .web import admin_tabs, flash_from, mini_form, page, when
     need_admin()
     act = "/-/admin/runners"
     body = flash_from(q) + (
-        f'<p class="muted">{T("Un exécuteur est un petit programme installé sur une autre machine (Mac ou PC Linux). Il vient chercher les tâches de CI ici, les lance chez lui et renvoie le journal et les fichiers produits. Aucun port n’est à ouvrir sur cette machine.")}</p>')
+        f'<p class="muted">{T("Un exécuteur est un petit programme installé sur une autre machine (Mac ou PC Linux). Il vient chercher les tâches de CI ici, les lance chez lui et renvoie le journal et les fichiers produits. Aucun port n’est à ouvrir sur cette machine.")} {help_link("runners")}</p>')
     if token:
         body += _install_box(token)
     with db() as con:
@@ -360,6 +361,7 @@ def post_admin_runners(f):
 def repo_box(name, act):
     """Exécuteurs dans les paramètres du dépôt. Vide si l'on n'est pas administrateur de gitwebsyno."""
     from .accounts import acc
+    from .pages_help import help_link
     from .web import when
     if not acc().admin:
         return ""
@@ -379,7 +381,7 @@ def repo_box(name, act):
             f'<div class="grid2"><div><label class="lbl">{T("Ajouter un exécuteur")}</label>'
             f'<input type="text" name="name" class="wide" required maxlength="40" placeholder="pc-docker"></div>'
             f'<div><label class="lbl">{T("Étiquettes supplémentaires")}</label><input type="text" name="labels" class="wide" placeholder="qemu, gros-disque"></div></div>'
-            f'<p class="muted small">{T("L’exécuteur lance le code du dépôt sur sa machine : toute personne qui peut pousser ici peut donc agir dessus.")}</p>'
+            f'<p class="muted small">{T("L’exécuteur lance le code du dépôt sur sa machine : toute personne qui peut pousser ici peut donc agir dessus.")} {help_link("runners")}</p>'
             f'<div class="bar" style="margin:0"><span class="grow"></span><button class="btn green">{T("Ajouter")}</button></div></form></div></div>')
 
 

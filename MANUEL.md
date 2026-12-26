@@ -739,6 +739,8 @@ Onglet **Releases** d'un dépôt (et lien « N releases » au-dessus du code). U
 ## 15. CI
 À chaque push, gitwebsyno peut lancer des tâches (compiler, tester…) et afficher **✓** ou **✗** à côté des commits, des branches et dans les pull requests. Les tâches légères tournent sur le NAS, les autres sur ton Mac ou un PC Linux, par un **exécuteur**.
 
+La même aide, en plus court, est dans l'interface : lien **Aide de la CI** de l'onglet CI et des paramètres (`/-/help/ci`).
+
 1. Un **administrateur** active la CI du dépôt : **Paramètres → CI**, avec le délai maximal d'une tâche (10 minutes par défaut, 720 au plus) et la durée de garde des fichiers produits (30 jours par défaut).
 2. Ajoute au dépôt un fichier `.gitwebsyno/ci.ini` :
 
@@ -1053,6 +1055,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `ci.py`, `pages_ci.py` | CI : file d'attente, tâches sur le NAS, journal, pastilles ✓ ✗ |
 | `ci_config.py`, `ci_files.py`, `ci_schedule.py`, `ci_secrets.py` | Lecture de `.gitwebsyno/ci.ini` ; fichiers produits, tâches planifiées et variables secrètes de la CI |
 | `runners.py`, `tools/gitwebsyno-runner` | Exécuteurs : API et administration ; programme à installer sur l'autre machine |
+| `pages_help.py`, `help/` | Page d'aide de la CI ; son texte, en français et en anglais, est dans `help/` |
 | `secretscan.py`, `pages_secrets.py` | Détection de secrets : règles, analyse des commits, page de l'historique |
 | `backup.py` | Sauvegarde automatique des dépôts et de la base |
 | `webhooks.py` | Webhooks vers Slack, Discord ou une URL |

@@ -40,6 +40,7 @@ from .pages_code import (
 from .pages_settings import page_settings, post_settings
 from .pages_search import page_search
 from .pages_board import page_board
+from .pages_help import CI as HELP_CI, page_help_ci
 from .pages_ci import get_ci, page_ci_list, post_ci, post_plan
 from .ci import recover as ci_recover, tick as ci_tick
 from . import runners
@@ -140,6 +141,8 @@ def route(raw_path):
         return redirect("/-/login" + ("?" + urlencode({"next": raw_path}) if path not in ("", "/") else ""))
     if path in ("", "/"):
         return 200, HTML, page_index(q), {}
+    if path == HELP_CI:
+        return 200, HTML, page_help_ci(q), {}
     if path.startswith("/api/packages/"):
         res = packages.handle_get(path)
         if res:

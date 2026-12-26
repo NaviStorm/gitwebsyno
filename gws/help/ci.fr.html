@@ -1,0 +1,130 @@
+<p>À chaque push, gitwebsyno peut lancer des <b>tâches</b> décrites dans le dépôt : compiler, tester, vérifier. Le résultat, <b>✓</b> ou <b>✗</b>, s’affiche à côté des commits, des branches et dans les pull requests.</p>
+
+<h2 id="start">Démarrer</h2>
+<ol>
+<li>Un administrateur active la CI du dépôt : <b>Paramètres → CI</b>, case « Lancer la CI à chaque push ».</li>
+<li>Ajoutez au dépôt un fichier <code>.gitwebsyno/ci.ini</code> :
+<pre><code data-lang="ini">[tests]
+script = python3 -m unittest discover -s tests -v</code></pre></li>
+<li>Poussez. Le terminal affiche <code>CI lancée : …</code> avec l’adresse du résultat.</li>
+</ol>
+<p>Cette tâche tourne sur le NAS. Pour compiler ou utiliser d’autres outils, ajoutez un <a href="#runners">exécuteur</a>.</p>
+
+<h2 id="config">Le fichier ci.ini, ligne par ligne</h2>
+<pre><code data-lang="ini"># Une ligne qui commence par # est un commentaire.
+[compiler]
+machine  = linux
+script   = make all
+fichiers = build/novaos.img
+
+[tester]
+après   = compiler
+machine = linux
+délai   = 20
+script  =
+    ./tests/qemu.sh
+    ./tests/autres.sh</code></pre>
+<table>
+<tr><th>Ligne</th><th>Rôle</th></tr>
+<tr><td><code>[compiler]</code></td><td>Nom de la tâche, à choisir librement. Une section par tâche.</td></tr>
+<tr><td><code>script</code></td><td>Les commandes à lancer. Seule ligne obligatoire. Sur plusieurs lignes, écrivez-les en retrait. La première commande qui échoue arrête la tâche.</td></tr>
+<tr><td><code>machine</code></td><td>Où lancer la tâche : <code>nas</code> (si la ligne est absente), <code>linux</code>, <code>macos</code>, <code>arm64</code>, <code>x86_64</code>, le nom d’un exécuteur ou une étiquette à vous. Avec plusieurs, <code>linux, qemu</code> par exemple, l’exécuteur doit toutes les avoir.</td></tr>
+<tr><td><code>après</code></td><td>Tâches qui doivent réussir avant celle-ci. Leurs fichiers gardés sont remis à la même place. Si l’une échoue, celle-ci est ignorée.</td></tr>
+<tr><td><code>fichiers</code></td><td>Fichiers à garder et à télécharger : chemins ou motifs (<code>*</code>, <code>**</code>, <code>?</code>) séparés par des virgules.</td></tr>
+<tr><td><code>délai</code></td><td>Nombre de minutes avant l’arrêt forcé, dans la limite fixée par <b>Paramètres → CI</b>.</td></tr>
+<tr><td><code>quand</code></td><td>Heure fixe au lieu du push : voir <a href="#schedule">Tâches planifiées</a>.</td></tr>
+</table>
+<p>Les accents sont facultatifs, et les noms anglais marchent aussi : <code>script</code>, <code>runner</code>, <code>after</code>, <code>files</code>, <code>timeout</code>, <code>when</code>. Une erreur d’écriture s’affiche au push et sur la page de l’exécution.</p>
+<p>Chaque tâche part d’une copie neuve du code du commit, sans l’historique Git. Le script reçoit les variables <code>CI</code>, <code>GWS_REPO</code>, <code>GWS_BRANCH</code>, <code>GWS_SHA</code>, <code>GWS_PUSHER</code>, <code>GWS_JOB</code>, <code>GWS_RUN</code> et <code>GWS_EVENT</code> (<code>push</code> ou <code>schedule</code>).</p>
+
+<h2 id="results">Où sont les tests et les résultats</h2>
+<ul>
+<li><b>Les tests</b> sont des fichiers de votre dépôt, dans un dossier <code>tests/</code> par exemple. gitwebsyno n’en fournit pas : il lance la commande écrite dans <code>script</code>.</li>
+<li><b>Les résultats</b> sont dans l’onglet <b>CI</b> du dépôt. Chaque exécution montre ses tâches, leur journal en direct, leur durée et leurs fichiers produits. Les boutons <b>Annuler</b> et <b>↻ Relancer</b> demandent le rôle Développeur.</li>
+<li><b>Les fichiers produits</b> s’effacent après 30 jours, une durée réglable dans <b>Paramètres → CI</b>. Pour en garder un, publiez-le dans une release.</li>
+</ul>
+<table>
+<tr><th>Signe</th><th>Sens</th></tr>
+<tr><td>✓ réussie</td><td>Le script s’est terminé avec le code 0.</td></tr>
+<tr><td>✗ échouée</td><td>Une commande a échoué, ou le délai est dépassé. La raison est à la fin du journal.</td></tr>
+<tr><td>! erreur</td><td>La tâche n’a pas pu aller au bout : <code>ci.ini</code> mal écrit, exécuteur disparu, gitwebsyno redémarré.</td></tr>
+<tr><td>● en attente, en cours</td><td>La tâche attend une machine, ou elle tourne.</td></tr>
+<tr><td>– ignorée</td><td>Une tâche citée dans <code>après</code> n’a pas réussi.</td></tr>
+<tr><td>⊘ annulée</td><td>Quelqu’un a cliqué sur <b>Annuler</b>.</td></tr>
+</table>
+<p>Pour interdire la fusion d’une pull request sans CI réussie : <b>Paramètres → Branches</b>, case « Exiger que la CI réussisse sur le dernier commit ».</p>
+
+<h2 id="waiting">Une tâche reste en attente</h2>
+<p>Ouvrez la tâche : la raison est écrite à la place du journal.</p>
+<table>
+<tr><th>Message</th><th>Que faire</th></tr>
+<tr><td>Aucun exécuteur « linux » n’est ouvert à ce dépôt</td><td>Soit le dépôt n’est pas coché pour l’exécuteur, soit l’étiquette demandée par <code>machine</code> lui manque. Un administrateur règle les deux dans <b>Administration → Exécuteurs</b>. Un Mac n’a que les étiquettes <code>macos</code>, <code>arm64</code> (ou <code>x86_64</code>) et son nom, <b>même s’il lance les tâches dans Docker</b> : ajoutez-lui <code>linux</code>.</td></tr>
+<tr><td>En attente de l’exécuteur « … », qui n’est pas connecté</td><td>Sa machine est éteinte, en veille ou sans réseau, ou le programme est arrêté. Relancez-le ; la tâche partira toute seule.</td></tr>
+<tr><td>En attente d’un exécuteur « … » libre</td><td>Un exécuteur fait une tâche à la fois. Attendez, ou ajoutez-en un autre.</td></tr>
+<tr><td>En attente de son tour sur le NAS</td><td>Le NAS fait aussi une tâche à la fois.</td></tr>
+<tr><td>En attente de : …</td><td>Une tâche citée dans <code>après</code> n’est pas finie.</td></tr>
+</table>
+<p>Aucune exécution n’apparaît après un push ? Vérifiez que la CI est activée, que <code>.gitwebsyno/ci.ini</code> est bien dans le commit poussé, et que la tâche n’a pas de ligne <code>quand</code>. Si le dépôt est un miroir, attendez sa prochaine <a href="#mirror">synchronisation</a>.</p>
+
+<h2 id="runners">Ajouter un exécuteur</h2>
+<p>Un exécuteur est un petit programme installé sur un Mac ou un PC Linux. Il vient chercher les tâches ici : aucun port n’est à ouvrir sur sa machine.</p>
+<ol>
+<li>Dans <b>Administration → Exécuteurs</b>, un administrateur donne un nom à l’exécuteur, coche les dépôts servis et ajoute les étiquettes utiles. Le jeton s’affiche une seule fois.</li>
+<li>Sur la machine (Python 3.8 ou plus) :
+<pre><code data-lang="bash">mkdir -p ~/.local/bin
+curl -fsSL {{URL}}/-/tools/gitwebsyno-runner -o ~/.local/bin/gitwebsyno-runner
+chmod +x ~/.local/bin/gitwebsyno-runner
+~/.local/bin/gitwebsyno-runner setup {{URL}}
+~/.local/bin/gitwebsyno-runner run</code></pre>
+<code>setup</code> demande le jeton. <code>run</code> démarre l’exécuteur, Ctrl+C l’arrête.</li>
+</ol>
+<p><b>Attention :</b> sans Docker, une tâche a tous les droits du compte qui a démarré l’exécuteur. Toute personne qui peut pousser dans un dépôt servi peut donc agir sur cette machine.</p>
+
+<h3 id="mac">En permanence sur un Mac, avec Docker</h3>
+<p>Chaque tâche tourne alors dans un conteneur neuf, sans accès à vos fichiers.</p>
+<ol>
+<li>Refaites <code>setup</code> avec une image qui contient vos outils :
+<pre><code data-lang="bash">~/.local/bin/gitwebsyno-runner setup {{URL}} --docker python:3.12</code></pre></li>
+<li>Dans <b>Administration → Exécuteurs</b>, ajoutez l’étiquette <code>linux</code> à cet exécuteur, pour qu’il serve <code>machine = linux</code>.</li>
+<li>S’il tourne dans un terminal, arrêtez-le avec Ctrl+C, puis préparez le démarrage automatique :
+<pre><code data-lang="bash">~/.local/bin/gitwebsyno-runner service</code></pre>
+Lancez la commande <code>launchctl bootstrap …</code> affichée après « Démarrer ». L’exécuteur repart ensuite à chaque ouverture de session.</li>
+<li>Réglez Docker (ou OrbStack) pour qu’il s’ouvre aussi avec la session.</li>
+</ol>
+<p>Quand le Mac dort, les tâches attendent son réveil. Le journal de l’exécuteur est dans <code>~/.gitwebsyno-runner/runner.log</code>. Sous Linux, <code>service</code> prépare de même un service systemd.</p>
+<p>L’exécuteur peut aussi tourner lui-même dans un conteneur, sur le NAS par exemple : voir le dossier <code>runner/</code> de gitwebsyno et le manuel.</p>
+
+<h2 id="mirror">Quand le dépôt est un miroir de GitHub</h2>
+<p>Avec un miroir <b>entrant</b> (<b>Paramètres → Miroirs</b>), chacun a son rôle :</p>
+<table>
+<tr><th>Où</th><th>Ce qui s’y passe</th></tr>
+<tr><td><b>GitHub</b></td><td>Vous y poussez le code, et les pull requests y sont ouvertes et fusionnées.</td></tr>
+<tr><td><b>gitwebsyno, sur le NAS</b></td><td>Il recopie GitHub à intervalle régulier (5 minutes au minimum), lance la CI de chaque branche qui a changé, et garde les journaux et les fichiers.</td></tr>
+<tr><td><b>L’exécuteur, sur le Mac ou le PC</b></td><td>Il prend les tâches, les lance et renvoie le résultat à gitwebsyno. Il ne parle pas à GitHub.</td></tr>
+</table>
+<ul>
+<li><b>Voir le résultat sur GitHub :</b> ajoutez un jeton GitHub sous le miroir, avec le seul droit <i>Commit statuses : Read and write</i>. Une ligne <code>gitwebsyno</code> apparaît alors au bas des pull requests.</li>
+<li><b>Le résultat tarde ?</b> Il faut d’abord que le miroir recopie le commit, puis que l’exécuteur soit allumé. <b>Synchroniser maintenant</b> évite l’attente.</li>
+<li><b>Ne poussez pas directement dans gitwebsyno :</b> la synchronisation suivante écraserait vos changements.</li>
+</ul>
+
+<h2 id="schedule">Tâches planifiées</h2>
+<pre><code data-lang="ini">[nuit]
+quand   = tous les jours à 03:00
+machine = linux
+script  = ./tests/longs.sh</code></pre>
+<ul>
+<li>On peut aussi écrire <code>lundi, jeudi à 3h30</code> ou <code>tous les jours à 8:00, 20:00</code>. L’heure est celle du serveur gitwebsyno.</li>
+<li>Seul le <code>ci.ini</code> de la branche par défaut compte. La tâche ne part plus au push.</li>
+<li>L’onglet <b>CI</b> donne la prochaine heure, avec un bouton <b>Lancer maintenant</b> pour essayer.</li>
+<li>Exécuteur éteint à l’heure dite : la tâche attend son retour.</li>
+<li>Le résultat ne change ni le ✓ ou ✗ du commit, ni la fusion des pull requests, ni l’état sur GitHub.</li>
+</ul>
+
+<h2 id="secrets">Variables secrètes</h2>
+<p>Pour un mot de passe ou un jeton dont un script a besoin : <b>Paramètres → Variables secrètes de la CI</b> (rôle Mainteneur). Une variable <code>JETON_SERVEUR</code> s’utilise dans le script sous la forme <code>$JETON_SERVEUR</code>.</p>
+<ul>
+<li>Seules les tâches d’une <b>branche protégée</b> (<b>Paramètres → Branches</b>) la reçoivent. Ailleurs, elle est vide, et le journal le dit.</li>
+<li>Elle est remplacée par <code>***</code> dans les journaux, et sa valeur ne s’affiche plus une fois enregistrée.</li>
+<li>Un script peut quand même l’envoyer ailleurs ou l’écrire dans un fichier produit : relisez ce qui entre dans une branche protégée.</li>
+</ul>
