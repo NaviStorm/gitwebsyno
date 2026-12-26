@@ -1,0 +1,479 @@
+#!/usr/bin/env python3
+"""gitwebsyno-runner : exécuteur de CI de gitwebsyno, pour macOS et Linux.
+
+Il demande du travail à gitwebsyno en HTTP(S), lance les tâches sur cette machine, une à la fois, et renvoie le
+journal et les fichiers produits. Aucun port n'est à ouvrir ici.
+
+Installation (le jeton vient de Administration → Exécuteurs) :
+    curl -fsSL https://MON-NAS/-/tools/gitwebsyno-runner -o ~/.local/bin/gitwebsyno-runner
+    chmod +x ~/.local/bin/gitwebsyno-runner
+    gitwebsyno-runner setup https://MON-NAS                    demande le jeton, puis enregistre les réglages
+    gitwebsyno-runner setup https://MON-NAS --docker IMAGE     chaque tâche tourne dans un conteneur de cette image
+    gitwebsyno-runner run                                      démarre (Ctrl+C pour arrêter)
+    gitwebsyno-runner service                                  prépare le démarrage automatique
+
+Sans --docker, les scripts des dépôts tournent avec les droits de votre compte : réservez l'exécuteur aux dépôts de
+confiance, ou installez-le dans une machine virtuelle ou un compte dédié.
+L'exécuteur peut aussi tourner lui-même dans un conteneur (dossier runner/ de gitwebsyno) : les variables GWS_URL et
+GWS_RUNNER_TOKEN remplacent alors setup.
+Réglages et dossier de travail : ~/.gitwebsyno-runner (ou --dir). Python 3.8 ou plus, sans dépendance.
+"""
+import argparse
+import codecs
+import fcntl
+import getpass
+import json
+import os
+import platform
+import re
+import select
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+VERSION = "1"
+FR = not os.environ.get("LANG", "fr").lower().startswith("en")
+POLL = 5          # secondes entre deux demandes de travail
+FLUSH = 2         # secondes entre deux envois du journal
+BEAT = 5          # sans sortie : signe de vie (et réponse à une annulation)
+MAX_CHUNK = 500000
+
+
+def tr(fr, en):
+    return fr if FR else en
+
+
+def say(fr, en):
+    sys.stderr.write(time.strftime("%H:%M:%S ") + tr(fr, en) + "\n")
+    sys.stderr.flush()
+
+
+# ------------------------------------------------------------------ fichiers produits
+
+def pattern_re(pat):
+    out, i = "", 0
+    while i < len(pat):
+        if pat.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif pat.startswith("**", i):
+            out, i = out + ".*", i + 2
+        else:
+            out += {"*": "[^/]*", "?": "[^/]"}.get(pat[i], re.escape(pat[i]))
+            i += 1
+    return re.compile(out + "(?:/.*)?", re.S)  # un dossier compte en entier
+
+
+def collect(root, patterns):
+    """([(chemin relatif, chemin, informations)], motifs sans résultat). Les liens symboliques sont ignorés."""
+    regs = [(p, pattern_re(p)) for p in patterns]
+    found, used = [], set()
+    for d, dirs, files in os.walk(root):
+        dirs.sort()
+        for n in sorted(files):
+            p = os.path.join(d, n)
+            rel = os.path.relpath(p, root).replace(os.sep, "/")
+            hit = [pat for pat, rx in regs if rx.fullmatch(rel)]
+            if hit:
+                st = os.lstat(p)
+                if stat.S_ISREG(st.st_mode):
+                    used.update(hit)
+                    found.append((rel, p, st))
+    return found, [p for p in patterns if p not in used]
+
+
+def missing_text(missing):
+    return "".join(tr("Aucun fichier pour « %s ».\n", "No file for \"%s\".\n") % p for p in missing)
+
+
+def collect_tar(patterns):
+    """Appelé par gitwebsyno pour les tâches « nas » : écrit les fichiers dans une archive tar sur la sortie."""
+    found, missing = collect(".", patterns)
+    with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as tf:
+        for rel, p, _st in found:
+            tf.add(p, arcname=rel, recursive=False)
+    sys.stderr.write(missing_text(missing))
+
+
+# ------------------------------------------------------------------ échanges avec gitwebsyno
+
+class Refused(Exception):
+    """Réponse 4xx : inutile de réessayer."""
+
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None  # ne jamais envoyer le jeton à une autre adresse
+
+
+class Server:
+    def __init__(self, base, token):
+        self.base, self.token = base.rstrip("/"), token
+        self.opener = urllib.request.build_opener(NoRedirect)
+
+    def open(self, method, path, data=None, headers=None, timeout=60):
+        req = urllib.request.Request(self.base + "/api/ci/" + path, data=data, method=method, headers=dict(
+            {"Authorization": "Bearer " + self.token, "Content-Type": "application/octet-stream"}, **(headers or {})))
+        try:
+            return self.opener.open(req, timeout=timeout)
+        except urllib.error.HTTPError as ex:
+            try:
+                msg = json.loads(ex.read().decode()).get("message", "")
+            except (ValueError, OSError):
+                msg = ""
+            if ex.code in (301, 302, 303, 307, 308):
+                msg = tr("redirection vers %s : utilisez cette adresse dans setup", "redirected to %s: use that address in setup") \
+                    % ex.headers.get("Location", "?")
+            msg = msg or "HTTP %d" % ex.code
+            if ex.code < 500 and ex.code != 429:
+                raise Refused(ex.code, msg) from None
+            raise OSError(msg) from None
+
+    def call(self, method, path, data=None, headers=None, timeout=60):
+        with self.open(method, path, data, headers, timeout) as r:
+            return json.loads(r.read().decode() or "{}")
+
+    def retry(self, fn, stop, tries=8):
+        """Réessaie après une coupure réseau (environ 3 minutes au total)."""
+        for i in range(tries):
+            try:
+                return fn()
+            except (OSError, ValueError) as ex:
+                if i == tries - 1 or stop():
+                    raise
+                say("Connexion perdue (%s), nouvel essai." % ex, "Connection lost (%s), retrying." % ex)
+                time.sleep(min(60, 2 ** i))
+
+
+class Log(threading.Thread):
+    """Envoie le journal au fil de l'eau, et un signe de vie quand il n'y a rien à envoyer."""
+
+    def __init__(self, server, job_id):
+        super().__init__(daemon=True)
+        self.server, self.path = server, "jobs/%d/log" % job_id
+        self.lock, self.wake = threading.Lock(), threading.Event()
+        self.buf, self.sent, self.closing, self.dead = b"", 0, False, False
+        self.start()
+
+    def write(self, text):
+        with self.lock:
+            self.buf += text.encode("utf-8", "replace")
+
+    def close(self):
+        """Attend l'envoi de tout ce qui reste."""
+        self.closing = True
+        self.wake.set()
+        self.join()
+
+    def run(self):
+        last, fails = 0, 0
+        while not self.dead:
+            with self.lock:
+                chunk = self.buf[:MAX_CHUNK]
+            if len(chunk) == MAX_CHUNK:  # ne pas couper un caractère en deux
+                while chunk[-1] & 0xC0 == 0x80:
+                    chunk = chunk[:-1]
+                if chunk[-1] & 0x80:
+                    chunk = chunk[:-1]
+            if chunk or time.monotonic() - last > BEAT:
+                try:
+                    self.server.call("POST", "%s?offset=%d" % (self.path, self.sent), chunk, timeout=30)
+                    with self.lock:
+                        self.buf = self.buf[len(chunk):]
+                    self.sent += len(chunk)
+                    last, fails = time.monotonic(), 0
+                except Refused:
+                    self.dead = True  # annulée, ou abandonnée par gitwebsyno
+                    return
+                except (OSError, ValueError):
+                    fails += 1
+                    if self.closing and fails > 8:
+                        self.dead = True
+                        return
+                    time.sleep(min(20, 2 ** fails))
+                    continue
+            with self.lock:
+                left = len(self.buf)
+            if self.closing and not left:
+                return
+            if left < MAX_CHUNK:
+                self.wake.wait(0 if self.closing else FLUSH)
+
+
+# ------------------------------------------------------------------ exécution d'une tâche
+
+class Runner:
+    def __init__(self, home, conf):
+        self.home, self.conf = home, conf
+        self.server = Server(conf["url"], conf["token"])
+        self.stopping = False
+
+    def stop(self, *_):
+        self.stopping = True
+
+    def loop(self):
+        signal.signal(signal.SIGTERM, self.stop)
+        signal.signal(signal.SIGINT, self.stop)
+        info = json.dumps({"version": VERSION, "system": platform.system(), "machine": platform.machine(), "host": platform.node(),
+                           "docker": self.conf.get("docker", "")}).encode()
+        say("Exécuteur démarré, en attente de tâches de %s." % self.server.base, "Runner started, waiting for jobs from %s." % self.server.base)
+        problem = None
+        while not self.stopping:
+            wait = POLL
+            try:
+                job = self.server.call("POST", "claim", info, timeout=30).get("job")
+                if problem:
+                    say("Connexion rétablie.", "Connection restored.")
+                problem = None
+                if job:
+                    self.run(job)
+                    continue
+            except (Refused, OSError, ValueError) as ex:
+                if str(ex) != problem:
+                    say("gitwebsyno ne répond pas : %s. Nouvel essai régulier." % ex, "gitwebsyno unavailable: %s. Retrying." % ex)
+                problem, wait = str(ex), 60 if isinstance(ex, Refused) else 15
+            end = time.monotonic() + wait
+            while time.monotonic() < end and not self.stopping:
+                time.sleep(0.5)
+        say("Exécuteur arrêté.", "Runner stopped.")
+
+    def run(self, job):
+        label = "%s · %s #%d" % (job["repo"], job["name"], job["run"])
+        say("Tâche %s" % label, "Job %s" % label)
+        log = Log(self.server, job["id"])
+        where = platform.node() + (" · " + self.conf["docker"] if self.conf.get("docker") else "")
+        log.write(tr("Exécuteur « %s » (%s)\n", "Runner \"%s\" (%s)\n") % (job["runner"], where))
+        tmp = os.path.join(self.home, "work", "job-%d" % job["id"])
+        result = {"exit_code": None, "error": ""}
+        try:
+            wipe(tmp)
+            os.makedirs(tmp)
+            self.prepare(job, tmp)
+            result.update(self.execute(job, tmp, log))
+            if job["files"] and not log.dead and not self.stopping:
+                self.upload(job, tmp, log)
+        except Refused as ex:
+            result["error"] = str(ex)
+        except (OSError, ValueError, subprocess.SubprocessError) as ex:
+            result["error"] = "%s: %s" % (type(ex).__name__, ex)
+        finally:
+            wipe(tmp)
+        if self.stopping and not result["error"]:
+            result["error"] = tr("L'exécuteur a été arrêté pendant la tâche.", "The runner was stopped during the job.")
+        log.close()
+        if not log.dead:
+            try:
+                self.server.retry(lambda: self.server.call("POST", "jobs/%d/finish" % job["id"], json.dumps(result).encode()),
+                                  lambda: self.stopping)
+            except (Refused, OSError, ValueError) as ex:
+                say("Résultat non transmis : %s" % ex, "Result not delivered: %s" % ex)
+        end = tr("interrompue", "interrupted") if log.dead else result["error"] or tr("code %s", "exit code %s") % result["exit_code"]
+        say("Fin de %s : %s" % (label, end), "%s finished: %s" % (label, end))
+
+    def fetch(self, path, dst):
+        def once():
+            with self.server.open("GET", path, timeout=120) as r, open(dst, "wb") as fh:
+                shutil.copyfileobj(r, fh, 1 << 16)
+                size = r.headers.get("Content-Length")
+                if size and fh.tell() != int(size):
+                    raise OSError("incomplete download")
+        self.server.retry(once, lambda: self.stopping)
+
+    def prepare(self, job, tmp):
+        src = os.path.join(tmp, "src")
+        for d in ("src", "tmp", "home"):
+            os.makedirs(os.path.join(tmp, d))
+        archive = os.path.join(tmp, "source.tar.gz")
+        self.fetch("jobs/%d/source" % job["id"], archive)
+        subprocess.run(["tar", "-xzf", archive, "-C", src], check=True)
+        os.unlink(archive)
+        root = os.path.realpath(src)
+        for f in job["inputs"]:
+            dst = os.path.normpath(os.path.join(root, f["path"]))
+            if os.path.commonpath([root, dst, os.path.realpath(os.path.dirname(dst))]) != root:
+                raise ValueError(f["path"])
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if os.path.lexists(dst):
+                os.unlink(dst)
+            self.fetch("jobs/%d/files/%d" % (job["id"], f["id"]), dst)
+            os.chmod(dst, 0o755 if f["executable"] else 0o644)
+        with open(os.path.join(tmp, "job.sh"), "w", encoding="utf-8") as fh:
+            fh.write(job["script"])
+
+    def execute(self, job, tmp, log):
+        mac = platform.system() == "Darwin"
+        image, name = self.conf.get("docker"), "gws-ci-%d-%d" % (job["id"], os.getpid())
+        if image:
+            env = dict(os.environ, PATH=self.conf["path"])
+            cmd = ["docker", "run", "--rm", "--init", "--name", name, "--user", "%d:%d" % (os.getuid(), os.getgid()),
+                   "-v", tmp + ":/ci", "-w", "/ci/src", "-e", "HOME=/ci/home", "-e", "TMPDIR=/ci/tmp"]
+            for k, v in job["env"].items():
+                cmd += ["-e", "%s=%s" % (k, v)]
+            cmd += [image, "sh", "-e", "/ci/job.sh"]
+        else:
+            env = {k: os.environ[k] for k in ("HOME", "USER", "LOGNAME", "SHELL") if k in os.environ}
+            env.update(PATH=self.conf["path"], TMPDIR=os.path.join(tmp, "tmp"), LANG="en_US.UTF-8" if mac else "C.UTF-8", **job["env"])
+            cmd = ["sh", "-e", os.path.join(tmp, "job.sh")]
+        p = subprocess.Popen(cmd, cwd=os.path.join(tmp, "src"), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+        dec = codecs.getincrementaldecoder("utf-8")("replace")
+        deadline = time.monotonic() + job["timeout"] * 60
+        timed_out, eof, fd = False, False, p.stdout.fileno()
+        try:
+            while not log.dead and not self.stopping:
+                chunk = b""
+                if eof:
+                    time.sleep(0.2)
+                elif select.select([fd], [], [], 0.5)[0]:
+                    chunk = os.read(fd, 1 << 16)
+                    eof = not chunk
+                    log.write(dec.decode(chunk))
+                # Script terminé et plus rien à lire (un processus en arrière-plan peut garder la sortie ouverte).
+                if not chunk and p.poll() is not None:
+                    break
+                if time.monotonic() > deadline:
+                    timed_out = True
+                    break
+        finally:
+            if image and p.poll() is None:
+                subprocess.run(["docker", "kill", name], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                os.killpg(p.pid, signal.SIGKILL)  # y compris ce que le script a laissé tourner
+            except OSError:
+                pass
+            p.wait()
+            p.stdout.close()
+        log.write(dec.decode(b"", True))
+        return {"exit_code": p.returncode, "timeout": timed_out}
+
+    def upload(self, job, tmp, log):
+        found, missing = collect(os.path.join(tmp, "src"), job["files"])
+        log.write(missing_text(missing))
+        for rel, path, st in found:
+            q = urllib.parse.urlencode({"path": rel, "x": 1 if st.st_mode & 0o100 else 0})
+
+            def put():
+                with open(path, "rb") as fh:  # noqa: B023 : appelée tout de suite
+                    return self.server.call("PUT", "jobs/%d/files?%s" % (job["id"], q), fh,  # noqa: B023
+                                            {"Content-Length": str(st.st_size)}, timeout=600)  # noqa: B023
+            self.server.retry(put, lambda: self.stopping or log.dead)
+
+
+def wipe(path):
+    """Supprime un dossier de travail, y compris les dossiers en lecture seule laissés par un script."""
+    if not os.path.isdir(path):
+        return
+    for d, _dirs, _files in os.walk(path):
+        try:
+            os.chmod(d, 0o700)
+        except OSError:
+            pass
+    shutil.rmtree(path, ignore_errors=True)
+
+
+# ------------------------------------------------------------------ commandes
+
+def conf_path(home):
+    return os.path.join(home, "config.json")
+
+
+def load(home):
+    env = os.environ
+    if env.get("GWS_URL") and env.get("GWS_RUNNER_TOKEN"):  # exécuteur dans un conteneur : réglages sans setup
+        os.makedirs(home, mode=0o700, exist_ok=True)
+        return {"url": env["GWS_URL"], "token": env["GWS_RUNNER_TOKEN"], "docker": "", "path": env.get("PATH", "/usr/local/bin:/usr/bin:/bin")}
+    try:
+        with open(conf_path(home), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        sys.exit(tr("Lancez d'abord : gitwebsyno-runner setup https://MON-NAS", "First run: gitwebsyno-runner setup https://MY-NAS"))
+
+
+def setup(home, args):
+    base = args.url if "://" in args.url else "https://" + args.url
+    if base.startswith("http://"):
+        say("Attention : en http, le jeton et le code circulent en clair sur le réseau.",
+            "Warning: over http, the token and the code travel unencrypted.")
+    token = os.environ.get("GWS_RUNNER_TOKEN") or getpass.getpass(tr("Jeton de l'exécuteur : ", "Runner token: "))
+    if args.docker and not shutil.which("docker"):
+        sys.exit(tr("La commande docker est introuvable.", "docker command not found."))
+    try:
+        name = Server(base, token.strip()).call("GET", "whoami", timeout=30)["name"]
+    except (Refused, OSError, ValueError, KeyError) as ex:
+        sys.exit(tr("Connexion impossible : %s", "Cannot connect: %s") % ex)
+    os.makedirs(home, mode=0o700, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=home)  # 0600 : le fichier contient le jeton
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump({"url": base.rstrip("/"), "token": token.strip(), "docker": args.docker or "",
+                   "path": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")}, fh, indent=1)
+    os.replace(tmp, conf_path(home))
+    say("Connecté : exécuteur « %s ». Démarrez-le avec : gitwebsyno-runner run" % name,
+        "Connected: runner \"%s\". Start it with: gitwebsyno-runner run" % name)
+
+
+def run(home, conf):
+    lock = open(os.path.join(home, "lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit(tr("Cet exécuteur tourne déjà.", "This runner is already running."))
+    wipe(os.path.join(home, "work"))
+    Runner(home, conf).loop()
+
+
+def service(home):
+    cmd = [sys.executable, os.path.abspath(sys.argv[0]), "--dir", home, "run"]
+    if platform.system() == "Darwin":
+        import plistlib
+        path = os.path.expanduser("~/Library/LaunchAgents/fr.gitwebsyno.runner.plist")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            plistlib.dump({"Label": "fr.gitwebsyno.runner", "ProgramArguments": cmd, "RunAtLoad": True, "KeepAlive": True,
+                           "ProcessType": "Background", "StandardErrorPath": os.path.join(home, "runner.log")}, fh)
+        start = "launchctl bootstrap gui/%d %s" % (os.getuid(), path)
+        stop = "launchctl bootout gui/%d/fr.gitwebsyno.runner" % os.getuid()
+    else:
+        path = os.path.expanduser("~/.config/systemd/user/gitwebsyno-runner.service")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        line = " ".join('"%s"' % c.replace("%", "%%") for c in cmd)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("[Unit]\nDescription=gitwebsyno-runner\n\n[Service]\nExecStart=%s\nRestart=always\nRestartSec=30\n\n"
+                     "[Install]\nWantedBy=default.target\n" % line)
+        start = "systemctl --user daemon-reload && systemctl --user enable --now gitwebsyno-runner && loginctl enable-linger"
+        stop = "systemctl --user disable --now gitwebsyno-runner"
+    print(tr("Fichier écrit : %s\nDémarrer : %s\nArrêter  : %s", "File written: %s\nStart: %s\nStop:  %s") % (path, start, stop))
+
+
+def main():
+    if sys.argv[1:2] == ["_collect"]:
+        return collect_tar(sys.argv[2:])
+    ap = argparse.ArgumentParser(prog="gitwebsyno-runner", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dir", default="~/.gitwebsyno-runner")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("setup")
+    s.add_argument("url")
+    s.add_argument("--docker", metavar="IMAGE")
+    sub.add_parser("run")
+    sub.add_parser("service")
+    args = ap.parse_args()
+    home = os.path.abspath(os.path.expanduser(args.dir))
+    if args.cmd == "setup":
+        return setup(home, args)
+    conf = load(home)
+    return run(home, conf) if args.cmd == "run" else service(home)
+
+
+if __name__ == "__main__":
+    main()

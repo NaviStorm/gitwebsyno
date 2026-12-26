@@ -1,22 +1,34 @@
-"""Pages de la CI : liste des exécutions, journal, relance."""
+"""Pages de la CI : liste des exécutions, tâches et journal, fichiers produits, relance et annulation."""
+from datetime import datetime
 from urllib.parse import urlencode
 
 from .i18n import T
 from .config import e, NotFound, redirect, url
 from .gitrepo import is_archived
 from .accounts import acc, me, need_repo
-from .ci import badge, enabled, rerun, run_get, runs, SCRIPT, STATES, timeout_min
-from .web import flash_from, mini_form, page, repo_header, when, who_html
+from . import ci_files
+from .ci import (
+    ACTIVE, badge, cancel, CONFIG, enabled, job_get, job_log, jobs_of, latest, rerun, run_get, runs, SCRIPT, state_icon,
+    STATES, timeout_min)
+from .ci_config import NAS
+from .runners import waiting_for
+from .web import flash_from, human_size, mini_form, page, repo_header, when, who_html
+
+SHOWN_LOG = 200_000  # au-delà, la page montre la fin du journal
 
 
 def page_ci_list(name, repo, q):
     need_repo(name, 1)
+    lst = runs(name)
+    jobs = jobs_of([r["id"] for r in lst])
     rows = "".join(
         f'<tr><td class="n">{badge(r, name)}<div><a class="t" href="{url(name, "ci/" + str(r["id"]))}">#{r["id"]} · '
         f'{e(r["branch"])}</a> <a class="sha" href="{url(name, "commit/" + r["sha"])}">{r["sha"][:8]}</a>'
-        f'<div class="muted small">{e(STATES.get(r["state"], r["state"]))} · {e(r["pusher"] or "?")} · {when(r["created"])}</div></div></td></tr>'
-        for r in runs(name))
-    status = (T("CI activée : chaque push lance {script} (délai maximal : {n} min).", script=f'<span class="mono">{SCRIPT}</span>',
+        f'<div class="muted small">{e(STATES.get(r["state"], r["state"]))} · {e(r["pusher"] or "?")} · {when(r["created"])}</div></div></td>'
+        f'<td class="right">{"".join(state_icon(j["state"]) for j in jobs[r["id"]]) if len(jobs[r["id"]]) > 1 else ""}</td></tr>'
+        for r in lst)
+    status = (T("CI activée : chaque push lance les tâches de {config}, ou {script} (délai maximal : {n} min).",
+                config=f'<span class="mono">{CONFIG}</span>', script=f'<span class="mono">{SCRIPT}</span>',
                 n=timeout_min(repo)) if enabled(repo) else T("CI désactivée pour ce dépôt (un administrateur l'active dans Paramètres → CI)."))
     body = (flash_from(q) + f'<h2 style="margin-top:0">CI</h2><p class="muted">{status}</p>'
             + (f'<div class="box"><table class="list"><tbody>{rows}</tbody></table></div>' if rows
@@ -24,44 +36,119 @@ def page_ci_list(name, repo, q):
     return page(f"CI · {name}", body, repo_header(name, "ci"))
 
 
+def _duration(r):
+    if not (r["started"] and r["finished"]):
+        return ""
+    try:
+        s = int((datetime.fromisoformat(r["finished"]) - datetime.fromisoformat(r["started"])).total_seconds())
+    except ValueError:
+        return ""
+    return T("{n} s", n=s) if s < 120 else T("{m} min {s} s", m=s // 60, s=s % 60)
+
+
+def _pick(jobs, wanted):
+    """Tâche dont le journal est affiché : celle demandée, sinon la première en échec, en cours, ou la première."""
+    for test in (lambda j: str(j["id"]) == wanted, lambda j: j["state"] in ("failure", "error"), lambda j: j["state"] == "running"):
+        for j in jobs:
+            if test(j):
+                return j
+    return jobs[0] if jobs else None
+
+
 def page_ci_run(name, repo, run_id, q):
     need_repo(name, 1)
     r = run_get(name, run_id)
     if not r:
         raise NotFound(T("Exécution introuvable"))
-    dur = ""
-    if r["started"] and r["finished"]:
-        from datetime import datetime
-        try:
-            s = (datetime.fromisoformat(r["finished"]) - datetime.fromisoformat(r["started"])).total_seconds()
-            dur = " · " + T("{n} s", n=int(s))
-        except ValueError:
-            pass
-    again = ""
-    if acc().repo(name) >= 2 and r["state"] not in ("queued", "running") and enabled(repo) and not is_archived(repo):
-        again = mini_form(url(name, f"ci/{run_id}/rerun"), {}, "", "↻ " + T("Relancer"), "btn")
-    refresh = '<meta http-equiv="refresh" content="3">' if r["state"] in ("queued", "running") else ""
+    jobs = jobs_of([run_id])[run_id]
+    cur = _pick(jobs, q.get("job"))
+    active = r["state"] in ACTIVE
+    btn = ""
+    if acc().repo(name) >= 2:
+        if active and jobs:
+            btn = mini_form(url(name, f"ci/{run_id}/cancel"), {}, "", T("Annuler"), "btn red")
+        elif not active and enabled(repo) and not is_archived(repo):
+            btn = mini_form(url(name, f"ci/{run_id}/rerun"), {}, "", "↻ " + T("Relancer"), "btn")
+    dur = _duration(r)
+    refresh = f'<meta http-equiv="refresh" content="{3 if r["state"] == "running" else 10}">' if active else ""
     body = (refresh + flash_from(q)
             + f'<div class="bar"><h2 style="margin:0">CI #{r["id"]}</h2>{badge(r, name, True)}<span class="grow"></span>'
-              f'<a class="btn" href="{url(name, "ci")}">{T("Toutes les exécutions")}</a>{again}</div>'
+              f'<a class="btn" href="{url(name, "ci")}">{T("Toutes les exécutions")}</a>{btn}</div>'
             + f'<p class="muted">{T("Branche")} <b class="mono">{e(r["branch"])}</b> · commit '
               f'<a class="sha" href="{url(name, "commit/" + r["sha"])}">{r["sha"][:8]}</a> · {who_html(r["pusher"])} · '
-              f'{when(r["created"])}{dur}'
-            + (f' · {T("code de sortie {n}", n=r["exit_code"])}' if r["exit_code"] is not None else "") + "</p>"
-            + f'<div class="box"><pre class="plain mono cilog">{e(r["log"]) or e(T("(pas encore de sortie)"))}</pre></div>')
+              f'{when(r["created"])}{" · " + dur if dur else ""}</p>')
+    if len(jobs) > 1:
+        rows = ""
+        for j in jobs:
+            info = [e(j["runner"] or j["machine"])] + ([_duration(j)] if _duration(j) else [])
+            if j["after"]:
+                info.append(T("après {names}", names=e(", ".join(j["after"]))))
+            rows += (f'<tr{" class=cur" if j is cur else ""}><td>{state_icon(j["state"])}&ensp;'
+                     f'<a class="t" href="{url(name, f"ci/{run_id}", job=j["id"])}">{e(j["name"])}</a></td>'
+                     f'<td class="muted small">{e(STATES.get(j["state"], j["state"]))}</td><td class="right muted small">{" · ".join(info)}</td></tr>')
+        body += f'<div class="box"><table class="list"><tbody>{rows}</tbody></table></div>'
+    files = ci_files.files_of([j["id"] for j in jobs])
+    if files:
+        by_id = {j["id"]: j["name"] for j in jobs}
+        rows = "".join(
+            f'<tr><td><a class="mono" href="{url(name, f"ci/{run_id}/files/{f["id"]}")}">{e(f["path"])}</a>'
+            f'<div class="muted small">{e(by_id[f["job_id"]]) + " · " if len(jobs) > 1 else ""}{human_size(f["size"])} · sha256 '
+            f'<span class="mono" title="{f["sha256"]}">{f["sha256"][:12]}…</span></div></td>'
+            f'<td class="right muted small">{T("expire {when}", when=when(f["expires"]))}</td></tr>' for f in files)
+        body += (f'<div class="box"><div class="boxhead"><b>{T("Fichiers produits")}</b> <span class="count">{len(files)}</span></div>'
+                 f'<table class="list"><tbody>{rows}</tbody></table></div>')
+    if cur:
+        log, head = job_log(cur["id"]), f'<b>{e(cur["name"])}</b> {state_icon(cur["state"], True)}'
+        if cur["exit_code"] is not None:
+            head += f' <span class="muted small">{T("code de sortie {n}", n=cur["exit_code"])}</span>'
+        if len(log) > SHOWN_LOG:
+            log = "…\n" + log[-SHOWN_LOG:]
+        if log:
+            head += f'<span class="grow"></span><a class="small" href="{url(name, f"ci/{run_id}/log/{cur["id"]}")}">{T("Journal brut")}</a>'
+        if cur["state"] == "queued":
+            log = (T("En attente de : {names}.", names=", ".join(cur["after"])) if any(
+                       j["name"] in cur["after"] and j["state"] != "success" for j in jobs)
+                   else T("En attente de son tour sur le NAS.") if cur["machine"] == NAS else waiting_for(name, cur["machine"]))
+        elif cur["state"] == "skipped":
+            log = T("Ignorée : une tâche précédente n'a pas réussi.")
+    else:
+        log, head = r["log"], ""
+    body += ((f'<div class="box"><div class="boxhead">{head}</div>' if head else '<div class="box">')
+             + f'<pre class="plain mono cilog">{e(log) or e(T("(pas encore de sortie)"))}</pre></div>'
+             + ("<script>document.querySelectorAll('.cilog').forEach(function(p){p.scrollTop=p.scrollHeight})</script>" if active else ""))
     return page(f"CI #{r['id']} · {name}", body, repo_header(name, "ci"))
+
+
+def get_ci(name, repo, arg, q):
+    """GET ci/<exécution>[/log/<tâche> | /files/<fichier>]"""
+    need_repo(name, 1)
+    parts = arg.split("/")
+    if not all(p.isdigit() for p in parts[::2]):
+        raise NotFound(T("Page introuvable"))
+    if len(parts) == 1:
+        return page_ci_run(name, repo, int(arg), q)
+    if len(parts) == 3 and parts[1] == "files":
+        return ci_files.download(name, int(parts[0]), int(parts[2]))
+    if len(parts) == 3 and parts[1] == "log":
+        j = job_get(int(parts[2]))
+        if j and j["repo"] == name and j["run_id"] == int(parts[0]):
+            return 200, "text/plain; charset=utf-8", job_log(j["id"]), {"X-Content-Type-Options": "nosniff"}
+    raise NotFound(T("Page introuvable"))
 
 
 def post_ci(name, repo, run_id, action):
     need_repo(name, 2)
     r = run_get(name, run_id)
-    if not r or action != "rerun":
+    if not r or action not in ("rerun", "cancel"):
         raise NotFound(T("Exécution introuvable"))
+    if action == "cancel":
+        cancel(run_id, me())
+        return redirect(url(name, f"ci/{run_id}"))
     if is_archived(repo) or not enabled(repo):
         raise PermissionError(T("La CI n'est pas activée pour ce dépôt."))
     line = rerun(name, repo, r, me())
     if not line:
-        return redirect(url(name, f"ci/{run_id}") + "?" + urlencode({"err": T("Le script {script} est absent de ce commit.", script=SCRIPT)}))
-    from .ci import latest
+        return redirect(url(name, f"ci/{run_id}") + "?" + urlencode(
+            {"err": T("Ce commit n'a ni {config} ni {script}.", config=CONFIG, script=SCRIPT)}))
     new = latest(name, r["sha"])
     return redirect(url(name, f"ci/{new['id']}"))

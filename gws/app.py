@@ -40,8 +40,9 @@ from .pages_code import (
 from .pages_settings import page_settings, post_settings
 from .pages_search import page_search
 from .pages_board import page_board
-from .pages_ci import page_ci_list, page_ci_run, post_ci
-from .ci import recover as ci_recover
+from .pages_ci import get_ci, page_ci_list, post_ci
+from .ci import recover as ci_recover, tick as ci_tick
+from . import runners
 from .secretscan import api_secret_scan
 from .pages_secrets import page_secrets, post_secrets, recover as secrets_recover
 from .backup import tick as backup_tick
@@ -115,6 +116,8 @@ def route(raw_path):
         return page_link_request(q)
     if path == "/-/tools/git-credential-gitwebsyno":
         return page_tool()
+    if path == runners.TOOL_URL:
+        return runners.page_tool()
     if path.startswith("/api/v1/"):
         return restapi.handle("GET", raw_path)
     if path.startswith("/-/oauth/callback/"):
@@ -152,7 +155,7 @@ def route(raw_path):
         sub = path[3:].strip("/")
         pages = {"new": page_new_repo, "profile": page_profile, "admin": page_admin_users, "admin/orgs": page_admin_orgs,
                  "admin/audit": page_admin_audit, "admin/mail": page_admin_mail,
-                 "admin/backup": page_admin_backup}
+                 "admin/backup": page_admin_backup, "admin/runners": runners.page_admin_runners}
         if sub in pages:
             return html_ok(pages[sub](q))
         if sub == "search":
@@ -201,8 +204,7 @@ def route(raw_path):
     if action == "ci":
         if not arg:
             return html_ok(page_ci_list(name, repo, q))
-        if arg.isdigit():
-            return html_ok(page_ci_run(name, repo, int(arg), q))
+        return html_ok(get_ci(name, repo, arg, q))
     if action == "archive" and not arg:
         return page_archive(name, repo, q)
     if action == "releases" and arg in ("new", "edit"):
@@ -299,6 +301,8 @@ def route_post(raw_path, form):
         if sub == "admin/auth":
             need_admin()
             return extauth.post_admin(f)
+        if sub == "admin/runners":
+            return runners.post_admin_runners(f)
         if sub.startswith("admin/"):
             return post_admin(sub[6:], f)
         if sub == "teams" or sub.startswith("teams/"):
@@ -354,7 +358,7 @@ def parse_cookies(header):
     return out
 
 
-class Handler(GitHTTP, packages.PackagesHTTP, BaseHTTPRequestHandler):
+class Handler(GitHTTP, packages.PackagesHTTP, runners.RunnersHTTP, BaseHTTPRequestHandler):
     server_version = "gitwebsyno/" + VERSION
 
     def setup_req(self):
@@ -436,12 +440,12 @@ class Handler(GitHTTP, packages.PackagesHTTP, BaseHTTPRequestHandler):
             remember_host(self.headers.get("Host", ""))
         except sqlite3.Error:
             pass
-        if self.try_git():
+        if self.try_runner() or self.try_git():
             return
         self.handle_request(lambda: route(self.path))
 
     def do_PUT(self):
-        if self.try_lfs() or self.try_packages():
+        if self.try_runner() or self.try_lfs() or self.try_packages():
             return
         self.send_error(405)
 
@@ -451,7 +455,7 @@ class Handler(GitHTTP, packages.PackagesHTTP, BaseHTTPRequestHandler):
         self.send_error(405)
 
     def do_POST(self):
-        if self.try_git():
+        if self.try_runner() or self.try_git():
             return
         self.handle_request(self._post)
 
@@ -511,6 +515,7 @@ def main():
                 find_repos(True)
                 backup_tick()
                 mirrors_tick()
+                ci_tick()
                 trim_memory()
                 if sshd["p"] is not None and sshd["p"].poll() is not None:
                     print("SSH intégré arrêté : redémarrage.", flush=True)

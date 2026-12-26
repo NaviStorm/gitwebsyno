@@ -1,0 +1,21 @@
+# Exécuteur de CI dans Docker (PC, Mac ou NAS). Copiez ce fichier en docker-compose.yml, à côté du Dockerfile, puis :
+#   docker compose up -d --build
+services:
+  gitwebsyno-runner:
+    build:
+      context: .
+      args:
+        # Outils installés dans l'image (paquets Ubuntu), séparés par des espaces.
+        PAQUETS: build-essential nasm qemu-system-x86
+    container_name: gitwebsyno-runner
+    restart: unless-stopped
+    init: true
+    environment:
+      # Adresse de gitwebsyno vue depuis ce PC, sans / à la fin.
+      GWS_URL: https://git.mon-nas.example
+      # Jeton affiché par Administration → Exécuteurs → Ajouter un exécuteur.
+      GWS_RUNNER_TOKEN: gwr_...
+      LANG: fr_FR.UTF-8
+    # Pour ne pas ralentir la machine :
+    # mem_limit: 2g
+    # cpus: 2
