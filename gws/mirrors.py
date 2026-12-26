@@ -8,6 +8,7 @@
 URL en https:// (ou http://). Identifiant et jeton/mot de passe facultatifs, gardés dans la base de gitwebsyno et
 transmis à git par GIT_ASKPASS (jamais dans l'URL ni dans la ligne de commande). Réglages : Paramètres → Miroirs
 (Mainteneur).
+L'état de la CI d'un dépôt recopié de GitHub peut y être publié : voir github_status.py.
 """
 import hashlib
 import os
@@ -23,6 +24,7 @@ from urllib.parse import urlsplit
 from .i18n import T
 from .config import DATA_DIR, GIT_ENV
 from .db import _db_write, db, now_iso
+from . import github_status
 from .gitrepo import find_repos, fix_ownership, git, repo_lock
 
 REFSPECS = ["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]
@@ -245,7 +247,7 @@ def settings_box(name, act):
         every = (f' · {T("toutes les {n} min", n=m["interval_min"])}' if m["direction"] == "pull" else "")
         who = f' · {e(m["username"])}' if m["username"] else ""
         rows += (f'<tr><td class="n"><div><b class="mono">{e(m["url"])}</b> {badge}'
-                 f'<div class="muted small">{status}{every}{who}</div>{err}</div></td><td class="right small">'
+                 f'<div class="muted small">{status}{every}{who}</div>{err}{github_status.token_box(m, act)}</div></td><td class="right small">'
                  + mini_form(act, {"section": "mirrors", "do": "sync", "id": m["id"]}, "", T("Synchroniser maintenant"), "btn small")
                  + mini_form(act, {"section": "mirrors", "do": "toggle", "id": m["id"]}, "",
                              T("Désactiver") if m["enabled"] else T("Activer"), "btn small")
@@ -301,6 +303,15 @@ def post_settings(name, f, done):
         with _db_write, db() as con:
             audit(con, "a supprimé le miroir {url} de {repo}", repo=name, url=m["url"])
         return done(T("Miroir supprimé."))
+    if do in ("status", "status_del"):
+        try:
+            github_status.set_token(m, f.get("token") if do == "status" else "")
+        except ValueError as ex:
+            return done(err=str(ex))
+        with _db_write, db() as con:
+            audit(con, "a enregistré le jeton GitHub du miroir {url} de {repo}" if do == "status"
+                  else "a retiré le jeton GitHub du miroir {url} de {repo}", repo=name, url=m["url"])
+        return done(T("Jeton enregistré : l’état de la CI sera publié sur GitHub.") if do == "status" else T("Jeton retiré."))
     if do == "toggle":
         set_enabled(name, mid, not m["enabled"])
         return done(T("Miroir activé.") if not m["enabled"] else T("Miroir désactivé."))

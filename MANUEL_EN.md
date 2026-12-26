@@ -139,6 +139,7 @@ With Docker, in `docker-compose.yml` (`environment:`). Without Docker, as enviro
 | `SECURE_COOKIES` | `1`: the sign-in cookie is only sent over HTTPS |
 | `MAX_PUSH_MB` | Maximum size of an HTTP push (default 2048 MB) |
 | `CI_FILES_MAX_MB` | Maximum size of the artifacts of a CI job (2048 MB by default) |
+| `GITHUB_URL` | GitHub address used to publish the CI status (`https://github.com` by default; change it for GitHub Enterprise Server) |
 | `BACKUP_DIR` | Default automatic backup folder (`/backup`, mount it from another volume; can be changed in Administration → Backup) |
 | `TZ` | Container time zone, for example `Europe/Paris` (backup time) |
 | `CLONE_URL_PREFIX` | Legacy DSM SSH address, shown to administrators only |
@@ -886,6 +887,18 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 - **For GitHub**: create a *fine-grained* token limited to the destination repository, with **Contents: Read and write**. Put your GitHub username in **Username** and the token in **Token or password**.
 - Each mirror shows its last sync and any error. It also offers **Sync now**, **Disable** and **Delete**. A failing mirror retries every 15 minutes.
 
+### Showing the CI on GitHub PRs
+When a repository is copied from GitHub (**pull** mirror) and its CI is enabled, gitwebsyno can publish the result of each CI run on the matching GitHub commit: pending, success or failure, with a link to the CI page. It appears at the bottom of pull requests, under the name `gitwebsyno`.
+
+1. On GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. Under **Repository access**, choose **Only select repositories** and this one repository. In the repository permissions, add **Commit statuses: Read and write** and nothing else (GitHub adds **Metadata: Read-only** by itself).
+2. In gitwebsyno: **Settings → Mirrors**, under the pull mirror, paste the token into **GitHub token**, then **Save**. The latest CI run is published right away: reload the page to see **published** or the error.
+
+- This token is separate from the one used for copying. It stays in gitwebsyno's database (and its backups) and is never shown. **Remove token** stops publishing.
+- The commit has to be copied first, so the status appears on GitHub after the mirror syncs.
+- A failed publication does not affect the CI. It is retried every minute after an outage, every 15 minutes after a refusal from GitHub (expired token, missing permission), for 7 days.
+- On a public GitHub repository, everyone sees the status and the link's address. The CI page itself keeps gitwebsyno's access rights.
+- A cancelled run shows as an error. To forbid merging without a successful CI, require the `gitwebsyno` check in GitHub's branch rules.
+
 ---
 
 ## 19. Insights
@@ -1021,7 +1034,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
 | `static/` | gitwebsyno icon (browser tab, header, home screen) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
 
 ### Tests

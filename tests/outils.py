@@ -4,8 +4,10 @@ Un seul serveur sert à toute la suite ; chaque test y crée ses propres dépôt
 dossier temporaire, et aucune adresse extérieure n'est appelée.
 """
 import atexit
+import functools
 import html
 import http.client
+import http.server
 import itertools
 import json
 import os
@@ -17,6 +19,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
@@ -61,6 +64,26 @@ def sans_ssh(dossier):
     return ""
 
 
+class FauxGitHub(http.server.SimpleHTTPRequestHandler):
+    """Un GitHub minimal : dépôts à cloner (fichiers statiques) et API des états de commit."""
+    JETON = "github_pat_" + secrets.token_hex(20)
+    recus = []  # (chemin, corps) des états acceptés
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        ok = self.headers["Authorization"] == "Bearer " + self.JETON
+        if ok:
+            self.recus.append((self.path, corps))
+        rep = json.dumps({} if ok else {"message": "Bad credentials"}).encode()
+        self.send_response(201 if ok else 401)
+        self.send_header("Content-Length", str(len(rep)))
+        self.end_headers()
+        self.wfile.write(rep)
+
+
 class Serveur:
     def __init__(self):
         self.tmp = tempfile.mkdtemp(prefix="gws-tests-")
@@ -70,12 +93,16 @@ class Serveur:
         self.url = f"http://127.0.0.1:{self.port}"
         self.depots = self.dossier("depots")
         self.sans_ssh = sans_ssh(os.path.realpath(self.tmp))
+        self.github = self.dossier("github")
+        faux = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(FauxGitHub, directory=self.github))
+        self.url_github = f"http://127.0.0.1:{faux.server_port}"
+        threading.Thread(target=faux.serve_forever, daemon=True).start()
         # Environnement neuf : la CI fournit des variables GWS_… que gitwebsyno et ses hooks liraient.
         self.env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": self.dossier("home"), "TMPDIR": self.dossier("tmp"),
                     "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
         env = dict(self.env, REPOS_DIR=self.depots, DATA_DIR=self.dossier("data"), BACKUP_DIR=self.dossier("sauvegardes"),
                    PORT=str(self.port), PUBLIC_URL=self.url, HOOK_URL=self.url, ADMIN_USER="admin", ADMIN_PASSWORD=MDP,
-                   SSH_PORT="0", PYTHONUNBUFFERED="1")
+                   SSH_PORT="0", PYTHONUNBUFFERED="1", GITHUB_URL=self.url_github)
         if not self.sans_ssh:
             self.compte_ssh = pwd.getpwuid(os.getuid()).pw_name
             env.update(SSH_PORT=str(self.port_ssh), SSH_RUN_DIR=os.path.join(self.tmp, "ssh"), SSH_USER=self.compte_ssh)

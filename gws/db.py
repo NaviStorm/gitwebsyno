@@ -227,7 +227,10 @@ CREATE TABLE IF NOT EXISTS mirrors(
   last_run TEXT,
   last_status TEXT NOT NULL DEFAULT '',
   last_error TEXT NOT NULL DEFAULT '',
-  fingerprint TEXT NOT NULL DEFAULT '');
+  fingerprint TEXT NOT NULL DEFAULT '',
+  status_token TEXT NOT NULL DEFAULT '',
+  status_time TEXT,
+  status_error TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS mirrors_repo ON mirrors(repo);
 CREATE TABLE IF NOT EXISTS passkeys(
   id INTEGER PRIMARY KEY,
@@ -309,7 +312,8 @@ CREATE TABLE IF NOT EXISTS ci_runs(
   started TEXT,
   finished TEXT,
   exit_code INTEGER,
-  log TEXT NOT NULL DEFAULT '');
+  log TEXT NOT NULL DEFAULT '',
+  published TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ci_runs_repo_sha ON ci_runs(repo, sha);
 CREATE TABLE IF NOT EXISTS ci_jobs(
   id INTEGER PRIMARY KEY,
@@ -431,6 +435,13 @@ def db():
             con.execute("ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT ''")
             con.execute("ALTER TABLE users ADD COLUMN totp_recovery TEXT NOT NULL DEFAULT ''")
             con.execute("ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0")
+        if "status_token" not in {r[1] for r in con.execute("PRAGMA table_info(mirrors)")}:
+            # État de la CI publié sur GitHub : jeton du miroir entrant et résultat du dernier envoi.
+            con.execute("ALTER TABLE mirrors ADD COLUMN status_token TEXT NOT NULL DEFAULT ''")
+            con.execute("ALTER TABLE mirrors ADD COLUMN status_time TEXT")
+            con.execute("ALTER TABLE mirrors ADD COLUMN status_error TEXT NOT NULL DEFAULT ''")
+        if "published" not in {r[1] for r in con.execute("PRAGMA table_info(ci_runs)")}:
+            con.execute("ALTER TABLE ci_runs ADD COLUMN published TEXT NOT NULL DEFAULT ''")
         # Rôles GitLab (2026.12.20.25) : Lecture et Demandes → Rapporteur, Écriture → Développeur ; Propriétaire inchangé.
         for table in ("repo_users", "repo_teams", "org_members", "teams"):
             con.execute(f"UPDATE {table} SET role=CASE role WHEN 'write' THEN 'developer' ELSE 'reporter' END "
