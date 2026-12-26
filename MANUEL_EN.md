@@ -140,6 +140,7 @@ With Docker, in `docker-compose.yml` (`environment:`). Without Docker, as enviro
 | `MAX_PUSH_MB` | Maximum size of an HTTP push (default 2048 MB) |
 | `CI_FILES_MAX_MB` | Maximum size of the artifacts of a CI job (2048 MB by default) |
 | `GITHUB_URL` | GitHub address used to publish the CI status (`https://github.com` by default; change it for GitHub Enterprise Server) |
+| `OSV_URL` | Vulnerability database used by dependency alerts (`https://api.osv.dev` by default; empty: feature off for the whole server) |
 | `BACKUP_DIR` | Default automatic backup folder (`/backup`, mount it from another volume; can be changed in Administration → Backup) |
 | `TZ` | Container time zone, for example `Europe/Paris` (backup time) |
 | `CLONE_URL_PREFIX` | Legacy DSM SSH address, shown to administrators only |
@@ -627,7 +628,7 @@ Repository → **Settings** tab (maintainers and owners). The menu on the left h
 - **General**: name, description, default branch, wiki, discussions, and the **danger zone** (transfer, archive, delete). The name and the danger zone are for owners only;
 - **Permissions**: access, access history;
 - **Code and automation**: branches, issue templates, CI, CI runners (administrators), webhooks, mirrors, Git LFS, static pages, Git hooks;
-- **Security**: deploy keys, CI secret variables, secret detection (administrators).
+- **Security**: deploy keys, CI secret variables, dependency alerts, secret detection (administrators).
 
 Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old links (`/-/settings#mirrors`) lead to the right page.
 
@@ -645,6 +646,7 @@ Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old l
 | Webhooks | Messages to Slack, Discord or any URL (see the Webhooks section) |
 | Modèles de demande (issue templates) | Templates offered when creating an issue (see Issues) |
 | Wiki | Turn the wiki on or off (pages are kept) |
+| Dependency alerts | Report dependencies with a known vulnerability; sends their name and version to OSV (see Hooks) |
 | Discussions | Turn discussions on or off (they are kept) |
 | Secret detection | Look for secrets already in the history (administrators; see Hooks) |
 | Hooks Git | Hook status, button to (re)install |
@@ -694,6 +696,18 @@ remote:     config.py:12  GitHub token (ghp_…x9Qz)  [commit a1b2c3d]
 - **False alarm, always**: a `.gitwebsyno-secrets` file at the root of the repository, one pattern per line: `tests/` (a whole folder), `*.pem` (a file name), `docs/*.md` (a path).
 - **Secrets already present**: **Settings → Secret detection → Scan history** (administrators only). The list shows the file, commit and author; the secret is never written in full. A secret found there must be **revoked**: deleting it from the repository is not enough.
 - **Limits**: a simple password without context, such as `connect("theo", "sunshine")`, goes unnoticed. Binary files, files over 20 MB, Git LFS, packages, incoming mirrors and the text of issues and PRs are not scanned. If gitwebsyno is stopped, if `curl` is missing on the NAS (DSM push) or if the scan takes more than 100 seconds, the push goes through with a warning.
+
+### Vulnerable dependency alerts
+gitwebsyno can compare a repository's dependencies with [OSV](https://osv.dev), Google's public vulnerability database. **It is off by default**: **Settings → Dependency alerts** (Maintainer) turns it on for one repository.
+
+> **What leaves the server**: the name and version of each dependency, sent to `api.osv.dev`, even for a private repository. The names of your internal packages are sent too if they appear in the files read. The code, the repository name and the accounts are not sent. To turn the feature off for the whole server: `OSV_URL=` (empty) in `docker-compose.yml`.
+
+- **Where**: the repository's **Dependencies** tab, from the Developer role up. One line per vulnerability: severity, CVE number, fixed version; at the top of each package, the version to install.
+- **When**: as soon as it is turned on, within a minute of a change to the dependency files on the default branch, then once a day for vulnerabilities published since. **Scan now** runs it immediately.
+- **Notice**: maintainers and owners get a notification (the bell) when new vulnerabilities appear. No email.
+- **Ignoring** an alert requires a reason (code not used, risk accepted, false alarm); it stays under **Ignored alerts**, where it can be restored. This is recorded in the repository's history.
+- **Files read**: `requirements*.txt`, `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock` (Python); `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml` (JavaScript); `go.mod`; `Cargo.lock` (Rust); `composer.lock` (PHP); `Gemfile.lock` (Ruby); `gradle.lockfile` (Java); `packages.lock.json` (.NET). `node_modules` and `vendor` folders are skipped.
+- **Limits**: only exact versions are checked. `flask>=2`, or a `package.json` without a lock file, is not, and the page says so. `pom.xml` is not read. Packages coming from a local folder or a git repository are left out.
 
 ---
 
@@ -1112,6 +1126,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `runners.py`, `tools/gitwebsyno-runner` | Runners: API and administration; program to install on the other machine |
 | `pages_help.py`, `help/` | CI help page; its text, in French and English, is in `help/` |
 | `secretscan.py`, `pages_secrets.py` | Secret detection: rules, commit scan, history page |
+| `deps.py`, `depfiles.py`, `osv.py` | Dependency alerts: scan and page, file reading, client for the OSV database |
 | `backup.py` | Automatic backup of repositories and database |
 | `webhooks.py` | Webhooks to Slack, Discord or any URL |
 | `mail.py` | Sending email through an external SMTP server, and notifications |

@@ -43,6 +43,8 @@ def mark_read(uid, repo, typ, number):
 
 
 def _link(n):
+    if n["type"] == "deps":
+        return url(n["repo"], "deps")
     return url(n["repo"], {"issue": "issue", "discussion": "discussion"}.get(n["type"], "pull") + f"/{n['number']}")
 
 
@@ -60,11 +62,12 @@ def page_notifications(q):
             f'<a class="{"on" if show_all else ""}" href="/-/notifications?all=1">{T("Toutes")}</a>')
     items = []
     for n in rows:
-        icon = {"issue": ICON_ISSUE, "discussion": ICON_DISCUSSION}.get(n["type"], ICON_PR)
+        icon = {"issue": ICON_ISSUE, "discussion": ICON_DISCUSSION, "deps": ICON_BELL}.get(n["type"], ICON_PR)
+        number = f' #{n["number"]}' if n["number"] else ""
         actor = f'{avatar(n["actor"])} <b>{e(n["actor"])}</b> ' if n["actor"] else ""
         items.append(
             f'<tr class="{"" if n["read"] else "unread"}"><td class="n">{icon}<div>'
-            f'<a class="muted small" href="{url(n["repo"])}">{e(n["repo"])} #{n["number"]}</a><br>'
+            f'<a class="muted small" href="{url(n["repo"])}">{e(n["repo"])}{number}</a><br>'
             f'<a class="t" href="/-/notifications/open?id={n["id"]}">{e(n["title"])}</a>'
             f'<div class="muted small">{actor}{e(T(n["verb"]))} · {when(n["created"])}</div></div></td>'
             f'<td class="right">'

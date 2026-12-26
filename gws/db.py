@@ -440,6 +440,35 @@ CREATE TABLE IF NOT EXISTS secret_scans(
   commits INTEGER NOT NULL DEFAULT 0,
   complete INTEGER NOT NULL DEFAULT 0,
   findings TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS dep_alerts(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo TEXT NOT NULL UNIQUE,
+  author TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'queued',
+  sha TEXT NOT NULL DEFAULT '',
+  files_key TEXT NOT NULL DEFAULT '',
+  tried TEXT,
+  checked TEXT,
+  error TEXT NOT NULL DEFAULT '',
+  packages INTEGER NOT NULL DEFAULT 0,
+  open INTEGER NOT NULL DEFAULT 0,
+  report TEXT NOT NULL DEFAULT '[]',
+  alerts TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS dep_ignored(
+  repo TEXT NOT NULL,
+  eco TEXT NOT NULL,
+  package TEXT NOT NULL,
+  vuln TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  author TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL,
+  PRIMARY KEY(repo, eco, package, vuln));
+CREATE TABLE IF NOT EXISTS osv_vulns(
+  id TEXT PRIMARY KEY,
+  modified TEXT NOT NULL,
+  data TEXT NOT NULL,
+  used TEXT NOT NULL);
 """
 
 _db_write = threading.Lock()

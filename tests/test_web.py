@@ -34,7 +34,7 @@ class Connexion(Cas):
         self.assertEqual(self.admin.get(f"/{nom}").status, 404)
 
 
-RUBRIQUES = ("access", "audit", "branches", "templates", "ci", "runners", "webhooks", "mirrors", "lfs", "pages", "hooks", "deploy", "secrets")
+RUBRIQUES = ("access", "audit", "branches", "templates", "ci", "runners", "webhooks", "mirrors", "lfs", "pages", "hooks", "deploy", "secrets", "deps")
 
 
 class Pages(Cas):
@@ -48,7 +48,7 @@ class Pages(Cas):
         self.assertEqual(r.status, 303)
         pages = ["", "/-/tree?ref=main&path=src", "/-/blob?ref=main&path=src/a.py", "/-/blame?ref=main&path=src/a.py", "/-/commits", f"/-/commit/{sha}",
                  "/-/branches", "/-/branches/merged", "/-/tags", "/-/compare", "/-/pulls", "/-/pulls/new", "/-/issues", "/-/issues/new", "/-/issue/1", "/-/board", "/-/discussions", "/-/discussions/new",
-                 "/-/releases", "/-/releases/new", "/-/wiki", "/-/packages", "/-/stats", "/-/secrets", "/-/ci", "/-/forks", "/-/settings",
+                 "/-/releases", "/-/releases/new", "/-/wiki", "/-/packages", "/-/stats", "/-/deps", "/-/secrets", "/-/ci", "/-/forks", "/-/settings",
                  *(f"/-/settings/{r}" for r in RUBRIQUES),
                  "/-/search?q=bonjour", "/-/new-file?ref=main", "/-/edit?ref=main&path=src/a.py"]
         generales = ["/", "/-/new", "/-/profile", "/-/admin", "/-/admin/orgs", "/-/admin/audit", "/-/admin/mail", "/-/admin/backup",
