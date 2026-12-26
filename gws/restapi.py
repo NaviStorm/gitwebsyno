@@ -295,6 +295,7 @@ def ep_pull_comment(name, repo, q, f, n):
 
 def ep_pull_merge(name, repo, q, f, n):
     from .pages_pulls import post_pull_action
+    from .branches import delete_after_merge
     from .prs import pr_get
     need_repo(name, WRITE)
     _need_write()
@@ -303,8 +304,9 @@ def ep_pull_merge(name, repo, q, f, n):
     method = f.get("method", "merge")
     if method not in ("merge", "squash", "rebase"):
         raise ApiError(400, T("method doit valoir merge, squash ou rebase."))
-    _via(post_pull_action, name, repo, int(n), "merge",
-         {"method": method, "delete_branch": "1" if str(f.get("delete_branch", "")).lower() in ("1", "true") else ""})
+    delete = str(f.get("delete_branch", "")).lower()
+    delete = delete in ("1", "true") if delete else delete_after_merge(repo, unset=False)
+    _via(post_pull_action, name, repo, int(n), "merge", {"method": method, "delete_branch": "1" if delete else ""})
     return ep_pull(name, repo, q, f, n)
 
 

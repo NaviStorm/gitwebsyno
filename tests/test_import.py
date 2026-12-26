@@ -186,6 +186,11 @@ class Import(Cas):
                     self.assertNotIn(FauxGitHub.JETON.encode() + b"\"", fh.read())
         self.regler(depot, "import", do="forget")
         self.assertIn("un jeton est nécessaire", self.lancer(depot))
+        # Supprimer le dépôt efface aussi le jeton : un nouveau dépôt du même nom repart de zéro.
+        self.lancer(depot, token=FauxGitHub.JETON)
+        self.assertEqual(self.admin.post(f"/{depot}/-/settings", section="delete", confirm=depot).status, 303)
+        self.assertEqual(self.admin.post("/-/new", owner="", name=depot, branch="main", readme="1").status, 303)
+        self.assertNotIn("Import terminé", self.page(depot))
 
     def test_reserve(self):
         depot, chef = self.depot(), self.compte()

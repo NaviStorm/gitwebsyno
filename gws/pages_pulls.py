@@ -5,11 +5,12 @@ from urllib.parse import urlencode
 from .i18n import T, TDict
 from .config import e, GitError, MAX_DIFF, NotFound, PRError, redirect, url
 from .gitrepo import (
-    branch_sha, default_branch, find_repos, gconf, git, is_ancestor, is_archived, LOG_FMT, obj_exists, parse_log,
+    branch_sha, default_branch, find_repos, git, is_ancestor, is_archived, LOG_FMT, obj_exists, parse_log,
     read_only_notice, refs, repo_writable)
 from .config import REQ
 from .db import _db_write, db, now_iso
 from .gitrepo import ci_required, is_protected, review_required
+from .branches import can_delete_source, delete_after_merge
 from .ci import badge as ci_badge, jobs_line as ci_jobs_line, latest as ci_latest
 from .accounts import (
     acc, Access, get_user, me, merge_denied, need_repo, repo_access_list, review_status, team_label, teams_for_repo,
@@ -239,12 +240,12 @@ def merge_box(name, repo, pr):
     if status == "ff":
         methods.append(("ff", T("Avance rapide (sans commit de fusion)")))
     opts = "".join(f'<option value="{k}">{e(v)}</option>' for k, v in methods)
-    protected = [p.strip() for p in gconf(repo, "gitwebsyno.protected").split(",") if p.strip()]
-    keep = pr["source"] in protected or pr["source"] == default_branch(repo)
+    keep = not can_delete_source(name, repo, pr)
+    ticked = " checked" if delete_after_merge(repo) else ""
     return (f'<form class="mergebox mok" method="post" action="{pr_url(name, pr["number"])}/merge">'
             f'<div><b>✓ {T("Aucun conflit avec {target}.", target=e(pr["target"]))}</b><div class="bar" style="margin:8px 0 0">'
             f'<select name="method">{opts}</select>{name_input()}'
-            + ("" if keep else f'<label><input type="checkbox" name="delete_branch" value="1" checked> {T("Supprimer la branche source")}</label>')
+            + ("" if keep else f'<label><input type="checkbox" name="delete_branch" value="1"{ticked}> {T("Supprimer la branche source")}</label>')
             + f'<button class="btn green" type="submit">{T("Fusionner")}</button></div></div></form>')
 
 

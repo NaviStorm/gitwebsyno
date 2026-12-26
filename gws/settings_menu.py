@@ -6,7 +6,7 @@ from .config import e, url
 from .accounts import acc
 from .notifications import ICON_BELL
 from .web import (
-    flash_from, ICON_BRANCH, ICON_CAL, ICON_CI, ICON_CODE, ICON_GEAR, ICON_ISSUE, ICON_KEY, ICON_TEAM, page, repo_header)
+    flash_from, ICON_BRANCH, ICON_CAL, ICON_CI, ICON_CODE, ICON_GEAR, ICON_ISSUE, ICON_KEY, ICON_PACKAGE, ICON_TEAM, page, repo_header)
 
 
 def _line(d):
@@ -40,7 +40,7 @@ def menu():
             ("lfs", "Git LFS", ICON_ARCHIVE), ("pages", T("Pages statiques"), ICON_BROWSER), ("hooks", T("Hooks Git"), ICON_CODE)]),
         (T("Sécurité"), [
             ("deploy", T("Clés de déploiement"), ICON_KEY), ("secrets", T("Variables secrètes de la CI"), ICON_ASTERISK),
-            ("scan", T("Détection de secrets"), ICON_SHIELD)]),
+            ("deps", T("Alertes sur les dépendances"), ICON_PACKAGE), ("scan", T("Détection de secrets"), ICON_SHIELD)]),
     ]
     admin = acc().admin
     return [(title, [it for it in items if admin or it[0] not in ADMIN_PAGES]) for title, items in groups]
