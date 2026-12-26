@@ -895,7 +895,7 @@ When a repository is copied from GitHub (**pull** mirror) and its CI is enabled,
 
 - This token is separate from the one used for copying. It stays in gitwebsyno's database (and its backups) and is never shown. **Remove token** stops publishing.
 - The commit has to be copied first, so the status appears on GitHub after the mirror syncs.
-- A failed publication does not affect the CI. It is retried every minute after an outage, every 15 minutes after a refusal from GitHub (expired token, missing permission), for 7 days.
+- A failed publication does not affect the CI. It is retried every minute after an outage, every 15 minutes after a refusal from GitHub (expired token, missing permission), for 7 days. **Sync now** retries at once, for example after adding a permission to the token.
 - On a public GitHub repository, everyone sees the status and the link's address. The CI page itself keeps gitwebsyno's access rights.
 - A cancelled run shows as an error. To forbid merging without a successful CI, require the `gitwebsyno` check in GitHub's branch rules.
 

@@ -54,6 +54,18 @@ class EtatSurGitHub(Cas):
         self.regler(depot, "mirrors", do="status", id=mid, token=FauxGitHub.JETON)
         attendre(lambda: [x["state"] for x in self.etats(chez, sha)] == ["success"], 30, "état jamais publié")
 
+    def test_droit_ajoute(self):
+        """Droit ajouté au jeton sur GitHub après un refus : « Synchroniser maintenant » relance l'envoi."""
+        depot, chez, sha = self.recopier("true")
+        mid, jeton = self.miroir(depot), FauxGitHub.JETON + "b"
+        FauxGitHub.sans_droit.add(jeton)
+        self.regler(depot, "mirrors", do="status", id=mid, token=jeton)
+        attendre(lambda: "droit Commit statuses en écriture" in self.reglages(depot), 30, "refus non affiché")
+        FauxGitHub.sans_droit.discard(jeton)
+        self.regler(depot, "mirrors", do="sync", id=mid)
+        attendre(lambda: "success" in [x["state"] for x in self.etats(chez, sha)], 60, "état jamais publié")
+        self.assertRegex(self.reglages(depot), r"synchronisé <time ")
+
     def test_reglage_reserve(self):
         depot = self.depot()
         self.regler(depot, "mirrors", do="add", direction="pull", url=self.s.url + "/ailleurs.git")
