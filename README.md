@@ -19,6 +19,7 @@ Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 - **Sauvegarde automatique** quotidienne des dépôts (`git bundle`) et de la base vers un autre volume, avec rotation.
 - **CI** : plusieurs tâches par push (`.gitwebsyno/ci.ini`), sur le NAS ou sur un Mac ou un PC Linux par un exécuteur, journal en direct, fichiers produits à télécharger, tâches planifiées, variables secrètes réservées aux branches protégées, ✓ ou ✗ sur les commits, branches et PR, fusion bloquée si la CI échoue (option).
 - **Détection de secrets** : un push qui contient une clé privée, un jeton ou un mot de passe quasi certain est refusé ; analyse de l'historique pour les administrateurs.
+- **Alertes sur les dépendances vulnérables** (à activer par dépôt) : les versions des fichiers de verrouillage sont comparées à la base publique OSV.
 - **Webhooks** vers Slack, Discord ou une URL (JSON signé) : push, demandes, pull requests, releases.
 - **Recherche** : code de la branche par défaut, demandes, pull requests et commits, dans tous les dépôts ou dans un seul.
 - **Comptes** : connexion, jetons d'accès (avec date d'expiration), clés SSH, administrateur initial, commande `reset-admin`.
@@ -74,6 +75,7 @@ The full user guide is in [MANUEL_EN.md](MANUEL_EN.md) (French: [MANUEL.md](MANU
 - **Automatic daily backup** of repositories (`git bundle`) and database to another volume, with rotation.
 - **CI**: several jobs per push (`.gitwebsyno/ci.ini`), on the NAS or on a Mac or Linux PC through a runner, live log, artifacts to download, scheduled jobs, secret variables for protected branches only, ✓ or ✗ on commits, branches and PRs, merge blocked when CI fails (optional).
 - **Secret detection**: a push containing a private key, a token or a near-certain password is refused; history scan for administrators.
+- **Vulnerable dependency alerts** (turned on per repository): versions from lock files are compared with the public OSV database.
 - **Webhooks** to Slack, Discord or any URL (signed JSON): pushes, issues, pull requests, releases.
 - **Search**: code on the default branch, issues, pull requests and commits, across all repositories or in one.
 - **Accounts**: sign-in, access tokens (with an expiry date), SSH keys, initial administrator, `reset-admin` command.

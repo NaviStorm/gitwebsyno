@@ -47,6 +47,7 @@ from . import runners
 from .secretscan import api_secret_scan
 from .pages_secrets import page_secrets, post_secrets, recover as secrets_recover
 from .backup import tick as backup_tick
+from .deps import page_deps, post_deps, recover as deps_recover, tick as deps_tick
 from .pages_releases import page_archive, page_release_form, page_releases, post_release
 from .pages_orgs import (
     page_index, page_ns, page_org_members, page_org_settings, page_org_teams, page_team, post_global_teams, post_org)
@@ -226,6 +227,8 @@ def route(raw_path):
         return html_ok(packages.page_packages(name, repo, q))
     if action == "secrets" and not arg:
         return html_ok(page_secrets(name, repo, q))
+    if action == "deps" and not arg:
+        return html_ok(page_deps(name, repo, q))
     if action == "stats" and not arg:
         return html_ok(page_stats(name, repo, q))
     if action == "fork" and not arg:
@@ -335,6 +338,8 @@ def route_post(raw_path, form):
         return post_wiki(name, repo, f)
     if action == "secrets" and not arg:
         return post_secrets(name, repo, f)
+    if action == "deps" and not arg:
+        return post_deps(name, repo, f)
     if action == "packages" and not arg:
         return packages.post_packages(name, repo, f)
     if action == "fork" and not arg:
@@ -509,6 +514,7 @@ def main():
     bootstrap_admin()
     ci_recover()
     secrets_recover()
+    deps_recover()
     write_hook_secret_file()
     print(f"{len(find_repos(True))} dépôt(s) trouvé(s), {len(namespaces(True)[0])} organisation(s)", flush=True)
     if not user_count():
@@ -523,6 +529,7 @@ def main():
                 backup_tick()
                 mirrors_tick()
                 ci_tick()
+                deps_tick()
                 trim_memory()
                 if sshd["p"] is not None and sshd["p"].poll() is not None:
                     print("SSH intégré arrêté : redémarrage.", flush=True)

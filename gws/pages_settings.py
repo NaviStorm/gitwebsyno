@@ -25,6 +25,7 @@ from .runners import post_repo as post_runners, repo_box as runners_box
 from .wiki import enabled as wiki_enabled
 from .mirrors import post_settings as post_mirrors, settings_box as mirrors_box
 from .lfs import post_settings as post_lfs, settings_box as lfs_box
+from .deps import post_settings as post_deps, settings_inner as deps_inner
 from .sitepages import post_settings as post_pages, settings_inner as pages_inner
 from .settings_menu import ADMIN_PAGES, section_url, settings_page
 from .web import (
@@ -274,6 +275,7 @@ PAGES = {
     "mirrors": lambda name, repo, c: mirrors_box(name, c.act),
     "lfs": lambda name, repo, c: lfs_box(name, repo, c.act),
     "secrets": lambda name, repo, c: secrets_box(name, repo, c.act),
+    "deps": lambda name, repo, c: c.section("deps", T("Alertes sur les dépendances"), deps_inner(name)),
     "runners": lambda name, repo, c: runners_box(name, c.act),
     "pages": lambda name, repo, c: c.section("pages", T("Pages statiques"), pages_inner(name, repo, c.is_owner, c.dis)),
 }
@@ -497,6 +499,8 @@ def post_settings(name, repo, f):
         return post_mirrors(name, f, done)
     if sec == "lfs":
         return post_lfs(name, f, done)
+    if sec == "deps":
+        return post_deps(name, f, done)
     if sec == "pages":
         return post_pages(name, repo, f, is_owner, done)
     if sec == "deploy":
