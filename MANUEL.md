@@ -948,5 +948,6 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mail.py` | Envoi d'e-mails par un serveur SMTP externe et notifications |
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
+| `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
 | `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |

@@ -638,10 +638,13 @@ def page(title, body, repo_header=""):
 <html lang="{lang()}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)}</title>
+<link rel="icon" href="/favicon.ico?v={VERSION}" sizes="32x32">
+<link rel="icon" href="/-/static/icon.svg?v={VERSION}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/-/static/icon-180.png?v={VERSION}">
 <style>{CSS}</style>{CDN}
 {users_json()}<script>document.addEventListener('DOMContentLoaded',function(){{ {js_for(lang())} }});</script>
 </head><body>
-<header class="top"><a class="site" href="/">{ICON_REPO} {e(site_title())}</a>{search_box()}{user_menu()}</header>
+<header class="top"><a class="site" href="/"><img src="/-/static/icon.svg?v={VERSION}" width="24" height="24" alt=""> {e(site_title())}</a>{search_box()}{user_menu()}</header>
 {repo_header}
 <main class="wrap">{body}</main>
 <footer class="foot">gitwebsyno {VERSION}</footer>
