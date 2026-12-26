@@ -906,6 +906,7 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 - **Historique** (History, on a file): the commits that changed it.
 - **Blame** (on a file): for each line, the last commit that changed it, with its author and date. Consecutive lines from the same commit are grouped; clicking the commit opens it. No blame for a binary or too large file.
 - **Brut** (Raw): the file as is.
+- **Comparer** (Compare, repository tab): choose two branches, tags or commits, in any combination, without opening a pull request. Enter a commit by its hash (short or full) at the bottom of each menu; **⇄** swaps the two sides. The page lists the extra commits and the changed files. When both sides have moved on, **Since the common ancestor** shows only what the compared side changed (as in a pull request) and **Between the two versions** shows every difference. Between two branches, **Open a pull request** is offered. The **Compare** buttons on the Branches and Tags pages and on a commit lead to the same place.
 
 ### Editing in the browser (Developer role or higher)
 - **✎ Modifier** (Edit, on a file): text editor (Tab inserts 4 spaces). The path can be changed to **rename or move** the file. Commit message (a default is suggested), optional description, then **Commit changes**.
@@ -1073,7 +1074,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
 | `static/` | gitwebsyno icon (browser tab, header, home screen) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
+| `pages_code.py`, `pages_compare.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
 
 ### Tests

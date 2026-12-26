@@ -904,6 +904,7 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 - **Historique** (sur un fichier) : les commits qui l'ont modifié.
 - **Blame** (sur un fichier) : pour chaque ligne, le dernier commit qui l'a modifiée, avec son auteur et sa date. Les lignes consécutives du même commit sont regroupées ; un clic sur le commit l'ouvre. Pas de blame pour un fichier binaire ou trop volumineux.
 - **Brut** : le fichier tel quel.
+- **Comparer** (onglet du dépôt) : choisis deux branches, tags ou commits, dans n'importe quelle combinaison, sans ouvrir de pull request. Un commit se saisit par son hash (court ou complet) en bas de chaque menu ; **⇄** inverse les deux côtés. La page liste les commits en plus et les fichiers modifiés. Si les deux côtés ont avancé, **Depuis l'ancêtre commun** ne montre que les changements du côté comparé (comme une pull request) et **Entre les deux versions** montre toutes les différences. Entre deux branches, **Ouvrir une pull request** est proposé. Les boutons **Comparer** des pages Branches, Tags et d'un commit mènent au même endroit.
 
 ### Modifier dans le navigateur (rôle Développeur ou plus)
 - **✎ Modifier** (sur un fichier) : éditeur texte (Tab insère 4 espaces). Le chemin peut être changé pour **renommer ou déplacer** le fichier. Message du commit (proposé par défaut), description facultative, puis **Enregistrer les changements**.
@@ -1071,7 +1072,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
 | `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
+| `pages_code.py`, `pages_compare.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
 
 ### Tests

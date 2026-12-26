@@ -159,6 +159,7 @@ table.list td.n{display:flex;gap:8px;align-items:center}
 .menu.mright .mbox{left:auto;right:0}.mbox>input{width:100%;margin-bottom:6px}.mlist{max-height:300px;overflow:auto}
 .mlist a{display:block;padding:6px 8px 6px 26px;border-radius:6px;color:var(--fg);overflow-wrap:anywhere;position:relative}.mlist a:hover{background:var(--hover);text-decoration:none}
 .mlist a.on{font-weight:600}.mlist a.on:before{content:"✓";position:absolute;left:8px}.mlist [hidden]{display:none}
+.mcommit{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}.mcommit input{flex:1;min-width:0}
 .mhead{padding:6px 8px 2px;font-size:12px;font-weight:600;color:var(--muted)}
 .mdates{border-top:1px solid var(--border);margin-top:6px;padding:8px 8px 0;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
 .mdates input{color-scheme:light dark;width:100%;background:var(--bg2);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font:inherit}

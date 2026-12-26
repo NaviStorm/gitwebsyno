@@ -1,10 +1,10 @@
-"""Pages de navigation dans le code : arborescence, fichiers, commits, branches, tags, comparaison."""
+"""Pages de navigation dans le code : arborescence, fichiers, commits, branches, tags."""
 import mimetypes
 from datetime import date, timedelta
 
 from .i18n import T
 from .config import e, MAX_BLOB, MAX_DIFF, NotFound, PER_PAGE, url
-from .gitrepo import authors, branch_sha, clean_path, default_branch, git, log, LOG_FMT, ls_tree, parse_log, refs, resolve
+from .gitrepo import authors, branch_sha, clean_path, default_branch, git, log, ls_tree, refs, resolve
 from .diff import parse_diff, render_diff
 from .web import (
     avatar, clone_box, commit_rows, crumbs, empty_repo, fdate, human_size, ICON_BRANCH, ICON_CAL, ICON_COMMIT, ICON_DIR,
@@ -319,6 +319,7 @@ def page_commit(name, repo, sha_arg):
     full, author, email, date, committer, parents, msg = f
     parents = parents.split()
     subject, _, rest = msg.strip().partition("\n")
+    default = default_branch(repo)
     if parents:
         diff, trunc = git(repo, "diff", "-M", "--no-color", "--no-ext-diff", parents[0], sha, limit=MAX_DIFF)
     else:
@@ -331,6 +332,7 @@ def page_commit(name, repo, sha_arg):
             + f'<span class="muted">{when(date)}</span><span class="grow" style="flex:1"></span>'
             + (f'<span class="muted">{T("Parents") if len(parents) > 1 else T("Parent")}</span> {plinks}' if parents else "")
             + f'{ci_badge(ci_latest(name, full), name, True)}<span class="muted">commit</span> <span class="sha">{full}</span>'
+            + (f'<a class="btn" href="{e(url(name, "compare", base=full, head=default))}">{T("Comparer avec {tag}", tag=e(default))}</a>' if default else "")
             + f'<a class="btn" href="{url(name, "tree", ref=full)}">{T("Parcourir les fichiers")}</a></div></div>')
     if len(parents) > 1:
         head += f'<div class="flash">{T("Commit de fusion : le diff est affiché par rapport au premier parent.")}</div>'
@@ -367,49 +369,16 @@ def page_branches(name, repo, q):
 
 def page_tags(name, repo, q):
     tags = refs(repo, "tags")
+    default = default_branch(repo)
+
+    def compare(tag):
+        return f'<a class="btn" href="{e(url(name, "compare", base=tag, head=default))}">{T("Comparer")}</a>' if default else ""
     rows = "".join(
         f'<tr><td class="n">{ICON_TAG}<a class="mono" href="{url(name, "tree", ref=t["name"])}">{e(t["name"])}</a></td>'
         f'<td class="muted">{e(t["subject"][:80])}</td><td class="right muted">{when(t["date"])}</td>'
-        f'<td class="right"><a class="sha" href="{url(name, "commit/" + t["sha"])}">{t["sha"][:8]}</a></td></tr>'
+        f'<td class="right"><a class="sha" href="{url(name, "commit/" + t["sha"])}">{t["sha"][:8]}</a></td><td class="right">{compare(t["name"])}</td></tr>'
         for t in tags)
     body = f'<h2 style="margin-top:0">Tags <span class="count">{len(tags)}</span></h2>'
     body += f'<div class="box"><table class="list"><tbody>{rows}</tbody></table></div>' if tags \
         else f'<div class="box empty">{T("Aucun tag.")}</div>'
     return page(f"Tags · {name}", body, repo_header(name, "tags"))
-
-
-def page_compare(name, repo, q):
-    heads = refs(repo)
-    default = default_branch(repo, heads)
-    if not default:
-        return empty_repo(name)
-    base = q.get("base") or default
-    head = q.get("head") or ""
-    if head == base:
-        head = ""
-
-    def sel(field, cur):
-        opts = "".join(f'<option value="{e(b["name"])}"{" selected" if b["name"] == cur else ""}>{e(b["name"])}</option>'
-                       for b in heads)
-        if cur and cur not in {b["name"] for b in heads}:
-            opts = f'<option selected value="{e(cur)}">{e(cur)}</option>' + opts
-        if field == "head" and not cur:
-            opts = f'<option value="" selected>{T("— choisir —")}</option>' + opts
-        return f'<select name="{field}" onchange="this.form.submit()">{opts}</select>'
-
-    form = (f'<form method="get" action="{url(name, "compare")}" class="bar">{ICON_BRANCH}'
-            f'<span class="muted">{T("base :")}</span>{sel("base", base)}<span>←</span>'
-            f'<span class="muted">{T("comparer :")}</span>{sel("head", head)}</form>')
-    if not head:
-        body = form + f'<div class="box empty">{T("Choisissez une branche à comparer avec la base.")}</div>'
-        return page(f"{T('Comparer')} · {name}", body, repo_header(name, "compare"))
-    bsha, hsha = resolve(repo, base), resolve(repo, head)
-    commits = parse_log(git(repo, "log", f"--format={LOG_FMT}", "--max-count=250", f"{bsha}..{hsha}"))
-    diff, trunc = git(repo, "diff", "-M", "--no-color", "--no-ext-diff", f"{bsha}...{hsha}", limit=MAX_DIFF)
-    files = parse_diff(diff)
-    summary = ('<div class="flash">' + T("{n} commits dans {head} absents de {base}." if len(commits) > 1 else
-                                         "{n} commit dans {head} absent de {base}.",
-                                         n=f"<b>{len(commits)}</b>", head=f'<span class="mono">{e(head)}</span>',
-                                         base=f'<span class="mono">{e(base)}</span>') + '</div>')
-    body = form + summary + commit_rows(name, commits) + f'<h3>{T("Fichiers modifiés")}</h3>' + render_diff(files, trunc)
-    return page(f"{base}...{head} · {name}", body, repo_header(name, "compare", head))

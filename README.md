@@ -13,7 +13,7 @@ Sans dépendance Python : la bibliothèque standard et `git` suffisent (plus `op
 Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 
 ### Fonctions
-- **Code** : arborescence, fichiers avec coloration, README, commits, branches, tags, comparaison, diff unifié ou côte à côte.
+- **Code** : arborescence, fichiers avec coloration, README, commits, branches, tags, comparaison de branches, tags ou commits, diff unifié ou côte à côte.
 - **Pull requests** : création dans le navigateur ou au push (`git push -o pr.title="…"`), commentaires Markdown, brouillons, revues demandées à une personne ou à une équipe, fusion (commit de fusion, squash, avance rapide), détection des conflits.
 - **Releases** : notes de version (générées à partir des PR et des commits si on le souhaite) et archives zip / tar.gz liées aux tags.
 - **Sauvegarde automatique** quotidienne des dépôts (`git bundle`) et de la base vers un autre volume, avec rotation.

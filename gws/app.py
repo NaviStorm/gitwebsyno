@@ -36,8 +36,9 @@ from .notifications import open_notification, page_notifications, post_notificat
 from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_action, post_issue_new
 from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action, post_pull_new
 from .pages_code import (
-    page_blame, page_blob, page_branches, page_commit, page_commits, page_compare, page_raw, page_tags, page_tree)
+    page_blame, page_blob, page_branches, page_commit, page_commits, page_raw, page_tags, page_tree)
 from .pages_settings import page_settings, post_settings
+from .pages_compare import page_compare
 from .pages_search import page_search
 from .pages_board import page_board
 from .pages_help import CI as HELP_CI, page_help_ci
