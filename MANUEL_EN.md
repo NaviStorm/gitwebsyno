@@ -590,12 +590,19 @@ Developer role required (and, for a protected branch, the repository's "who may 
 | Rebase | The PR commits are replayed one by one on top of the target (linear history, no merge commit). Authors are kept; on a conflict, the merge is refused |
 | Avance rapide (fast-forward) | The target moves up to the source, without a merge commit. Only offered when possible |
 
-The merge commit carries your full name and email (My account). The **Supprimer la branche source** (delete source branch) box is ticked by default. Then, on your Mac:
+The merge commit carries your full name and email (My account). The **Supprimer la branche source** (delete source branch) box is ticked by default (see **Merged branches** below). Then, on your Mac:
 ```sh
 git switch main && git pull
 git branch -d feature/login
 git fetch --prune
 ```
+
+### Merged branches
+- **Settings → Branches → Delete the source branch after merging a PR**: sets the box on the PR page (you can still change it for one merge) and applies to API merges that don't give `delete_branch`. Until these settings are saved for the first time, the box is ticked and the API keeps the branch.
+- **Branches → Merged branches** (Developer role): the list of branches whose content is all in the default branch already, including squashed or rebased PRs. Untick the ones to keep, then **Delete ticked branches**.
+- Never offered: the default branch, protected branches, the static site's branch, branches of an open PR, and branches that received commits after being merged. A squash done outside gitwebsyno is not recognized: its branch stays.
+- The **access history** keeps the name and commit of each deleted branch: `git push origin COMMIT:refs/heads/NAME`, from a clone that still has that commit, recreates it.
+- On a **pull mirror**, deletion is disabled: the branch would come back at the next sync. Delete it on the other server.
 
 ### Conflicts
 The merge box lists conflicting files. Resolve them locally:
@@ -629,7 +636,7 @@ Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old l
 | Description | Text shown on the repository cards |
 | Renommer (rename) | Changes the name within the same organization. PRs, permissions and keys follow |
 | Default branch | Branch shown when the repository is opened and targeted by new PRs (**General** page) |
-| Branches | Protected branches (`main, release/*`: go through a PR), who may merge into them, who may push directly to them, approved review required, no force-push |
+| Branches | Protected branches (`main, release/*`: go through a PR), who may merge into them, who may push directly to them, approved review required, no force-push, source branch deletion after a merge |
 | Accès (access) | Users and teams added directly to the repository, with their role |
 | Qui a accès (who has access) | Each person's effective role and where it comes from |
 | Historique des accès (access history) | Who granted or removed which permissions on this repository, and when |
@@ -935,6 +942,22 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 - **Commit directly** to the branch, or **create a new branch** (suggested name `username-patch-…`): the new pull request page then opens. On a **protected branch**, only the second way is possible, except for those allowed by the "who may push directly" rule.
 - The commit is in your name and handled like a push: PRs updated, `Fixes #12` closes the issue, webhooks and CI. If the branch moved in the meantime, saving is refused (reload the page). Binary or too large files can't be edited here.
 
+### Shared code snippets
+**Snippets**, at the top of every page: a piece of code, a command or a log to keep or show, without creating a repository (the equivalent of Gist). A snippet belongs to your account and holds one or more text files (20 files and 1 million characters at most), with syntax highlighting, **Copy** and **Raw** buttons, and a ZIP download.
+
+| Visibility | Who can read it |
+|---|---|
+| 🔒 **Private** (default) | only you; administrators do not see it in the interface |
+| 👥 **Chosen accounts** | you and the ticked accounts (their **Shared with me** tab) |
+| 🏠 **All accounts** | anyone with an account (**Open to everyone** tab) |
+| 🌍 **Public** | anyone with the link, **without signing in**; accounts also see it under **Open to everyone** |
+
+- Switching to **Public** requires ticking a confirmation. If a key, token or password is spotted, saving is refused unless you confirm it is a false alarm. A public snippet shows your user name and asks search engines not to index it.
+- Switching a snippet back to **Private** cuts off the link at once. Disabling an account cuts off its public links; deleting it erases its snippets.
+- Only the author can edit a snippet. An administrator can delete one that is open to all accounts or public.
+- Snippets live in the SQLite database (so in the backups), unencrypted: do not store passwords in them.
+- Earlier versions are not kept, and a snippet cannot be cloned with git.
+
 ---
 
 ## 18. Mirrors
@@ -1061,7 +1084,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 ---
 
 ## 25. Security
-- Every page requires sign-in. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
+- Every page requires sign-in, except code snippets their author made public and public static sites. Passwords are hashed (PBKDF2-SHA256); sessions and tokens are stored hashed in the database. The session cookie is `HttpOnly` and `SameSite=Lax`, and forms are protected against requests coming from another site.
 - Repeated sign-in failures (web, HTTPS) block the address for a few minutes.
 - The built-in SSH server only accepts registered keys, with no password, no shell and no forwarding: each key is tied to a forced command that checks permissions before running git. The container's `git` account has root rights, like the rest of the container, because of Synology ACLs.
 - To expose gitwebsyno to the Internet, go through DSM's HTTPS reverse proxy and set `SECURE_COOKIES=1`. Port 8200 over plain HTTP should not be opened to the outside. Port 2222 can be (encrypted SSH, keys only).
@@ -1081,6 +1104,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `keys.py` | SSH keys and starting the built-in sshd |
 | `transport.py` | git over SSH (forced command) and HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, merging, API called by the hooks |
+| `branches.py` | Already merged branches: which ones can be deleted without losing anything |
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
 | `templates.py` | Issue templates (default, saved, repository files) |
 | `ci.py`, `pages_ci.py` | CI: queue, jobs on the NAS, log, ✓ ✗ badges |
@@ -1092,10 +1116,10 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `webhooks.py` | Webhooks to Slack, Discord or any URL |
 | `mail.py` | Sending email through an external SMTP server, and notifications |
 | `diff.py` | Diff parsing and rendering |
+| `pages_compare.py` | Compare page (branches, tags, commits) |
 | `web.py` | HTML layout, styles, icons, shared components |
 | `static/` | gitwebsyno icon (browser tab, header, home screen) |
-| `pages_compare.py` | Compare page (branches, tags, commits) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
 
 ### Tests

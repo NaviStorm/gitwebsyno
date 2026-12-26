@@ -16,6 +16,7 @@ from .mail import notify_pr
 from .keywords import push_issue, scan_merge, scan_push
 from .webhooks import fire_push
 from .ci import enqueue as ci_enqueue
+from .branches import can_delete_source
 
 
 def pr_list(repo_name, state="open"):
@@ -256,8 +257,9 @@ def do_merge(name, repo, pr, method, who, delete_branch=False):
                           input=msg.encode("utf-8")).strip()
             git(repo, "update-ref", "-m", f"gitwebsyno: PR #{pr['number']}",
                 f"refs/heads/{pr['target']}", new, tsha)
+            delete_branch = delete_branch and can_delete_source(name, repo, pr)
             if delete_branch:
-                git(repo, "update-ref", "-d", f"refs/heads/{pr['source']}", ssha, check=False)
+                git(repo, "update-ref", "--no-deref", "-d", f"refs/heads/{pr['source']}", ssha, check=False)
         finally:
             fix_ownership(repo)
         mark_merged(repo, pr, who, new, ssha, tsha)
