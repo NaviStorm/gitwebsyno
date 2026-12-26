@@ -1,0 +1,130 @@
+"""Pages, connexion, droits et API."""
+from outils import Cas, Client, MDP
+
+
+class Connexion(Cas):
+    def test_anonyme(self):
+        depot = self.depot()
+        c = Client(self.s)
+        for chemin in ("/", f"/{depot}", f"/{depot}/-/raw?path=README.md", "/-/admin"):
+            r = c.get(chemin)
+            self.assertEqual(r.status, 303, chemin)
+            self.assertTrue(r.lieu.startswith("/-/login"), chemin)
+        self.assertEqual(c.get("/api/v1/repos").status, 401)
+        self.assertEqual(c.get("/-/login").status, 200)
+        self.assertEqual(c.get("/-/static/icon.svg").status, 200)
+
+    def test_mot_de_passe(self):
+        c = self.compte()
+        autre = Client(self.s)
+        self.assertEqual(autre.connecter(c.nom, MDP + "x").status, 401)
+        self.assertEqual(autre.cookie, "")
+        self.assertEqual(c.get("/").status, 200)
+        ancien = c.cookie
+        self.assertEqual(c.post("/-/logout").status, 303)
+        self.assertEqual(c.get("/", Cookie=ancien).status, 303)
+
+    def test_formulaire_venu_d_un_autre_site(self):
+        nom = self.nom("pirate")
+        r = self.admin.post("/-/new", {"Origin": "https://autre.example"}, name=nom, branch="main")
+        self.assertEqual(r.status, 403)
+        self.assertEqual(self.admin.get(f"/{nom}").status, 404)
+
+
+class Pages(Cas):
+    def test_toutes_les_pages(self):
+        depot = self.depot()
+        c = self.cloner(depot)
+        sha = c.commit("Ajoute du code", {"src/a.py": "print('bonjour')\n"})
+        c.git("tag", "v1")
+        c.git("push", "-q", "origin", "main", "v1")
+        r = self.admin.post(f"/{depot}/-/issues/new", title="Une demande", body="texte")
+        self.assertEqual(r.status, 303)
+        pages = ["", "/-/tree?ref=main&path=src", "/-/blob?ref=main&path=src/a.py", "/-/blame?ref=main&path=src/a.py", "/-/commits", f"/-/commit/{sha}",
+                 "/-/branches", "/-/tags", "/-/compare", "/-/pulls", "/-/pulls/new", "/-/issues", "/-/issues/new", "/-/issue/1", "/-/board",
+                 "/-/releases", "/-/releases/new", "/-/wiki", "/-/packages", "/-/stats", "/-/secrets", "/-/ci", "/-/settings", "/-/forks",
+                 "/-/search?q=bonjour", "/-/new-file?ref=main", "/-/edit?ref=main&path=src/a.py"]
+        generales = ["/", "/-/new", "/-/profile", "/-/admin", "/-/admin/orgs", "/-/admin/audit", "/-/admin/mail", "/-/admin/backup",
+                     "/-/admin/runners", "/-/admin/auth", "/-/admin/users/admin", "/-/notifications", "/-/search?q=bonjour", "/-/api", "/-/teams"]
+        for langue in ("fr", "en"):
+            for chemin in [f"/{depot}{p}" for p in pages] + generales:
+                with self.subTest(langue=langue, page=chemin):
+                    r = self.admin.get(chemin, **{"Accept-Language": langue})
+                    self.assertEqual(r.status, 200, r.texte[-1500:])
+                    self.assertIn("</html>", r.texte)
+        self.assertEqual(self.admin.get(f"/{depot}/-/raw?ref=main&path=src/a.py").brut, b"print('bonjour')\n")
+        for chemin in ("/inconnu", f"/{depot}/-/inconnu", f"/{depot}/-/commit/{'0' * 40}", f"/{depot}/-/blob?ref=main&path=absent"):
+            self.assertEqual(self.admin.get(chemin).status, 404, chemin)
+
+    def test_html_neutralise(self):
+        depot = self.depot()
+        piege = "<script>alert(1)</script>"
+        self.admin.post(f"/{depot}/-/issues/new", title=piege, body=piege + "\n\n[x](javascript:alert(1))")
+        for chemin in (f"/{depot}/-/issue/1", f"/{depot}/-/issues"):
+            texte = self.admin.get(chemin).texte
+            self.assertIn("&lt;script&gt;", texte)
+            self.assertNotIn(piege, texte)
+
+    def test_modifier_dans_le_navigateur(self):
+        depot = self.depot()
+        base = self.cloner(depot).sha()
+        r = self.admin.post(f"/{depot}/-/edit", ref="main", base=base, path="docs/guide.md", content="Guide\n", mode="direct")
+        self.assertEqual((r.status, r.erreur), (303, ""))
+        self.assertEqual(self.admin.get(f"/{depot}/-/raw?ref=main&path=docs/guide.md").texte, "Guide\n")
+        r = self.admin.post(f"/{depot}/-/edit", ref="main", base=base, path="autre.md", content="x\n", mode="direct")
+        self.assertIn("a changé", r.erreur)
+
+
+class Droits(Cas):
+    def test_roles(self):
+        depot = self.depot()
+        c = self.compte()
+        self.assertEqual(c.get(f"/{depot}").status, 404)
+        self.assertNotIn(depot, c.get("/").texte)
+        attendu = {  # rôle : (code, demandes, nouveau fichier, paramètres)
+            "guest": (303, 200, 403, 403), "reporter": (200, 200, 403, 403),
+            "developer": (200, 200, 200, 403), "owner": (200, 200, 200, 200)}
+        for role, codes in attendu.items():
+            self.role(depot, c, role)
+            vus = tuple(c.get(f"/{depot}{p}").status for p in ("", "/-/issues", "/-/new-file?ref=main", "/-/settings"))
+            self.assertEqual(vus, codes, role)
+        self.assertEqual(c.get(f"/{depot}/-/raw?ref=main&path=README.md").status, 200)
+
+    def test_administration_fermee(self):
+        c = self.compte()
+        for chemin in ("/-/admin", "/-/admin/audit", "/-/admin/runners", "/-/admin/backup", "/-/admin/auth"):
+            self.assertEqual(c.get(chemin).status, 403, chemin)
+        self.assertEqual(c.post("/-/admin/users", username=self.nom("x"), password=MDP).status, 403)
+
+    def test_demande_privee(self):
+        depot = self.depot()
+        auteur, autre = self.compte(), self.compte()
+        for c in (auteur, autre):
+            self.role(depot, c, "guest")
+        self.assertEqual(auteur.post(f"/{depot}/-/issues/new", title="Confidentiel", body="x", private="1").status, 303)
+        self.assertEqual(auteur.get(f"/{depot}/-/issue/1").status, 200)
+        self.assertNotEqual(autre.get(f"/{depot}/-/issue/1").status, 200)
+        self.assertNotIn("Confidentiel", autre.get(f"/{depot}/-/issues").texte)
+
+
+class Api(Cas):
+    def test_lecture_et_ecriture(self):
+        c = self.compte()
+        depot = self.depot(client=c)
+        c.jeton = c.creer_jeton()
+        self.assertEqual(c.api("/user").json()["username"], c.nom)
+        self.assertEqual([r["name"] for r in c.api("/repos").json()], [depot])
+        self.assertEqual(c.api(f"/repos/{depot}/contents?path=README.md").json()["type"], "file")
+        r = c.api(f"/repos/{depot}/issues", title="Par l'API", body="x", labels=["bug"])
+        self.assertEqual((r.status, r.json()["number"], r.json()["labels"]), (201, 1, ["bug"]))
+        self.assertEqual(c.api(f"/repos/{depot}/issues/1/comments", body="Vu").json()["comments"][0]["body"], "Vu")
+        self.assertEqual(c.api(f"/repos/{depot}/issues/1/state", state="closed").json()["state"], "closed")
+        self.assertEqual(c.api(f"/repos/{depot}/issues").json(), [])
+        self.assertEqual(c.api("/repos/inconnu").status, 404)
+
+    def test_jeton_en_lecture(self):
+        c = self.compte()
+        depot = self.depot(client=c)
+        c.jeton = c.creer_jeton(ecriture=False)
+        self.assertEqual(c.api(f"/repos/{depot}").status, 200)
+        self.assertEqual(c.api(f"/repos/{depot}/issues", title="Non").status, 403)
