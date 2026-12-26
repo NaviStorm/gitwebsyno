@@ -137,6 +137,7 @@ Avec Docker, dans `docker-compose.yml` (`environment:`). Sans Docker, en variabl
 | `SECURE_COOKIES` | `1` : le cookie de connexion n'est envoyé qu'en HTTPS |
 | `MAX_PUSH_MB` | Taille maximale d'un push en HTTP (2048 Mo par défaut) |
 | `CI_FILES_MAX_MB` | Taille maximale des fichiers produits par une tâche de CI (2048 Mo par défaut) |
+| `GITHUB_URL` | Adresse de GitHub pour publier l'état de la CI (`https://github.com` par défaut ; à changer pour GitHub Enterprise Server) |
 | `BACKUP_DIR` | Dossier par défaut de la sauvegarde automatique (`/backup`, à monter sur un autre volume ; modifiable dans Administration → Sauvegarde) |
 | `TZ` | Fuseau horaire du conteneur, par exemple `Europe/Paris` (heure de la sauvegarde) |
 | `CLONE_URL_PREFIX` | Adresse SSH DSM historique, affichée seulement aux administrateurs |
@@ -884,6 +885,18 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 - **Pour GitHub** : crée un jeton *fine-grained* limité au dépôt de destination, avec le droit **Contents : Read and write**. Mets ton identifiant GitHub dans **Identifiant** et le jeton dans **Jeton ou mot de passe**.
 - Chaque miroir affiche sa dernière synchronisation et l'erreur éventuelle. Il propose aussi **Synchroniser maintenant**, **Désactiver** et **Supprimer**. Un miroir en échec réessaie toutes les 15 minutes.
 
+### Afficher la CI sur les PR de GitHub
+Quand un dépôt est recopié de GitHub (miroir **entrant**) et que sa CI est activée, gitwebsyno peut publier le résultat de chaque CI sur le commit correspondant de GitHub : en attente, réussie ou échouée, avec un lien vers la page de la CI. Il apparaît en bas des pull requests, sous le nom `gitwebsyno`.
+
+1. Sur GitHub : **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. Dans **Repository access**, choisis **Only select repositories** et ce seul dépôt. Dans les droits du dépôt, ajoute **Commit statuses : Read and write**, et rien d'autre (GitHub ajoute **Metadata : Read-only** tout seul).
+2. Dans gitwebsyno : **Paramètres → Miroirs**, sous le miroir entrant, colle le jeton dans **Jeton GitHub**, puis **Enregistrer**. La dernière CI est publiée aussitôt : recharge la page pour voir **publié** ou l'erreur.
+
+- Ce jeton est distinct de celui de la copie. Il reste dans la base de gitwebsyno (et dans ses sauvegardes) et n'est jamais affiché. **Retirer le jeton** arrête la publication.
+- Le commit doit d'abord être recopié : l'état apparaît donc sur GitHub après la synchronisation du miroir.
+- Une publication en échec ne gêne pas la CI. Elle est retentée chaque minute après une panne, toutes les 15 minutes après un refus de GitHub (jeton expiré, droit manquant), pendant 7 jours.
+- Sur un dépôt GitHub public, tout le monde voit l'état et l'adresse du lien. La page de la CI, elle, garde les droits d'accès de gitwebsyno.
+- Une CI annulée apparaît comme une erreur. Pour interdire la fusion sans CI réussie, exige la vérification `gitwebsyno` dans les règles de branche de GitHub.
+
 ---
 
 ## 19. Statistiques
@@ -1019,7 +1032,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
 | `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
 
 ### Tests

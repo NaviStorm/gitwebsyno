@@ -27,7 +27,7 @@ from .i18n import T, TDict
 from .config import DATA_DIR, e, url
 from .db import _db_write, db, now_iso, public_url
 from .gitrepo import find_repos, gconf, git, is_archived
-from . import ci_files
+from . import ci_files, github_status
 from .ci_config import ConfigError, NAS, parse
 
 SCRIPT = ".gitwebsyno/ci.sh"
@@ -215,6 +215,7 @@ def enqueue(name, repo, branch, sha, pusher):
         if jobs:
             _settle(con, run_id)
     _start_worker()
+    github_status.wake()
     link = public_url() + url(name, f"ci/{run_id}")
     return T("CI en erreur : {msg} {url}", msg=error, url=link) if error else T("CI lancée : {url}", url=link)
 
@@ -269,6 +270,8 @@ def claim(job_id, runner_id=None, runner=""):
                         (now_iso(), time.time(), runner_id, runner, job_id)).rowcount
         if n:
             _settle(con, con.execute("SELECT run_id FROM ci_jobs WHERE id=?", (job_id,)).fetchone()[0])
+    if n:
+        github_status.wake()
     return bool(n)
 
 
@@ -308,6 +311,7 @@ def finish(job_id, state, exit_code=None, note=""):
         con.execute("UPDATE ci_jobs SET state=?, exit_code=?, finished=?, log=? WHERE id=?", (state, exit_code, now_iso(), log, job_id))
         _settle(con, r["run_id"])
     _wake.set()
+    github_status.wake()
     return True
 
 
@@ -500,6 +504,7 @@ def recover():
     for i in lost:
         finish(i, "error", note=note)
     _start_worker()
+    github_status.wake()
     try:
         if os.geteuid() == 0:
             os.chmod(DATA_DIR, 0o700)  # le script de CI (compte nobody) ne doit pas lire la base
