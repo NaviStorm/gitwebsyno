@@ -356,7 +356,8 @@ CREATE TABLE IF NOT EXISTS issue_templates(
   title TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
   labels TEXT NOT NULL DEFAULT '',
-  position INTEGER NOT NULL DEFAULT 0);
+  position INTEGER NOT NULL DEFAULT 0,
+  kind TEXT NOT NULL DEFAULT 'issue');
 CREATE INDEX IF NOT EXISTS issue_templates_repo ON issue_templates(repo);
 CREATE TABLE IF NOT EXISTS ci_runs(
   id INTEGER PRIMARY KEY,
@@ -519,6 +520,9 @@ def db():
             con.execute("ALTER TABLE ci_runs ADD COLUMN planned TEXT NOT NULL DEFAULT ''")
         if "secrets" not in {r[1] for r in con.execute("PRAGMA table_info(ci_jobs)")}:
             con.execute("ALTER TABLE ci_jobs ADD COLUMN secrets INTEGER NOT NULL DEFAULT 0")
+        if "kind" not in {r[1] for r in con.execute("PRAGMA table_info(issue_templates)")}:
+            # "issue" : modèle de demande ; "pull" : modèle de pull request.
+            con.execute("ALTER TABLE issue_templates ADD COLUMN kind TEXT NOT NULL DEFAULT 'issue'")
         # Rôles GitLab (2026.12.20.25) : Lecture et Demandes → Rapporteur, Écriture → Développeur ; Propriétaire inchangé.
         for table in ("repo_users", "repo_teams", "org_members", "teams"):
             con.execute(f"UPDATE {table} SET role=CASE role WHEN 'write' THEN 'developer' ELSE 'reporter' END "

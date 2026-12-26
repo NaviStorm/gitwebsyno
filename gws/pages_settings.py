@@ -12,7 +12,7 @@ from .gitrepo import (
     ci_required, is_archived, merge_rule, push_rule, read_only_notice, review_required, refs, repo_description, repo_lock, repo_writable)
 from .branches import delete_after_merge, pull_mirror
 from .ci import CONFIG as CI_CONFIG, enabled as ci_enabled, keep_days as ci_keep, MAX_TIMEOUT as CI_MAX, SCRIPT as CI_SCRIPT, timeout_min as ci_timeout
-from .templates import db_templates, defaults_disabled, file_templates
+from .templates import COMMITS, db_templates, defaults_disabled, file_templates, pull_file_templates
 from .pages_issues import clean_labels
 from .webhooks import EVENTS as WH_EVENTS, hooks_of, KINDS as WH_KINDS, test_hook, URL_RE as WH_URL, valid_lang as wh_lang
 from .keys import add_ssh_key, write_authorized_keys
@@ -281,7 +281,7 @@ def _hooks(name, repo, c):
 
 PAGES = {
     "general": _general, "access": _access, "audit": _audit, "branches": _branches, "ci": _ci, "deploy": _deploy, "hooks": _hooks,
-    "templates": lambda name, repo, c: templates_box(name, repo, c.act),
+    "templates": lambda name, repo, c: templates_box(name, repo, c.act) + templates_box(name, repo, c.act, "pull"),
     "webhooks": lambda name, repo, c: webhooks_box(name, c.act),
     "mirrors": lambda name, repo, c: mirrors_box(name, c.act),
     "lfs": lambda name, repo, c: lfs_box(name, repo, c.act),
@@ -291,19 +291,22 @@ PAGES = {
 }
 
 
-def templates_box(name, repo, act):
-    own = db_templates(name)
-    files = file_templates(repo)
+def templates_box(name, repo, act, kind="issue"):
+    pull = kind == "pull"
+    own = db_templates(name, kind)
+    files = pull_file_templates(repo) if pull else file_templates(repo)
 
     def form(t=None):
         t = t or {}
         hid = f'<input type="hidden" name="id" value="{t["id"]}">' if t else ""
         return (f'<form method="post" action="{act}" class="pad"><input type="hidden" name="section" value="templates">'
-                f'<input type="hidden" name="do" value="{"edit" if t else "add"}">{hid}<div class="grid2">'
+                f'<input type="hidden" name="do" value="{"edit" if t else "add"}">'
+                f'<input type="hidden" name="kind" value="{kind}">{hid}<div class="grid2">'
                 f'<div><label class="lbl">{T("Nom")}</label><input type="text" name="name" class="wide" required maxlength="80" value="{e(t.get("name", ""))}"></div>'
                 f'<div><label class="lbl">{T("Description courte")}</label><input type="text" name="about" class="wide" maxlength="200" value="{e(t.get("about", ""))}"></div>'
-                f'<div><label class="lbl">{T("Début du titre")}</label><input type="text" name="title" class="wide" maxlength="100" value="{e(t.get("title", ""))}" placeholder="[Bug] "></div>'
-                f'<div><label class="lbl">{T("Étiquettes")}</label><input type="text" name="labels" class="wide" value="{e(t.get("labels", ""))}" placeholder="bug"></div></div>'
+                f'<div><label class="lbl">{T("Début du titre")}</label><input type="text" name="title" class="wide" maxlength="100" value="{e(t.get("title", ""))}" placeholder="{"[WIP] " if pull else "[Bug] "}"></div>'
+                + ("" if pull else f'<div><label class="lbl">{T("Étiquettes")}</label><input type="text" name="labels" class="wide" value="{e(t.get("labels", ""))}" placeholder="bug"></div>')
+                + '</div>'
                 f'<label class="lbl">{T("Texte proposé (Markdown)")}</label><textarea name="body" rows="6">{e(t.get("body", ""))}</textarea>'
                 f'<div class="bar" style="margin:8px 0 0"><span class="grow"></span><button class="btn green">'
                 f'{T("Enregistrer") if t else T("Ajouter le modèle")}</button></div></form>')
@@ -316,16 +319,19 @@ def templates_box(name, repo, act):
         rows += (f'<tr><td><b>{e(t["name"])}</b> <span class="muted small">{e(t["about"])}</span></td>'
                  f'<td class="right muted small mono">{e(t["key"][5:])}</td></tr>')
     note = ""
-    if not own and not files:
+    if pull:
+        note = ('<p class="muted small" style="margin:0">' + T("Le premier modèle est appliqué d'office à une nouvelle pull request ; les autres se choisissent dans un menu.")
+                + " " + T("{commits} est remplacé par la description tirée des commits.").replace(COMMITS, f'<span class="mono">{COMMITS}</span>') + "</p>")
+    elif not own and not files:
         note = (f'<p class="muted small" style="margin-top:0">' + (T("Aucun modèle : la nouvelle demande s'ouvre directement.")
                 if defaults_disabled(repo) else T("Ce dépôt n'a pas encore ses propres modèles : les modèles par défaut « Signaler un bug » et « Proposer une évolution » sont proposés.")) + "</p>")
     toggle = mini_form(act, {"section": "templates", "do": "defaults", "on": "1" if defaults_disabled(repo) else "0"}, "",
                        T("Proposer les modèles par défaut") if defaults_disabled(repo) else T("Ne pas proposer les modèles par défaut"), "btn small")
-    return (f'<div class="box setting" id="templates"><div class="boxhead"><b>{T("Modèles de demande")}</b> <span class="muted small">'
-            + T("(aussi lus dans {path} du dépôt)", path='<span class="mono">.github/ISSUE_TEMPLATE/*.md</span>') + "</span></div>"
+    return (f'<div class="box setting" id="{"pull-templates" if pull else "templates"}"><div class="boxhead"><b>{T("Modèles de pull request") if pull else T("Modèles de demande")}</b> <span class="muted small">'
+            + T("(aussi lus dans {path} du dépôt)", path=f'<span class="mono">.github/{"PULL_REQUEST_TEMPLATE.md" if pull else "ISSUE_TEMPLATE/*.md"}</span>') + "</span></div>"
             + (f'<table class="list"><tbody>{rows}</tbody></table>' if rows else "")
             + f'<div class="pad" style="border-top:1px solid var(--border)">{note}<div class="bar" style="margin:0">'
-              f'<span class="grow"></span>{toggle if not own and not files else ""}</div></div>'
+              f'<span class="grow"></span>{toggle if not pull and not own and not files else ""}</div></div>'
             + f'<details class="pad" style="border-top:1px solid var(--border)"><summary><b>＋ {T("Nouveau modèle")}</b></summary>{form()}</details></div>')
 
 
@@ -357,8 +363,8 @@ def post_templates(name, repo, f, done):
                         (*vals, tid, name))
             return done(T("Modèle enregistré."))
         n = con.execute("SELECT COALESCE(MAX(position),0)+1 FROM issue_templates WHERE repo=?", (name,)).fetchone()[0]
-        con.execute("INSERT INTO issue_templates(repo,name,about,title,body,labels,position) VALUES(?,?,?,?,?,?,?)",
-                    (name, *vals, n))
+        con.execute("INSERT INTO issue_templates(repo,name,about,title,body,labels,position,kind) VALUES(?,?,?,?,?,?,?,?)",
+                    (name, *vals, n, "pull" if f.get("kind") == "pull" else "issue"))
     return done(T("Modèle ajouté."))
 
 
