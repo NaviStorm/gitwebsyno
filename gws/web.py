@@ -335,7 +335,7 @@ ul.plain{list-style:none;padding:0;margin:0}ul.plain li{padding:3px 0;display:fl
 .setmain table.list{border:1px solid var(--border);border-radius:6px;border-collapse:separate;border-spacing:0;margin-bottom:16px}
 .setmain .setting>.empty{border:1px solid var(--border);border-radius:6px;margin-bottom:16px}
 .setmain .bar>.grow:first-child{display:none}.setmain .bar select,.setmain .bar input{margin-bottom:0}.setmain .bar input[type=text]{width:280px;max-width:100%}
-.setmain select{max-width:100%}.setmain .grid2>div{min-width:0}.setmain .bar form.inline{margin-left:0}.setmain form>.bar:last-child{margin-top:12px!important}
+.setmain select{max-width:100%}.setmain td .mono{overflow-wrap:anywhere}.setmain .grid2>div{min-width:0}.setmain .bar form.inline{margin-left:0}.setmain form>.bar:last-child{margin-top:12px!important}
 .setmain form+form{margin-top:24px}.setmain form.inline{margin-top:0}.setmain .rows form{padding:16px;margin:0}.setmain .rows form+form{border-top:1px solid var(--border)}
 .setmain .rows{border-color:var(--minus)}.setmain .rows p{margin:4px 0 12px}.setmain .rows .bar{margin:0}
 @media (max-width:900px){.set{display:block}.setnav{margin-bottom:24px}.setnav>label{display:flex}.setlist{display:none;padding:8px 8px 0}
