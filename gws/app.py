@@ -37,9 +37,10 @@ from .pages_issues import page_issue, page_issue_new, page_issues, post_issue_ac
 from .pages_discussions import page_discussion, page_discussion_new, page_discussions, post_discussion_action, post_discussion_new
 from .pages_pulls import page_pull, page_pull_new, page_pulls, post_pull_action, post_pull_new
 from .pages_code import (
-    page_blame, page_blob, page_branches, page_commit, page_commits, page_compare, page_merged_branches,
+    page_blame, page_blob, page_branches, page_commit, page_commits, page_merged_branches,
     page_raw, page_tags, page_tree, post_merged_branches)
 from .pages_settings import page_settings, post_settings
+from .pages_compare import page_compare
 from .pages_search import page_search
 from .pages_board import page_board
 from .pages_help import CI as HELP_CI, page_help_ci

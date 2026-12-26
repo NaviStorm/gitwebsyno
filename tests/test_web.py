@@ -1,5 +1,6 @@
 """Pages, connexion, droits et API."""
 import re
+from urllib.parse import urlencode
 
 from outils import Cas, Client, MDP
 
@@ -97,6 +98,48 @@ class Pages(Cas):
         self.assertRegex(r, r'name="protected"[^>]* value="main"')
         self.assertRegex(r, r'name="require_review" value="1" checked')
         self.assertRegex(self.admin.get(f"/{depot}/-/settings").texte, r'<option[^>]* selected[^>]*>autre<')
+
+    def test_comparer(self):
+        depot = self.depot()
+        c = self.cloner(depot)
+        c.git("tag", "v1")
+        c.git("checkout", "-q", "-b", "idée")
+        idee = c.commit("Une idée", {"idee.txt": "idée\n"})
+        c.git("checkout", "-q", "main")
+        c.commit("Autre chose", {"autre.txt": "autre\n"})
+        c.git("checkout", "-q", "--orphan", "seule")
+        c.commit("Sans parent", {"seule.txt": "seule\n"})
+        c.git("push", "-q", "origin", "main", "idée", "seule", "v1")
+
+        def voir(base, head, qui=self.admin, **plus):
+            r = qui.get(f"/{depot}/-/compare?" + urlencode(dict(base=base, head=head, **plus)))
+            self.assertEqual(r.status, 200, r.texte[-1500:])
+            return r.texte
+        ouvrir = "/-/pulls/new?"
+        t = voir("main", "idée")
+        self.assertIn("idee.txt", t)
+        self.assertNotIn("autre.txt", t)  # changé dans la base seulement
+        self.assertIn("1 commit en sens inverse", t)
+        self.assertIn(ouvrir, t)
+        self.assertIn("autre.txt", voir("main", "idée", direct="1"))
+        for base, head in (("v1", idee[:8]), (idee[:8] + "~1", "idée"), ("v1", "idée")):
+            t = voir(base, head)
+            self.assertIn("idee.txt", t)
+            self.assertNotIn(ouvrir, t)
+        self.assertIn("autre.txt", voir(idee, "main"))
+        self.assertIn("Aucun ancêtre commun", voir("main", "seule"))
+        self.assertIn("désignent le même commit", voir("v1", c.sha("v1")))
+        self.assertIn("introuvable", voir("main", "absente"))
+        for ref in ("--output=x", "main..v1", "<script>x</script>"):
+            t = voir("main", ref)
+            self.assertIn('class="flash err"', t)
+            self.assertNotIn("<script>x", t)
+        lecteur = self.compte()
+        self.role(depot, lecteur, "reporter")
+        self.assertNotIn(ouvrir, voir("main", "idée", lecteur))
+        r = self.admin.post(f"/{depot}/-/pulls/new", source="idée", target="main", title="Idée")
+        self.assertEqual((r.status, r.erreur), (303, ""))
+        self.assertIn("Voir la pull request #1", voir("main", "idée"))
 
     def test_aide_de_la_ci(self):
         fr = self.admin.get("/-/help/ci")
