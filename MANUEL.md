@@ -625,7 +625,7 @@ Dépôt → onglet **Paramètres** (mainteneurs et propriétaires). Le menu de g
 
 - **Général** : nom, description, branche par défaut, wiki, discussions, et la **zone danger** (transférer, archiver, supprimer). Le nom et la zone danger sont réservés aux propriétaires ;
 - **Droits** : accès, historique des accès ;
-- **Code et automatisation** : branches, modèles de demande, CI, exécuteurs de CI (administrateurs), webhooks, miroirs, Git LFS, pages statiques, hooks Git ;
+- **Code et automatisation** : branches, modèles de demande, CI, exécuteurs de CI (administrateurs), webhooks, miroirs, import GitHub, Git LFS, pages statiques, hooks Git ;
 - **Sécurité** : clés de déploiement, variables secrètes de la CI, alertes sur les dépendances, détection de secrets (administrateurs).
 
 Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les anciens liens (`/-/settings#mirrors`) mènent à la bonne page.
@@ -642,6 +642,7 @@ Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les 
 | Clés de déploiement | Clés SSH limitées à ce dépôt (lecture seule ou push) |
 | Modèles de demande | Modèles proposés à la création d'une demande (voir Les demandes) |
 | Miroirs | Copie automatique vers un autre serveur (GitHub…) ou depuis un autre serveur (voir Miroirs) |
+| Import GitHub | Copie les demandes et les PR d'un dépôt GitHub (propriétaires ; voir Miroirs) |
 | Webhooks | Messages vers Slack, Discord ou une URL (voir la section Webhooks) |
 | Wiki | Activer ou désactiver le wiki (les pages sont conservées) |
 | Discussions | Activer ou désactiver les discussions (elles sont conservées) |
@@ -993,6 +994,22 @@ Quand un dépôt est recopié de GitHub (miroir **entrant**) et que sa CI est ac
 - Sur un dépôt GitHub public, tout le monde voit l'état et l'adresse du lien. La page de la CI, elle, garde les droits d'accès de gitwebsyno.
 - Une CI annulée apparaît comme une erreur. Pour interdire la fusion sans CI réussie, exige la vérification `gitwebsyno` dans les règles de branche de GitHub.
 
+### Importer les demandes et les PR de GitHub
+Un miroir ne copie que le code. **Paramètres → Import GitHub** (rôle Propriétaire) copie le reste : demandes et pull requests, avec titres, textes, commentaires, étiquettes, états, auteurs et dates, plus les jalons, les avis de revue et les commentaires sur les lignes.
+
+1. Recopie d'abord le code avec un miroir entrant : les PR ouvertes ont besoin de leur branche.
+2. Sur GitHub, crée un jeton *fine-grained* limité à ce dépôt, avec **Issues**, **Pull requests** et **Contents** en **Read-only**. Il est indispensable pour un dépôt privé. Pour un dépôt public, il évite la limite de 60 appels par heure.
+3. Dans **Import GitHub**, vérifie l'adresse, colle le jeton, indique les comptes correspondants (`octocat = theo`, un par ligne), puis **Importer**. La page montre l'avancement et un bouton **Arrêter**.
+
+- **Personne n'est prévenu** : ni e-mail, ni notification, ni webhook pour l'ancien contenu.
+- **Relancer** ajoute les nouveautés sans doublon et reporte ce qui a changé sur GitHub. Ce que tu as modifié ici reste, sauf si le même champ a aussi changé sur GitHub. Ce que tu as supprimé ici n'est pas recréé. Rien n'est envoyé vers GitHub.
+- **Numéros** : ceux de GitHub sont gardés. S'ils sont déjà pris ici, un autre est donné ; la pastille **GitHub #12** mène toujours à l'original.
+- **Auteurs** : une personne sans compte correspondant s'affiche `nom@github`. Un compte lié à GitHub (connexion par GitHub) est reconnu tout seul. Une correspondance ajoutée plus tard vaut aussi pour ce qui est déjà importé, après une relance. L'assignation n'est reprise que vers un compte d'ici (un seul).
+- **PR** : leurs commits sont copiés, les diffs s'affichent donc même si la branche a disparu. Une PR ouverte depuis un fork se lit ici, mais se fusionne sur GitHub. Les avis de GitHub apparaissent dans la conversation et ne comptent pas comme une revue approuvée d'ici.
+- **Non repris** : réactions, étiquettes et assignation des PR, étiquettes au-delà de dix, état « résolu » des commentaires de ligne, commentaires supprimés sur GitHub après un import, changements d'étiquettes ou d'assignation dans l'historique, discussions, projets, releases et wiki. Les images restent hébergées par GitHub.
+- Si GitHub limite les appels, l'import attend puis reprend seul. Après un redémarrage de gitwebsyno, relance-le.
+- Le jeton est chiffré dans la base et n'est jamais affiché. **Retirer le jeton** l'efface. Après la restauration d'une sauvegarde, il faut le saisir de nouveau.
+
 ---
 
 ## 19. Statistiques
@@ -1132,7 +1149,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `pages_compare.py` | Page Comparer (branches, tags, commits) |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
 | `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
-| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `github_import.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
 
 ### Tests

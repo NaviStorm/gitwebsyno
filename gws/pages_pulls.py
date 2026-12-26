@@ -18,6 +18,7 @@ from .accounts import (
 from .prs import (
     comment_counts, do_merge, mark_closed, mark_merged, merge_check, pr_counts, pr_create, pr_event,
     pr_events, pr_get, pr_list, pr_open_for, pr_shas, pr_update, pr_url)
+from .github_import import origin
 from .diff import parse_diff, render_diff
 from .linecomments import comments_for, form_js, notes_for, post_line_action, render_comment
 from .web import (
@@ -365,6 +366,8 @@ def _source_html(name, pr):
         return f'<a class="mono br" href="{url(o[0], "tree", ref=o[1])}">{e(o[0])}:{e(o[1])}</a>'
     if o:
         return f'<span class="mono br">{e(o[0])}:{e(o[1])}</span>'
+    if ":" in pr["source"]:  # importée de GitHub, branche d'un fork
+        return f'<span class="mono br">{e(pr["source"])}</span>'
     return f'<a class="mono br" href="{url(name, "tree", ref=pr["source"])}">{e(pr["source"])}</a>'
 
 
@@ -396,7 +399,7 @@ def page_pull(name, repo, number, q):
                        "{who} voulait fusionner {n} commit de {source} dans {target}")}[pr["state"]]
     can_edit = acc().repo(name) >= 2 or (pr["author"] and pr["author"] == me())
     head_html = (f'<div class="prhead"><h1>{e(pr["title"])} <span class="muted">#{pr["number"]}</span></h1>'
-                 f'<div class="bar">{state_badge(pr)}<span>'
+                 f'<div class="bar">{state_badge(pr)}{origin("pr", pr["id"])}<span>'
                  + T(verb, who=f'<b>{e(pr["author"] or "?")}</b>', n=len(commits),
                      source=_source_html(name, pr),
                      target=f'<a class="mono br" href="{url(name, "tree", ref=pr["target"])}">{e(pr["target"])}</a>')

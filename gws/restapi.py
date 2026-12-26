@@ -226,7 +226,7 @@ def ep_issue(name, repo, q, f, n):
     i = issue_get(name, int(n))
     with db() as con:
         evs = [dict(r) for r in con.execute(
-            "SELECT id, kind, author, body, created FROM issue_events WHERE issue_id=? AND deleted IS NULL ORDER BY id",
+            "SELECT id, kind, author, body, created FROM issue_events WHERE issue_id=? AND deleted IS NULL ORDER BY created, id",
             (i["id"],))]
     return issue_json(name, i) | {"comments": [{"id": x["id"], "author": x["author"], "body": x["body"], "created": x["created"]}
                                                for x in evs if x["kind"] == "comment"],

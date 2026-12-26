@@ -73,7 +73,7 @@ def pr_open_for(repo_name, source, target=None):
 
 def pr_events(pr_id):
     with db() as con:
-        return [dict(r) for r in con.execute("SELECT * FROM events WHERE pr_id=? ORDER BY id", (pr_id,))]
+        return [dict(r) for r in con.execute("SELECT * FROM events WHERE pr_id=? ORDER BY created, id", (pr_id,))]
 
 
 def pr_event(pr_id, kind, author="", body="", notify_to=()):
@@ -136,8 +136,8 @@ def pr_shas(repo, pr):
     """(base, head) du diff de la PR, ou (None, None)."""
     if pr["state"] == "open":
         t, s = branch_sha(repo, pr["target"]), branch_sha(repo, pr["source"])
-        if not (t and s):
-            return None, None
+        if not (t and s):  # PR importée de GitHub dont la branche n'est pas ici (fork)
+            return (pr["base_sha"], pr["head_sha"]) if pr["base_sha"] and pr["head_sha"] and obj_exists(repo, pr["head_sha"]) else (None, None)
         base = git(repo, "merge-base", t, s, check=False).strip() or t
         return base, s
     if pr["base_sha"] and pr["head_sha"] and obj_exists(repo, pr["head_sha"]):

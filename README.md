@@ -21,6 +21,7 @@ Le mode d'emploi complet est dans [MANUEL.md](MANUEL.md).
 - **Détection de secrets** : un push qui contient une clé privée, un jeton ou un mot de passe quasi certain est refusé ; analyse de l'historique pour les administrateurs.
 - **Alertes sur les dépendances vulnérables** (à activer par dépôt) : les versions des fichiers de verrouillage sont comparées à la base publique OSV.
 - **Webhooks** vers Slack, Discord ou une URL (JSON signé) : push, demandes, pull requests, releases.
+- **Import depuis GitHub** : demandes et pull requests avec commentaires, étiquettes, auteurs et dates ; relançable sans doublon.
 - **Recherche** : code de la branche par défaut, demandes, pull requests et commits, dans tous les dépôts ou dans un seul.
 - **Comptes** : connexion, jetons d'accès (avec date d'expiration), clés SSH, administrateur initial, commande `reset-admin`.
 - **Organisations** : un dossier sous `/volume1/git` = une organisation (`novaos/app.git` → `/novaos/app`). Les dépôts de la racine et les espaces personnels fonctionnent aussi.
@@ -79,6 +80,7 @@ The full user guide is in [MANUEL_EN.md](MANUEL_EN.md) (French: [MANUEL.md](MANU
 - **Secret detection**: a push containing a private key, a token or a near-certain password is refused; history scan for administrators.
 - **Vulnerable dependency alerts** (turned on per repository): versions from lock files are compared with the public OSV database.
 - **Webhooks** to Slack, Discord or any URL (signed JSON): pushes, issues, pull requests, releases.
+- **Import from GitHub**: issues and pull requests with comments, labels, authors and dates; can be run again without duplicates.
 - **Search**: code on the default branch, issues, pull requests and commits, across all repositories or in one.
 - **Accounts**: sign-in, access tokens (with an expiry date), SSH keys, initial administrator, `reset-admin` command.
 - **Organizations**: a folder under `/volume1/git` is an organization (`novaos/app.git` → `/novaos/app`). Top-level repositories and personal spaces work too.
