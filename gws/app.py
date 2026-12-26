@@ -43,6 +43,7 @@ from .pages_code import (
 from .pages_settings import page_settings, post_settings
 from .pages_compare import page_compare
 from .pages_search import page_search
+from .pages_tasks import page_time
 from .pages_board import page_board
 from .pages_help import CI as HELP_CI, page_help_ci
 from .pages_ci import get_ci, page_ci_list, post_ci, post_plan
@@ -216,7 +217,7 @@ def route(raw_path):
     handlers = {"tree": page_tree, "blob": page_blob, "commits": page_commits,
                 "branches": page_branches, "tags": page_tags, "compare": page_compare,
                 "pulls": page_pulls, "issues": page_issues, "board": page_board,
-                "discussions": page_discussions, "releases": page_releases, "blame": page_blame, "queue": page_queue}
+                "discussions": page_discussions, "releases": page_releases, "blame": page_blame, "queue": page_queue, "time": page_time}
     if action == "settings":
         return html_ok(page_settings(name, repo, q, arg))
     if action == "ci":
@@ -271,7 +272,7 @@ def route(raw_path):
 
 
 # Pages ouvertes aux rôles Invité et Planificateur (sans accès au code).
-GUEST_GET = {"issues", "issue", "board", "search", "discussions", "discussion"}
+GUEST_GET = {"time", "issues", "issue", "board", "search", "discussions", "discussion"}
 GUEST_POST = {"star", "issues", "issue", "discussions", "discussion"}
 
 

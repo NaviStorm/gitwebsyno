@@ -147,8 +147,19 @@ CREATE TABLE IF NOT EXISTS issues(
   milestone TEXT NOT NULL DEFAULT '',
   private INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT '',
+  parent_id INTEGER REFERENCES issues(id) ON DELETE SET NULL,
+  estimate INTEGER NOT NULL DEFAULT 0,
   UNIQUE(repo, number));
 CREATE INDEX IF NOT EXISTS issues_repo_state ON issues(repo, state);
+CREATE TABLE IF NOT EXISTS issue_times(
+  id INTEGER PRIMARY KEY,
+  issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+  user TEXT NOT NULL,
+  minutes INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS issue_times_issue ON issue_times(issue_id);
 CREATE TABLE IF NOT EXISTS issue_subs(
   issue_id INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -572,6 +583,10 @@ def db():
         if "status" not in icols:
             # Colonne du tableau : "" = À faire, "doing" = En cours (une demande fermée est dans « Fait »).
             con.execute("ALTER TABLE issues ADD COLUMN status TEXT NOT NULL DEFAULT ''")
+        if "parent_id" not in icols:  # sous-tâches et temps estimé (minutes)
+            con.execute("ALTER TABLE issues ADD COLUMN parent_id INTEGER REFERENCES issues(id) ON DELETE SET NULL")
+            con.execute("ALTER TABLE issues ADD COLUMN estimate INTEGER NOT NULL DEFAULT 0")
+        con.execute("CREATE INDEX IF NOT EXISTS issues_parent ON issues(parent_id)")
         if "expires" not in {r[1] for r in con.execute("PRAGMA table_info(tokens)")}:
             # Date d'expiration d'un jeton d'accès (NULL : jamais).
             con.execute("ALTER TABLE tokens ADD COLUMN expires TEXT")

@@ -183,6 +183,8 @@ def page_issues(name, repo, q):
     issues = issue_list(name, state, label, milestone)
     n_open, n_closed = issue_counts(name)
     cc = comment_counts([i["id"] for i in issues])
+    from . import pages_tasks as tasks
+    prog = tasks.progress([i["id"] for i in issues])
     rows = []
     for i in issues:
         info = (T("#{n} ouverte {when} par {who}", n=i["number"], when=when(i["created"]), who=f'<b>{e(i["author"] or "?")}</b>')
@@ -193,7 +195,7 @@ def page_issues(name, repo, q):
             info += f' · {ICON_FLAG} <a href="{url(name, "issues", milestone=i["milestone"], state="all")}">{e(i["milestone"])}</a>'
         com = f'<span class="muted">💬 {cc[i["id"]]}</span>' if cc.get(i["id"]) else ""
         rows.append(f'<tr data-name="{e(i["title"].lower())}"><td class="n pr-row">{issue_badge(i)}'
-                    f'<div><a class="t" href="{issue_url(name, i["number"])}">{e(i["title"])}</a> {private_badge(i)}{label_chips(name, labels_of(i))}'
+                    f'<div><a class="t" href="{issue_url(name, i["number"])}">{e(i["title"])}</a> {private_badge(i)}{label_chips(name, labels_of(i))} {tasks.chips(i, prog)}'
                     f'<div class="muted small">{info}</div></div></td><td class="right">{com}</td></tr>')
     lq = {k: v for k, v in (("label", label), ("milestone", milestone)) if v}
     tabs = (f'<a class="{"on" if state == "open" else ""}" href="{url(name, "issues", **lq)}">{ICON_ISSUE} {T("{n} ouvertes" if n_open > 1 else "{n} ouverte", n=n_open)}</a>'
@@ -206,7 +208,7 @@ def page_issues(name, repo, q):
         filt = f'<span class="muted">{what}<a href="{url(name, "issues", state=state)}">{T("retirer le filtre")}</a></span>'
     body = (flash_from(q)
             + f'<div class="bar"><input type="search" id="filter" placeholder="{T("Filtrer les demandes…")}">'
-              f'<a class="btn" href="{url(name, "board", **lq)}">▦ {T("Tableau Kanban")}</a>{filt}'
+              f'<a class="btn" href="{url(name, "board", **lq)}">▦ {T("Tableau Kanban")}</a><a class="btn" href="{url(name, "time")}">⏱ {T("Temps passé")}</a>{filt}'
               f'<span class="grow"></span>{new_btn}</div>'
             + f'<div class="box"><div class="boxhead subtabs">{tabs}</div>'
             + (f'<table class="list"><tbody>{"".join(rows)}</tbody></table>' if rows else f'<div class="empty">{T("Aucune demande ici.")}</div>')
@@ -382,7 +384,8 @@ def issue_timeline_item(name, ev, replies=(), reply_form="", can_reply=False):
         icon = ICON_PENCIL
         txt = T("a changé le titre : {title}", title=f'<span class="muted">{e(ev["body"])}</span>')
     else:
-        txt = EVENT_LABEL.get(k, e(k))
+        from .pages_tasks import event_text
+        txt = event_text(name, ev) or EVENT_LABEL.get(k, e(k))
     if k == "closed":
         icon = ICON_DONE
     return (f'<div class="ev ev-{e(k)}"><span class="evi">{icon}</span>{avatar(ev["author"] or "?")} {who} {txt} '
@@ -494,7 +497,8 @@ def page_issue(name, repo, number, q):
             f'<div class="bar isub">{issue_badge(i)}{private_badge(i)}{origin("issue", i["id"])}<span class="muted">'
             + T("{who} a ouvert cette demande {when}", who=f'<b>{e(i["author"] or "?")}</b>', when=when(i["created"]))
             + " · " + T("{n} commentaires" if ncom > 1 else "{n} commentaire", n=ncom) + '</span></div>')
-    body = head + flash_from(q)
+    from . import pages_tasks as tasks
+    body = head + tasks.parent_line(name, i) + flash_from(q)
     if q.get("edit") and manage:
         body += (f'<form method="post" action="{iu}/edit" class="box prform"><div class="pad">'
                  f'<input type="text" name="title" class="title" required maxlength="300" value="{e(i["title"])}">'
@@ -530,6 +534,7 @@ def page_issue(name, repo, number, q):
             + (md_block(desc, "issuebody") if desc else f'<div class="pad muted"><i>{T("Pas de description.")}</i></div>')
             + reactions_html(0)
             + thread_html(replies.get(0, ()), reply_form(0, i["author"]), 0, can_reply) + "</div>")
+    main += tasks.subtasks_box(name, i, manage)
     main += '<div class="timeline">' + "".join(
         issue_timeline_item(name, ev, replies.get(ev["id"], ()),
                             reply_form(ev["id"], ev["author"]) if ev["kind"] == "comment" else "", can_reply)
@@ -580,6 +585,7 @@ def page_issue(name, repo, number, q):
         mini_form(iu + "/milestone", {}, f'<input type="text" name="milestone" list="ms-list" value="{e(ms)}" '
                                          f'placeholder="{T("v1.0, Sprint 3…")}"><datalist id="ms-list">{dl}</datalist>',
                   T("Enregistrer"), "btn small"), manage)
+    side += tasks.time_section(name, i, manage)
     sub = subscription(i["id"], REQ.user) if not private else None
     involved = who and (who.lower() in {p.lower() for p in participants(i, events)})
     receiving = sub if sub is not None else bool(involved)
@@ -762,6 +768,9 @@ def post_issue_action(name, repo, number, action, f):
         return redirect(f"{back}#c{cid}")
     if not manage:
         raise PermissionError(T("Il faut le rôle Planificateur (ou plus) pour modifier une demande."))
+    from . import pages_tasks as tasks
+    if action in tasks.ACTIONS:
+        return tasks.post_action(name, i, action, f)
     if action == "status":
         # Tableau : colonne « todo », « doing » ou « done » (fermée).
         col = f.get("col", "")

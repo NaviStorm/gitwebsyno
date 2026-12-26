@@ -457,6 +457,25 @@ The repository's **Board** tab, right of **Issues** (or the **▦ Board** button
 - Moving a card needs the Planner role (or higher), like closing an issue. With the Guest role, the board is read-only.
 - An issue closed by a commit (`Fixes #12`) moves to **Done** by itself.
 
+### Sub-tasks
+The **Sub-tasks** box, below an issue's description, splits up a large piece of work. A sub-task is an ordinary issue, with its own number, assignee and labels.
+
+- **Add** creates an issue from a title; **Attach** takes an existing issue of the repository by number; **Detach** makes it independent.
+- The box, the issue list and the board show progress (`☑ 2/5`). Closing every sub-task does not close the parent issue, and vice versa.
+- A sub-task can have its own sub-tasks, but only one parent. If the parent is deleted, its sub-tasks remain, without a parent.
+- A private note has neither sub-tasks nor a parent.
+- The Planner role (or higher) is needed to change them.
+
+### Time tracking
+Right column of an issue, **Time** section:
+
+- the gear saves an **estimate** (leave it empty to remove it);
+- **Add time** logs a duration, a day and an optional note. Write `1h30`, `45m`, `1.5h` or `2d` (a day counts as 8 h, a week `w` as 5 days);
+- the total compares time spent with the estimate, then adds that of the sub-tasks;
+- **Entries** lists the details. Everyone can delete their own entries, an administrator all of them.
+
+The **⏱ Time spent** button of the issue list (`…/-/time`) gives totals by person and by issue over a period, the current month by default. Logging time requires the Planner role; anyone who can see the issues can also see the times.
+
 ### Closing an issue from a commit
 Write the issue number in the commit message, after a keyword:
 
@@ -1163,6 +1182,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `mergequeue.py`, `pages_queue.py` | Merge queue: test runs, order, merging; its page |
 | `branches.py` | Already merged branches: which ones can be deleted without losing anything |
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
+| `pages_tasks.py` | Issue sub-tasks and time tracking |
 | `stars.py` | Favorite repositories |
 | `templates.py` | Issue and pull request templates (default, saved, repository files) |
 | `ci.py`, `pages_ci.py` | CI: queue, jobs on the NAS, log, ✓ ✗ badges |

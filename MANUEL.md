@@ -455,6 +455,25 @@ Onglet **Tableau Kanban** du dépôt, à droite de **Demandes** (ou bouton **▦
 - Déplacer une carte demande le rôle Planificateur (ou plus), comme fermer une demande. Avec le rôle Invité, le tableau est en lecture seule.
 - Une demande fermée par un commit (`Fixes #12`) passe toute seule dans **Fait**.
 
+### Sous-tâches
+L'encadré **Sous-tâches**, sous la description d'une demande, découpe un gros travail. Une sous-tâche est une demande comme les autres, avec son numéro, sa personne assignée et ses étiquettes.
+
+- **Ajouter** crée une demande à partir d'un titre ; **Rattacher** prend une demande existante du dépôt par son numéro ; **Détacher** la rend indépendante.
+- L'encadré, la liste des demandes et le tableau montrent l'avancement (`☑ 2/5`). Fermer toutes les sous-tâches ne ferme pas la demande parente, et inversement.
+- Une sous-tâche peut avoir ses propres sous-tâches, mais une seule demande parente. Si la parente est supprimée, ses sous-tâches restent, sans parente.
+- Une note privée n'a ni sous-tâche ni parente.
+- Il faut le rôle Planificateur (ou plus) pour les modifier.
+
+### Suivi du temps
+Colonne de droite d'une demande, rubrique **Temps** :
+
+- la roue dentée enregistre une **estimation** (la laisser vide pour la retirer) ;
+- **Ajouter du temps** note une durée, un jour et une note facultative. Écris `1h30`, `45m`, `1,5h` ou `2j` (une journée compte 8 h, une semaine `sem` 5 jours) ;
+- le total compare le temps passé à l'estimation, puis ajoute celui des sous-tâches ;
+- **Saisies** liste le détail. Chacun peut supprimer ses propres saisies, un administrateur toutes.
+
+Le bouton **⏱ Temps passé** de la liste des demandes (`…/-/time`) donne les totaux par personne et par demande sur une période, le mois en cours par défaut. Saisir du temps demande le rôle Planificateur ; toute personne qui voit les demandes voit aussi les temps.
+
 ### Fermer une demande depuis un commit
 Écris le numéro de la demande dans le message de commit, précédé d'un mot-clé :
 
@@ -1161,6 +1180,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `mergequeue.py`, `pages_queue.py` | File de fusion : essais, ordre, fusion ; sa page |
 | `branches.py` | Branches déjà fusionnées : lesquelles supprimer sans rien perdre |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
+| `pages_tasks.py` | Sous-tâches et suivi du temps des demandes |
 | `stars.py` | Dépôts favoris |
 | `templates.py` | Modèles de demande et de pull request (par défaut, enregistrés, fichiers du dépôt) |
 | `ci.py`, `pages_ci.py` | CI : file d'attente, tâches sur le NAS, journal, pastilles ✓ ✗ |
