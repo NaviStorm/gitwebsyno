@@ -58,6 +58,8 @@ ICON_TAG = '<svg class="ico" viewBox="0 0 16 16"><path d="M1 7.78V2.75C1 1.78 1.
 ICON_PACKAGE = ('<svg class="ico" viewBox="0 0 16 16"><path fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linejoin="round" '
                 'd="M8 1.3 14 4.5v7L8 14.7 2 11.5v-7ZM2.2 4.6 8 7.8l5.8-3.2M8 7.8v6.7"/></svg>')
 ICON_RELEASE = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8.75 1.75V5H12a.75.75 0 0 1 .53 1.28l-4 4a.75.75 0 0 1-1.06 0l-4-4A.75.75 0 0 1 4 5h3.25V1.75a.75.75 0 0 1 1.5 0ZM2.75 12.5h10.5a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5Z"/></svg>')
+ICON_DISCUSSION = ('<svg class="ico" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" '
+                   'd="M1.75 1.75h8.5v6.5h-5l-2 2v-2h-1.5ZM12.5 5.75h1.75v6.5h-1.5v2l-2-2h-4v-1.5"/></svg>')
 ICON_CI = ('<svg class="ico" viewBox="0 0 16 16"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215Z"/></svg>')
 ICON_BOARD = ('<svg class="ico" viewBox="0 0 16 16"><path d="M1.75 1h12.5c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25V2.75C0 1.784.784 1 1.75 1ZM1.5 2.75v10.5c0 .138.112.25.25.25H4.5v-11H1.75a.25.25 0 0 0-.25.25ZM6 13.5h4v-11H6Zm5.5 0h2.75a.25.25 0 0 0 .25-.25V2.75a.25.25 0 0 0-.25-.25H11.5Z"/></svg>')
 ICON_BOOK = ('<svg class="ico" viewBox="0 0 16 16"><path d="M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.743 '
@@ -277,7 +279,10 @@ h3.addc{font-size:16px;margin:24px 0 8px}.newcomment .box{margin-bottom:8px}.new
 .mdtab.on{background:var(--bg);border-color:var(--border);border-bottom-color:var(--bg);color:var(--fg)}
 .wikiside ul{list-style:none;margin:0;padding:6px 0}.wikiside li a{display:block;padding:4px 16px}
 .wikiside li.on a{font-weight:600;background:var(--bg2)}.wikiside{margin-bottom:12px}
-@media (max-width:900px){.issue-grid{grid-template-columns:1fr}}
+@media (max-width:900px){.issue-grid{grid-template-columns:minmax(0,1fr)}.imain .chead{flex-wrap:wrap}}
+.dgrid{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}.dcat{font-size:18px}
+@media (max-width:900px){.dgrid{grid-template-columns:minmax(0,1fr)}.dgrid .wikiside{margin-bottom:0}}
+.answer>.comment{border-color:var(--accent)}.answerbar{display:flex;gap:10px;align-items:center;padding:0 16px 12px}
 .mdbar{display:flex;gap:2px;align-items:center;flex-wrap:wrap;border:1px solid var(--border);border-bottom:0;border-radius:6px 6px 0 0;padding:4px 6px;background:var(--bg2)}
 .mdbar .sep{width:1px;height:18px;background:var(--border);margin:0 4px}.mdbar .grow{flex:1}
 .mdb{background:none;border:1px solid transparent;border-radius:4px;color:var(--fg);min-width:28px;height:26px;padding:0 6px;font:inherit;font-size:13px;cursor:pointer}
@@ -710,6 +715,7 @@ def repo_header(name, tab, ref=None):
             ("issues", T("Demandes"), url(name, "issues"), ICON_ISSUE),
             ("board", T("Tableau Kanban"), url(name, "board"), ICON_BOARD),
             ("pulls", "Pull requests", url(name, "pulls"), ICON_PR),
+            ("discussions", T("Discussions"), url(name, "discussions"), ICON_DISCUSSION),
             ("wiki", "Wiki", url(name, "wiki"), ICON_BOOK),
             ("ci", "CI", url(name, "ci"), ICON_CI),
             ("deps", T("Dépendances"), url(name, "deps"), ICON_PACKAGE),
@@ -717,13 +723,15 @@ def repo_header(name, tab, ref=None):
     lvl = acc().repo(name)
     if lvl < 2.5:  # Paramètres : Mainteneur ou Propriétaire
         tabs.pop()
-    if lvl < 1:  # Invité / Planificateur : demandes et tableau seulement
-        tabs = [t for t in tabs if t[0] in ("issues", "board")]
+    if lvl < 1:  # Invité / Planificateur : demandes, tableau et discussions seulement
+        tabs = [t for t in tabs if t[0] in ("issues", "board", "discussions")]
     repo_path = find_repos().get(name)
     if not (repo_path and gconf(repo_path, "gitwebsyno.ci").lower() == "true") and tab != "ci":
         tabs = [t for t in tabs if t[0] != "ci"]
     if repo_path and gconf(repo_path, "gitwebsyno.wiki").lower() == "false" and tab != "wiki":
         tabs = [t for t in tabs if t[0] != "wiki"]
+    if repo_path and gconf(repo_path, "gitwebsyno.discussions").lower() == "false":
+        tabs = [t for t in tabs if t[0] != "discussions"]
     from .deps import tab_count
     alerts = tab_count(name) if lvl >= 2 else None  # Développeur
     if alerts is None and tab != "deps":
