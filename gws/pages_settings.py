@@ -10,6 +10,7 @@ from .db import _db_write, db, now_iso
 from .gitrepo import (
     branch_sha, default_branch, find_repos, fix_ownership, gconf, git, hook_status, install_hooks,
     ci_required, is_archived, merge_rule, push_rule, read_only_notice, review_required, refs, repo_description, repo_lock, repo_writable)
+from .branches import delete_after_merge, pull_mirror
 from .ci import CONFIG as CI_CONFIG, enabled as ci_enabled, keep_days as ci_keep, MAX_TIMEOUT as CI_MAX, SCRIPT as CI_SCRIPT, timeout_min as ci_timeout
 from .templates import db_templates, defaults_disabled, file_templates
 from .pages_issues import clean_labels
@@ -155,6 +156,12 @@ def _branches(name, repo, c):
                     f'{T("Exiger que la CI réussisse sur le dernier commit pour fusionner dans une branche protégée")}</label><br>'
                     f'<p></p><label><input type="checkbox" name="deny_ff" value="1"{" checked" if noff else ""}{c.dis}> '
                     f'{T("Interdire les force-push (sur tout le dépôt)")}</label>'
+                    f'<p></p><label><input type="checkbox" name="delete_merged" value="1"{" checked" if delete_after_merge(repo) else ""}{c.dis}> '
+                    f'{T("Supprimer la branche source après la fusion d’une PR")}</label>'
+                    f'<p class="muted small" style="margin-top:4px">{T("Coche d’avance la case de la page de la PR, et vaut pour une fusion par l’API. Une branche protégée ou utilisée par une autre PR ouverte est toujours gardée.")}'
+                    + (f' {T("Ce dépôt est recopié d’un autre serveur (miroir entrant) : une branche supprimée ici revient à la synchronisation suivante.")}'
+                       if pull_mirror(name) else "")
+                    + f'<br><a href="{url(name, "branches/merged")}">{T("Voir et supprimer les branches déjà fusionnées")}</a></p>'
                     f'<div class="bar"><span class="grow"></span><button class="btn green"{c.dis}>{T("Enregistrer")}</button></div>')
 
 
@@ -577,6 +584,7 @@ def post_settings(name, repo, f):
                     git(repo, "config", "gitwebsyno.requireci", "true")
                 else:
                     git(repo, "config", "--unset", "gitwebsyno.requireci", check=False)
+                git(repo, "config", "gitwebsyno.deletemerged", "true" if f.get("delete_merged") else "false")
                 if f.get("deny_ff"):
                     git(repo, "config", "receive.denyNonFastForwards", "true")
                 else:

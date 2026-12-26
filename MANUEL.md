@@ -588,12 +588,19 @@ Rôle écriture requis (et, pour une branche protégée, la règle « Qui peut f
 | Rebase | Les commits de la PR sont rejoués un par un au-dessus de la cible (historique linéaire, sans commit de fusion). Les auteurs sont gardés ; en cas de conflit, la fusion est refusée |
 | Avance rapide | La cible avance jusqu'à la source, sans commit de fusion. Proposée seulement si c'est possible |
 
-Le commit de fusion porte ton nom complet et ton e-mail (Mon compte). La case **Supprimer la branche source** est cochée par défaut. Ensuite, sur le Mac :
+Le commit de fusion porte ton nom complet et ton e-mail (Mon compte). La case **Supprimer la branche source** est cochée par défaut (voir **Branches fusionnées** plus bas). Ensuite, sur le Mac :
 ```sh
 git switch main && git pull
 git branch -d feature/login
 git fetch --prune
 ```
+
+### Branches fusionnées
+- **Paramètres → Branches → Supprimer la branche source après la fusion d'une PR** : règle la case de la page de la PR (on peut toujours la changer pour une fusion) et vaut pour une fusion par l'API qui ne précise pas `delete_branch`. Tant que ces réglages n'ont jamais été enregistrés, la case est cochée et l'API garde la branche.
+- **Branches → Branches fusionnées** (rôle Développeur) : la liste des branches dont tout le contenu est déjà dans la branche par défaut, PR en squash ou rebase comprises. Décoche celles à garder, puis **Supprimer les branches cochées**.
+- Ne sont jamais proposées : la branche par défaut, les branches protégées, celle du site statique, celles d'une PR ouverte et celles qui ont reçu des commits après leur fusion. Un squash fait hors de gitwebsyno n'est pas reconnu : sa branche reste.
+- L'**Historique des accès** garde le nom et le commit de chaque branche supprimée : `git push origin COMMIT:refs/heads/NOM` depuis un clone qui a encore ce commit la recrée.
+- Sur un **miroir entrant**, la suppression est désactivée : la branche reviendrait à la synchronisation suivante. Supprime-la sur l'autre serveur.
 
 ### Conflits
 La boîte de fusion liste les fichiers en conflit. Résous-les en local :
@@ -627,7 +634,7 @@ Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les 
 | Description | Texte affiché sur les cartes du dépôt |
 | Renommer | Change le nom dans la même organisation. Les PR, droits et clés suivent |
 | Branche par défaut | Branche affichée à l'ouverture du dépôt et visée par les nouvelles PR (page **Général**) |
-| Branches | Branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, interdiction des force-push |
+| Branches | Branches protégées (`main, release/*` : on passe par une PR), qui peut y fusionner, qui peut y pousser directement, revue approuvée exigée, interdiction des force-push, suppression de la branche source après une fusion |
 | Accès | Utilisateurs et équipes ajoutés directement au dépôt, avec leur rôle |
 | Qui a accès | Rôle effectif de chaque personne et d'où il vient |
 | Historique des accès | Qui a donné ou retiré quels droits sur ce dépôt, et quand |
@@ -1094,6 +1101,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `keys.py` | Clés SSH et lancement du sshd intégré |
 | `transport.py` | git en SSH (commande forcée) et en HTTP (`git http-backend`) |
 | `prs.py` | Pull requests, fusion, API appelée par les hooks |
+| `branches.py` | Branches déjà fusionnées : lesquelles supprimer sans rien perdre |
 | `keywords.py` | Mots-clés des commits (`Fixes #12`) et options de push des demandes |
 | `templates.py` | Modèles de demande (par défaut, enregistrés, fichiers du dépôt) |
 | `ci.py`, `pages_ci.py` | CI : file d'attente, tâches sur le NAS, journal, pastilles ✓ ✗ |

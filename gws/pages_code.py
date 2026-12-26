@@ -1,10 +1,16 @@
 """Pages de navigation dans le code : arborescence, fichiers, commits, branches, tags, comparaison."""
+import json
 import mimetypes
 from datetime import date, timedelta
+from urllib.parse import urlencode
 
 from .i18n import T
-from .config import e, MAX_BLOB, MAX_DIFF, NotFound, PER_PAGE, url
-from .gitrepo import authors, branch_sha, clean_path, default_branch, git, log, LOG_FMT, ls_tree, parse_log, refs, resolve
+from .config import e, MAX_BLOB, MAX_DIFF, NotFound, PER_PAGE, redirect, url
+from .gitrepo import (
+    authors, branch_sha, clean_path, default_branch, git, is_archived, log, LOG_FMT, ls_tree, parse_log, read_only_notice, refs,
+    repo_writable, resolve)
+from .accounts import acc, need_repo, WRITE
+from .branches import delete_merged, merged_branches, pull_mirror
 from .diff import parse_diff, render_diff
 from .web import (
     avatar, clone_box, commit_rows, crumbs, empty_repo, fdate, human_size, ICON_BRANCH, ICON_CAL, ICON_COMMIT, ICON_DIR,
@@ -357,12 +363,72 @@ def page_branches(name, repo, q):
                     f'<td class="muted">{e(b["subject"][:70])}</td>'
                     f'<td class="right muted">{when(b["date"])}</td><td class="right">{ahead}</td>'
                     f'<td class="right"><a href="{url(name, "commits", ref=b["name"])}">Commits</a> {cmp}</td></tr>')
-    body = (f'<div class="bar"><h2 class="grow" style="margin:0">Branches <span class="count">{len(heads)}</span></h2>'
+    clean = (f'<a class="btn" href="{url(name, "branches/merged")}">{T("Branches fusionnées")}</a>'
+             if len(heads) > 1 and acc().repo(name) >= WRITE else "")
+    body = (f'<div class="bar"><h2 class="grow" style="margin:0">Branches <span class="count">{len(heads)}</span></h2>{clean}'
             f'<input type="search" id="filter" placeholder="{T("Filtrer…")}"></div>')
     body += (f'<div class="box"><table class="list"><tbody>'
              + "".join(r.replace("<tr>", f'<tr data-name="{e(b["name"].lower())}">', 1) for r, b in zip(rows, heads))
              + "</tbody></table></div>") if rows else f'<div class="box empty">{T("Aucune branche.")}</div>'
     return page(f"Branches · {name}", body, repo_header(name, "branches"))
+
+
+def page_merged_branches(name, repo, q):
+    """Liste des branches déjà fusionnées, à cocher, avant de les supprimer d'un coup."""
+    need_repo(name, WRITE)
+    default = default_branch(repo)
+    found = merged_branches(name, repo)
+    mirror = pull_mirror(name)
+    note = ""
+    if not repo_writable(repo):
+        note = read_only_notice()
+    elif is_archived(repo):
+        note = f'<div class="flash warn">{T("Ce dépôt est archivé.")}</div>'
+    elif mirror:
+        note = (f'<div class="flash warn">{T("Ce dépôt est recopié de {url} (miroir entrant) : une branche supprimée ici reviendrait à la synchronisation suivante. Supprimez-la sur ce serveur, elle disparaîtra d’ici toute seule.", url=e(mirror["url"]))}'
+                + (f' {T("Sur GitHub, l’option « Automatically delete head branches » (Settings → General) le fait à chaque fusion.")}' if "github.com/" in mirror["url"] else "")
+                + "</div>")
+    rows = ""
+    for b in found:
+        why = (f'<a href="{url(name, "pull/" + str(b["pr"]))}">{T("PR #{n} fusionnée", n=b["pr"])}</a>' if b["pr"]
+               else T("contenue dans {branch}", branch=e(default)))
+        box = "" if note else f'<input type="checkbox" name="branch" value="{b["sha"]} {e(b["name"])}" checked aria-label="{e(b["name"])}"> '
+        rows += (f'<tr><td class="n"><label>{box}{ICON_BRANCH}<span class="mono">{e(b["name"])}</span></label></td>'
+                 f'<td class="muted">{e(b["subject"][:70])}</td><td class="muted">{why}</td><td class="right muted">{when(b["date"])}</td></tr>')
+    table = f'<div class="box"><table class="list"><tbody>{rows}</tbody></table></div>'
+    if not found:
+        table = f'<div class="box empty">{T("Aucune branche fusionnée à supprimer.")}</div>'
+    elif not note:
+        ask = e(json.dumps(T("Supprimer les branches cochées ?")))
+        table = (f'<form method="post" action="{url(name, "branches/merged")}" onsubmit="return confirm({ask})">{table}'
+                 f'<div class="bar"><span class="grow"></span><button class="btn red">{T("Supprimer les branches cochées")}</button></div></form>')
+    body = (f'<div class="bar"><h2 class="grow" style="margin:0">{T("Branches fusionnées")} <span class="count">{len(found)}</span></h2>'
+            f'<a class="btn" href="{url(name, "branches")}">{T("Toutes les branches")}</a></div>{flash_from(q)}{note}'
+            f'<p class="muted">{T("Tout leur contenu est déjà dans {branch}. Ne sont jamais proposées : la branche par défaut, les branches protégées, celle du site statique, celles d’une PR ouverte et celles qui ont reçu des commits après leur fusion.", branch=f"<b class=mono>{e(default or '')}</b>")}</p>{table}')
+    return page(f"{T('Branches fusionnées')} · {name}", body, repo_header(name, "branches"))
+
+
+def post_merged_branches(name, repo, form):
+    need_repo(name, WRITE)
+    back = url(name, "branches/merged")
+
+    def done(**kw):
+        return redirect(back + "?" + urlencode(kw))
+    if not repo_writable(repo):
+        return done(err=T("Les dépôts sont montés en lecture seule."))
+    if is_archived(repo):
+        return done(err=T("Ce dépôt est archivé."))
+    if pull_mirror(name):
+        return done(err=T("Ce dépôt est recopié d’un autre serveur (miroir entrant) : une branche supprimée ici revient à la synchronisation suivante."))
+    wanted = {(b, sha) for sha, _, b in (v.partition(" ") for v in form.get("branch", []))}
+    if not wanted:
+        return done(err=T("Aucune branche cochée."))
+    gone = delete_merged(name, repo, wanted)
+    left = len(wanted) - len(gone)
+    msg = T("Branches supprimées : {names}.", names=", ".join(gone[:10]) + ("…" if len(gone) > 10 else "")) if gone else ""
+    if left:
+        return done(err=(msg + " " + T("Gardées, car elles ont changé entre-temps : {n}.", n=left)).strip())
+    return done(msg=msg)
 
 
 def page_tags(name, repo, q):
