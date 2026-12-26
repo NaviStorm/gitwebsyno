@@ -487,6 +487,24 @@ git push -o issue=12 -o issue.assignee=marie origin my-branch
 
 You need the Planner role (or higher) on the repository. The result is shown in the terminal (`Issue #5 created: http://…`). `pr.…` and `issue.…` options can be combined in the same push.
 
+### Discussions
+**Discussions** tab: questions, ideas, announcements, anything that is not a task to close. They have their own numbering and follow the repository's permissions: anyone with access, even Guest, can see them and post.
+
+- **Categories**: General, Ideas, Q&A, Announcements (posted by maintainers), Show and tell. The left column filters by category; the tabs show open discussions, closed ones, or **unanswered** questions.
+- **Chosen answer**: in **Q&A**, the author of the question (or a Planner) clicks **✓ Mark as answer** under a comment. The question is then marked **✓ Answered**, with a direct link to the answer, whose author is notified.
+- Reply threads, reactions, @mentions, editing and deleting a comment, **Subscribe**: same as issues. Notifications show up in the bell and by email.
+- **Lock**: only Planners and above can still post. **Pin**: the discussion stays at the top of the list.
+- Search has a **Discussions** tab.
+- **Turn off**: **Settings → General → Discussions**. The tab and pages disappear, nothing is deleted.
+
+| Action | Guest | Planner, Reporter, Developer | Maintainer | Owner |
+|---|---|---|---|---|
+| See, start, reply, react | ✓ | ✓ | ✓ | ✓ |
+| Edit, close, choose the answer | their own | ✓ | ✓ | ✓ |
+| Lock | | ✓ | ✓ | ✓ |
+| Post an announcement, pin | | | ✓ | ✓ |
+| Delete | | | | ✓ |
+
 ---
 
 ## 8. The pull request cycle
@@ -599,7 +617,7 @@ git push                           # the PR updates and becomes mergeable again
 ## 9. Repository settings
 Repository → **Settings** tab (maintainers and owners). The menu on the left has one page per topic:
 
-- **General**: name, description, default branch, wiki, and the **danger zone** (transfer, archive, delete). The name and the danger zone are for owners only;
+- **General**: name, description, default branch, wiki, discussions, and the **danger zone** (transfer, archive, delete). The name and the danger zone are for owners only;
 - **Permissions**: access, access history;
 - **Code and automation**: branches, issue templates, CI, CI runners (administrators), webhooks, mirrors, Git LFS, static pages, Git hooks;
 - **Security**: deploy keys, CI secret variables, secret detection (administrators).
@@ -620,6 +638,7 @@ Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old l
 | Webhooks | Messages to Slack, Discord or any URL (see the Webhooks section) |
 | Modèles de demande (issue templates) | Templates offered when creating an issue (see Issues) |
 | Wiki | Turn the wiki on or off (pages are kept) |
+| Discussions | Turn discussions on or off (they are kept) |
 | Secret detection | Look for secrets already in the history (administrators; see Hooks) |
 | Hooks Git | Hook status, button to (re)install |
 | Transférer (transfer) | Moves the repository to another organization, your personal space or the top level (admin). Teams from the old organization lose their access (global teams keep it) |
@@ -701,11 +720,12 @@ curl -H "Authorization: Bearer gws_xxxxx" -d method=squash http://NAS_IP:8200/ap
 ---
 
 ## 12. Search
-**Search…** box at the top of every page (all the repositories you can see), and **Search this repository** box in a repository's header. Four tabs:
+**Search…** box at the top of every page (all the repositories you can see), and **Search this repository** box in a repository's header. Five tabs:
 
 - **Code**: content and names of the files on the **default branch** (case-insensitive). Each file shows up to three matching lines; clicking a line number opens the file at that line.
 - **Issues**: title, description and comments. Private notes only show up for their author and administrators.
 - **Pull requests**: title, description, branch name and comments.
+- **Discussions**: title, text and comments.
 - **Commits**: commit messages on all branches.
 
 The searched text is highlighted. At most 100 results per tab; narrow the search if the list says “first ones only”.
@@ -1074,7 +1094,8 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `diff.py` | Diff parsing and rendering |
 | `web.py` | HTML layout, styles, icons, shared components |
 | `static/` | gitwebsyno icon (browser tab, header, home screen) |
-| `pages_code.py`, `pages_compare.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
+| `pages_compare.py` | Compare page (branches, tags, commits) |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
 
 ### Tests

@@ -485,6 +485,24 @@ git push -o issue=12 -o issue.assignee=marie origin ma-branche
 
 Il faut le rôle Planificateur (ou plus) sur le dépôt. Le résultat s'affiche dans le terminal (`Demande #5 créée : http://…`). Les options `pr.…` et `issue.…` peuvent être combinées dans le même push.
 
+### Discussions
+Onglet **Discussions** : questions, idées, annonces, tout ce qui n'est pas une tâche à fermer. Elles ont leur propre numérotation et suivent les droits du dépôt : toute personne qui y a accès, même Invité, les voit et peut y écrire.
+
+- **Catégories** : Général, Idées, Questions et réponses, Annonces (publiées par les mainteneurs), Présentations. La colonne de gauche filtre par catégorie ; les onglets montrent les discussions ouvertes, fermées, ou les questions **sans réponse**.
+- **Réponse choisie** : dans **Questions et réponses**, l'auteur de la question (ou un Planificateur) clique sur **✓ Choisir comme réponse** sous un commentaire. La question porte alors la mention **✓ Répondue**, avec un lien direct vers la réponse, dont l'auteur est prévenu.
+- Fil de réponses, réactions, @mentions, modification et suppression d'un commentaire, **S'abonner** : comme pour les demandes. Les notifications arrivent dans la cloche et par e-mail.
+- **Verrouiller** : seuls les Planificateurs et plus peuvent encore écrire. **Épingler** : la discussion reste en haut de la liste.
+- La recherche a un onglet **Discussions**.
+- **Désactiver** : **Paramètres → Général → Discussions**. L'onglet et les pages disparaissent, rien n'est effacé.
+
+| Action | Invité | Planificateur, Rapporteur, Développeur | Mainteneur | Propriétaire |
+|---|---|---|---|---|
+| Voir, ouvrir, répondre, réagir | ✓ | ✓ | ✓ | ✓ |
+| Modifier, fermer, choisir la réponse | les siennes | ✓ | ✓ | ✓ |
+| Verrouiller | | ✓ | ✓ | ✓ |
+| Publier une annonce, épingler | | | ✓ | ✓ |
+| Supprimer | | | | ✓ |
+
 ---
 
 ## 8. Le cycle d'une pull request
@@ -597,7 +615,7 @@ git push                           # la PR se met à jour et redevient fusionnab
 ## 9. Paramètres d'un dépôt
 Dépôt → onglet **Paramètres** (mainteneurs et propriétaires). Le menu de gauche a une page par rubrique :
 
-- **Général** : nom, description, branche par défaut, wiki, et la **zone danger** (transférer, archiver, supprimer). Le nom et la zone danger sont réservés aux propriétaires ;
+- **Général** : nom, description, branche par défaut, wiki, discussions, et la **zone danger** (transférer, archiver, supprimer). Le nom et la zone danger sont réservés aux propriétaires ;
 - **Droits** : accès, historique des accès ;
 - **Code et automatisation** : branches, modèles de demande, CI, exécuteurs de CI (administrateurs), webhooks, miroirs, Git LFS, pages statiques, hooks Git ;
 - **Sécurité** : clés de déploiement, variables secrètes de la CI, détection de secrets (administrateurs).
@@ -618,6 +636,7 @@ Chaque rubrique a son adresse, par exemple `/mon-depot/-/settings/mirrors`. Les 
 | Miroirs | Copie automatique vers un autre serveur (GitHub…) ou depuis un autre serveur (voir Miroirs) |
 | Webhooks | Messages vers Slack, Discord ou une URL (voir la section Webhooks) |
 | Wiki | Activer ou désactiver le wiki (les pages sont conservées) |
+| Discussions | Activer ou désactiver les discussions (elles sont conservées) |
 | Détection de secrets | Chercher les secrets déjà présents dans l'historique (administrateurs ; voir Les hooks) |
 | Hooks Git | État des hooks, bouton pour (ré)installer |
 | Transférer | Déplace le dépôt vers une autre organisation, ton espace personnel ou la racine (admin). Les équipes de l'ancienne organisation perdent leur accès (les équipes globales le gardent) |
@@ -699,11 +718,12 @@ curl -H "Authorization: Bearer gws_xxxxx" -d method=squash http://IP_DU_NAS:8200
 ---
 
 ## 12. Recherche
-Champ **Rechercher…** en haut de chaque page (tous les dépôts que tu peux voir), et champ **Rechercher dans ce dépôt** dans l'en-tête d'un dépôt. Quatre onglets :
+Champ **Rechercher…** en haut de chaque page (tous les dépôts que tu peux voir), et champ **Rechercher dans ce dépôt** dans l'en-tête d'un dépôt. Cinq onglets :
 
 - **Code** : contenu et noms des fichiers de la **branche par défaut** (sans tenir compte des majuscules). Chaque fichier montre jusqu'à trois lignes trouvées ; un clic sur un numéro ouvre le fichier à cette ligne.
 - **Demandes** : titre, description et commentaires. Les notes privées n'apparaissent que pour leur auteur et les administrateurs.
 - **Pull requests** : titre, description, nom de branche et commentaires.
+- **Discussions** : titre, texte et commentaires.
 - **Commits** : messages de commit de toutes les branches.
 
 Le texte cherché est surligné. Au plus 100 résultats par onglet ; précise la recherche si la liste indique « premiers seulement ».
@@ -1072,7 +1092,8 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `diff.py` | Analyse et affichage des diffs |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
 | `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
-| `pages_code.py`, `pages_compare.py`, `pages_pulls.py`, `pages_issues.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
+| `pages_compare.py` | Page Comparer (branches, tags, commits) |
+| `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
 
 ### Tests
