@@ -34,7 +34,7 @@ def menu():
         ("", [("general", T("Général"), ICON_GEAR)]),
         (T("Droits"), [("access", T("Accès"), ICON_TEAM), ("audit", T("Historique des accès"), ICON_CAL)]),
         (T("Code et automatisation"), [
-            ("branches", "Branches", ICON_BRANCH), ("templates", T("Modèles de demande"), ICON_ISSUE), ("ci", "CI", ICON_CI),
+            ("branches", "Branches", ICON_BRANCH), ("templates", T("Modèles"), ICON_ISSUE), ("ci", "CI", ICON_CI),
             ("runners", T("Exécuteurs de CI"), ICON_SERVER), ("webhooks", "Webhooks", ICON_BELL), ("mirrors", T("Miroirs"), ICON_SYNC),
             ("import", T("Import GitHub"), ICON_IMPORT),
             ("lfs", "Git LFS", ICON_ARCHIVE), ("pages", T("Pages statiques"), ICON_BROWSER), ("hooks", T("Hooks Git"), ICON_CODE)]),

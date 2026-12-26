@@ -470,7 +470,7 @@ def ensure_ns_dir(ns):
 
 # Tables dont la colonne repo suit un renommage ou un transfert de dépôt.
 REPO_TABLES = ("prs", "issues", "repo_users", "repo_teams", "ssh_keys", "audit", "releases", "webhooks", "issue_templates", "ci_runs",
-               "forks", "fork_prs", "mirrors", "lfs_locks", "packages", "secret_scans",
+               "forks", "fork_prs", "stars", "mirrors", "lfs_locks", "packages", "secret_scans",
                "ci_runner_repos", "ci_secrets", "ci_schedules", "dep_alerts", "dep_ignored", "discussions", "github_imports", "github_items")
 
 
@@ -493,7 +493,7 @@ def db_rename_ns(old, new):
 def db_forget_repo(name):
     with _db_write, db() as con:
         for t in ("repo_users", "repo_teams", "ssh_keys", "webhooks", "forks", "mirrors", "lfs_locks", "packages", "secret_scans",
-                  "ci_runs", "ci_runner_repos", "ci_secrets", "ci_schedules", "dep_alerts", "dep_ignored", "github_imports"):
+                  "ci_runs", "ci_runner_repos", "ci_secrets", "ci_schedules", "dep_alerts", "dep_ignored", "github_imports", "stars"):
             con.execute(f"DELETE FROM {t} WHERE repo=?", (name,))
         con.execute("DELETE FROM forks WHERE parent=?", (name,))  # ses forks deviennent des dépôts indépendants
     write_authorized_keys()

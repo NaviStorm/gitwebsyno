@@ -256,7 +256,7 @@ An organization is a folder under `/volume1/git`: `/volume1/git/novaos/app.git` 
 - **Personal spaces**: `/volume1/git/alice/…` belongs to the `alice` account, which owns it.
 - One level only: no sub-organizations.
 
-The home page lists your organizations, then the repositories outside organizations that you can see. An organization is only visible to its members (direct, through a team, or through a repository).
+The home page lists your favorite repositories, your organizations, then the repositories outside organizations that you can see. An organization is only visible to its members (direct, through a team, or through a repository).
 
 ---
 
@@ -427,7 +427,7 @@ Mentioning a team emails **all its members** (if they have an address and notifi
 **New issue** first offers a choice of templates (as on GitHub): a template prefills the title, description and labels. **Open a blank issue** skips it.
 
 - Out of the box, two default templates: **Report a bug** (`bug` label, sections “What happens”, “What should happen”, “Steps to reproduce”…) and **Suggest an improvement** (`enhancement` label).
-- **Settings → Issue templates** (maintainers and owners): add your own templates (name, short description, title prefix such as `[Bug] `, labels, suggested text), edit or delete them. As soon as a repository has templates of its own, the default ones are no longer offered. **Don't offer the default templates** opens the blank form directly.
+- **Settings → Templates** (maintainers and owners): add your own templates (name, short description, title prefix such as `[Bug] `, labels, suggested text), edit or delete them. As soon as a repository has templates of its own, the default ones are no longer offered. **Don't offer the default templates** opens the blank form directly.
 - The default branch's `.github/ISSUE_TEMPLATE/*.md` (or `.gitwebsyno/ISSUE_TEMPLATE/*.md`) files are read too, with their usual header:
 
 ```
@@ -554,6 +554,7 @@ Available options, combinable:
 | `-o pr.title="…"` | Title |
 | `-o pr.target=develop` | Target branch (defaults to the repository's default branch) |
 | `-o pr.description="Line 1\nLine 2"` | Markdown description. `\n` is a line break |
+| `-o pr.template="…"` | Fills in the description (and the title, if not given) from this pull request template |
 | `-o pr.draft` | Creates the PR as a draft |
 
 > Options are only read when the push sends new commits. If git answers "Everything up-to-date", no hook runs: create the PR from the browser instead.
@@ -568,6 +569,15 @@ git pr "My title"
 - Repository → **Pull requests** tab → **Nouvelle pull request** (write role). Pick the **target** and **source**, check the diff, then enter the title and description, and tick Brouillon (draft) if needed.
 - Or click the yellow banner "La branche X a été poussée… → Ouvrir une pull request" (branch X was pushed… → open a pull request).
 - Or follow the link printed by a plain `git push`.
+
+### Pull request templates
+A template prefills the description of a new pull request (for example: what changes, how to test). Without a template, the description comes from the commits, as before.
+
+- **Settings → Templates → Pull request templates** (maintainers and owners): name, short description, title prefix and suggested text. The prefix goes before the title taken from the commits.
+- Files on the default branch are read too, as on GitHub: `PULL_REQUEST_TEMPLATE.md` and the `PULL_REQUEST_TEMPLATE/*.md` folder, in `.gitwebsyno/`, `.github/`, `docs/` or at the root (the first place that has any). The `name:`, `about:`, `title:` header is optional.
+- The first template is applied by default; a menu above the title offers the others or **No template**. Switch templates before writing: the page reloads.
+- `{commits}` in the text is replaced with the description taken from the commits (the commit message, or the list if there are several).
+- On push: `git push -o pr.template="Template name"`. Without this option, no template is applied. A PR proposed from a fork uses the original repository's templates.
 
 ### Updating, reviewing, commenting
 - Pushing new commits to the source branch updates the PR. The diff is recomputed on each view.
@@ -660,7 +670,7 @@ Repository → **Settings** tab (maintainers and owners). The menu on the left h
 
 - **General**: name, description, default branch, wiki, discussions, and the **danger zone** (transfer, archive, delete). The name and the danger zone are for owners only;
 - **Permissions**: access, access history;
-- **Code and automation**: branches, issue templates, CI, CI runners (administrators), webhooks, mirrors, GitHub import, Git LFS, static pages, Git hooks;
+- **Code and automation**: branches, templates, CI, CI runners (administrators), webhooks, mirrors, GitHub import, Git LFS, static pages, Git hooks;
 - **Security**: deploy keys, CI secret variables, dependency alerts, secret detection (administrators).
 
 Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old links (`/-/settings#mirrors`) lead to the right page.
@@ -678,7 +688,7 @@ Each topic has its own address, for example `/my-repo/-/settings/mirrors`. Old l
 | Mirrors | Automatic copy to another server (GitHub…) or from another server (see Mirrors) |
 | GitHub import | Copies the issues and PRs of a GitHub repository (owners; see Mirrors) |
 | Webhooks | Messages to Slack, Discord or any URL (see the Webhooks section) |
-| Modèles de demande (issue templates) | Templates offered when creating an issue (see Issues) |
+| Modèles (templates) | Templates offered when creating an issue (see Issues) or a pull request (see The pull request cycle) |
 | Wiki | Turn the wiki on or off (pages are kept) |
 | Dependency alerts | Report dependencies with a known vulnerability; sends their name and version to OSV (see Hooks) |
 | Discussions | Turn discussions on or off (they are kept) |
@@ -977,6 +987,7 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 
 ## 17. Browsing and editing code
 
+- **Favoris** (Favorites): click a repository's star (at the top of its pages, or on its card) to find it at the top of the home page, even when it belongs to an organization. Only you see your favorites, and they follow a renamed or moved repository.
 - **Commits** (repository tab): commits grouped by day, with author and age. At the top, the branch or tag menu, then the **author** and **period** filters (7 days, 30 days, 12 months or custom dates); they can be combined. To the right of each commit: its short hash, a button to **copy the full hash** and a **<>** button to browse the code at that commit.
 - **Historique** (History, on a file): the commits that changed it.
 - **Blame** (on a file): for each line, the last commit that changed it, with its author and date. Consecutive lines from the same commit are grouped; clicking the commit opens it. No blame for a binary or too large file.
@@ -1172,7 +1183,8 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `branches.py` | Already merged branches: which ones can be deleted without losing anything |
 | `keywords.py` | Commit keywords (`Fixes #12`) and issue push options |
 | `pages_tasks.py` | Issue sub-tasks and time tracking |
-| `templates.py` | Issue templates (default, saved, repository files) |
+| `stars.py` | Favorite repositories |
+| `templates.py` | Issue and pull request templates (default, saved, repository files) |
 | `ci.py`, `pages_ci.py` | CI: queue, jobs on the NAS, log, ✓ ✗ badges |
 | `ci_config.py`, `ci_files.py`, `ci_schedule.py`, `ci_secrets.py` | Reading `.gitwebsyno/ci.ini`; CI artifacts, scheduled jobs and secret variables |
 | `runners.py`, `tools/gitwebsyno-runner` | Runners: API and administration; program to install on the other machine |

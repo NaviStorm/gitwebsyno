@@ -14,18 +14,20 @@ from .accounts import (
     acc, db_rename_ns, get_user, namespace_taken, namespaces, need_org, org_members, org_teams,
     audit, audit_rows, role_tr, ROLE_LABEL, ROLES, tr, team_base, team_maintainer, team_get, team_label, team_url, valid_name)
 from .prs import open_counts
+from .stars import star_button, stars
 from .web import (
     admin_tabs, audit_box, flash_from, ICON_BRANCH, ICON_GEAR, ICON_ORG, ICON_PR, ICON_REPO, ICON_TEAM, ICON_USER, mini_form,
     page, role_select, user_select, when, who_html)
 
 
-def repo_cards(items, prs):
+def repo_cards(items, prs, starred, back):
+    """back : page où ramène l'étoile (« home » ou « ns », voir stars.star_button)."""
     if not items:
         return ""
     return '<div class="cards">' + "".join(
         f'<div class="card" data-name="{e(i["name"].lower())}">'
         f'<h3>{ICON_REPO}<a href="{url(i["name"])}">{e(i["name"])}</a>'
-        + (f' <span class="badge">{T("Archivé")}</span>' if i["archived"] else "") + '</h3>'
+        + (f' <span class="badge">{T("Archivé")}</span>' if i["archived"] else "") + star_button(i["name"], i["name"] in starred, back) + '</h3>'
         f'<div class="muted">{e(i["desc"]) if i["desc"] else "&nbsp;"}</div>'
         f'<div class="meta"><span>{ICON_BRANCH} {T("{n} branches" if i["branches"] > 1 else "{n} branche", n=i["branches"])}</span>'
         + (f'<a href="{url(i["name"], "pulls")}">{ICON_PR} {prs.get(i["name"], 0)} PR</a>' if prs.get(i["name"]) else "")
@@ -50,6 +52,10 @@ def page_index(q):
     orgs = namespaces()[0]
     prs = open_counts()
     vis = [n for n in repos if a.repo(n)]
+    starred = stars()
+    favs = sorted(repo_items([n for n in vis if n in starred], repos), key=lambda i: i["name"].lower())
+    fav_html = (f'<h2>{T("Favoris")} <span class="count">{len(favs)}</span></h2><div style="margin-bottom:24px">'
+                f'{repo_cards(favs, prs, starred, "home")}</div>') if favs else ""
     org_html = ""
     shown_orgs = [o for o in sorted(orgs, key=str.lower) if a.sees_org(o)]
     if shown_orgs:
@@ -64,14 +70,14 @@ def page_index(q):
     loose = [n for n in vis if "/" not in n or n.split("/", 1)[0] not in orgs]
     items = repo_items(loose, repos)
     if items:
-        cards = repo_cards(items, prs)
+        cards = repo_cards(items, prs, starred, "home")
     elif not vis and not repos and a.admin:
         cards = ('<div class="box empty">' + T("Aucun dépôt trouvé dans {dir}.", dir=f'<span class="mono">{e(REPOS_DIR)}</span>')
                  + f'<br>{T("Vérifiez le volume monté et les droits d'accès.")}</div>')
     else:
         cards = f'<div class="box empty">{T("Aucun dépôt hors organisation.")}</div>'
     new_btn = f'<a class="btn green" href="/-/new">{T("Nouveau dépôt")}</a>' if a.create_targets() else ""
-    body = (f'{org_html}<div class="bar"><h2 style="margin:0" class="grow">{T("Dépôts")} <span class="count">{len(items)}</span></h2>'
+    body = (f'{fav_html}{org_html}<div class="bar"><h2 style="margin:0" class="grow">{T("Dépôts")} <span class="count">{len(items)}</span></h2>'
             f'<input type="search" id="filter" placeholder="{T("Rechercher…")}">{new_btn}</div>{cards}')
     return page(site_title(), flash_from(q) + body)
 
@@ -109,7 +115,7 @@ def page_ns(ns, kind, q):
         intro += contrib_box(ns)
     body = (flash_from(q) + intro + f'<div class="bar"><h2 style="margin:0" class="grow">{T("Dépôts")} <span class="count">{len(items)}</span></h2>'
             f'<input type="search" id="filter" placeholder="{T("Rechercher un dépôt…")}">{new_btn}</div>'
-            + (repo_cards(items, prs) or f'<div class="box empty">{T("Aucun dépôt visible ici.")}</div>'))
+            + (repo_cards(items, prs, stars(), "ns") or f'<div class="box empty">{T("Aucun dépôt visible ici.")}</div>'))
     return page(ns, body, ns_header(ns, kind, "repos"))
 
 
