@@ -78,7 +78,7 @@ def page_index(q):
         cards = f'<div class="box empty">{T("Aucun dépôt hors organisation.")}</div>'
     new_btn = f'<a class="btn green" href="/-/new">{T("Nouveau dépôt")}</a>' if a.create_targets() else ""
     body = (f'{fav_html}{org_html}<div class="bar"><h2 style="margin:0" class="grow">{T("Dépôts")} <span class="count">{len(items)}</span></h2>'
-            f'<input type="search" id="filter" placeholder="{T("Rechercher…")}">{new_btn}</div>{cards}')
+            f'<input type="search" id="gws-filter" placeholder="{T("Rechercher…")}">{new_btn}</div>{cards}')
     return page(site_title(), flash_from(q) + body)
 
 
@@ -114,7 +114,7 @@ def page_ns(ns, kind, q):
         from .stats import contrib_box
         intro += contrib_box(ns)
     body = (flash_from(q) + intro + f'<div class="bar"><h2 style="margin:0" class="grow">{T("Dépôts")} <span class="count">{len(items)}</span></h2>'
-            f'<input type="search" id="filter" placeholder="{T("Rechercher un dépôt…")}">{new_btn}</div>'
+            f'<input type="search" id="gws-filter" placeholder="{T("Rechercher un dépôt…")}">{new_btn}</div>'
             + (repo_cards(items, prs, stars(), "ns") or f'<div class="box empty">{T("Aucun dépôt visible ici.")}</div>'))
     return page(ns, body, ns_header(ns, kind, "repos"))
 

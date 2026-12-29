@@ -126,7 +126,7 @@ def page_list(q):
     tabs = "".join(f'<a class="{"on" if k == tab else ""}" href="{BASE}{"" if k == "mine" else "?tab=" + k}">{lbl}</a>'
                    for k, lbl in (("mine", T("Mes extraits")), ("shared", T("Partagés avec moi")), ("all", T("Ouverts à tous"))))
     body = (flash_from(q) + f'<h2 style="margin-top:0">{T("Extraits de code")}</h2>'
-            f'<div class="bar"><input type="search" id="filter" placeholder="{T("Filtrer les extraits…")}"><span class="grow"></span>'
+            f'<div class="bar"><input type="search" id="gws-filter" placeholder="{T("Filtrer les extraits…")}"><span class="grow"></span>'
             f'<a class="btn green" href="{BASE}/new">{T("Nouvel extrait")}</a></div>'
             f'<div class="box"><div class="boxhead subtabs">{tabs}</div>'
             + (f'<table class="list"><tbody>{items}</tbody></table>' if items else f'<div class="empty">{T("Aucun extrait ici.")}</div>') + "</div>")

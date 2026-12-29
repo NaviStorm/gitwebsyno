@@ -81,7 +81,7 @@ def page_pulls(name, repo, q):
             f'<a class="{"on" if state == "closed" else ""}" href="{url(name, "pulls", state="closed")}">✓ {T("{n} fermées" if n_closed > 1 else "{n} fermée", n=n_closed)}</a>')
     new_btn = "" if is_archived(repo) or acc().repo(name) < 2 else f'<a class="btn green" href="{url(name, "pulls/new")}">{T("Nouvelle pull request")}</a>'
     body = (flash_from(q) + pr_suggestions(name, repo, heads, default)
-            + f'<div class="bar"><input type="search" id="filter" placeholder="{T("Filtrer les pull requests…")}">'
+            + f'<div class="bar"><input type="search" id="gws-filter" placeholder="{T("Filtrer les pull requests…")}">'
               f'<span class="grow"></span>{queue_button(name, repo)}{new_btn}</div>'
             + f'<div class="box"><div class="boxhead subtabs">{tabs}</div>'
             + (f'<table class="list"><tbody>{"".join(rows)}</tbody></table>' if rows else

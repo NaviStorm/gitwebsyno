@@ -992,6 +992,7 @@ Each backup is a `gitwebsyno-YYYYMMDD-HHMMSS/` folder:
 - **Historique** (History, on a file): the commits that changed it.
 - **Blame** (on a file): for each line, the last commit that changed it, with its author and date. Consecutive lines from the same commit are grouped; clicking the commit opens it. No blame for a binary or too large file.
 - **Brut** (Raw): the file as is.
+- **Contents** (README and `.md` files): from 3 headings up, a panel on the left lists level 1 to 3 headings and follows the section being read. A click goes there and changes the address (`#heading-name`), which you can copy to share a section. **«** collapses it (the choice is kept in the browser). On a phone or in a small window, the **Contents** button opens it over the document. Nothing to add to the documents. Anchors follow GitHub's rule (`## Road map` gives `#road-map`, then `-1`, `-2` for identical headings); the only exception is a heading whose anchor would start with `gws-`, reserved for the interface, which gets `titre-` in front. Headings inside a quote or a list and level 4 to 6 headings have an anchor but are not in the panel. Beyond 500 headings, only levels 1 and 2 are listed.
 - **Comparer** (Compare, repository tab): choose two branches, tags or commits, in any combination, without opening a pull request. Enter a commit by its hash (short or full) at the bottom of each menu; **⇄** swaps the two sides. The page lists the extra commits and the changed files. When both sides have moved on, **Since the common ancestor** shows only what the compared side changed (as in a pull request) and **Between the two versions** shows every difference. Between two branches, **Open a pull request** is offered. The **Compare** buttons on the Branches and Tags pages and on a commit lead to the same place.
 
 ### Editing in the browser (Developer role or higher)
@@ -1197,6 +1198,7 @@ Backup: the `data/` folder (`gitwebsyno.db` database with PRs, accounts, organiz
 | `diff.py` | Diff parsing and rendering |
 | `pages_compare.py` | Compare page (branches, tags, commits) |
 | `web.py` | HTML layout, styles, icons, shared components |
+| `toc.py` | Table of contents of Markdown documents: headings, anchors and panel |
 | `static/` | gitwebsyno icon (browser tab, header, home screen) |
 | `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `github_import.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | The pages |
 | `app.py` | Routing, HTTP server, startup |
