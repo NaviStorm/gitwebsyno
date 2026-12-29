@@ -207,7 +207,7 @@ def page_issues(name, repo, q):
             f'{T("Jalon :")} <b>{e(milestone)}</b> ' if milestone else "")
         filt = f'<span class="muted">{what}<a href="{url(name, "issues", state=state)}">{T("retirer le filtre")}</a></span>'
     body = (flash_from(q)
-            + f'<div class="bar"><input type="search" id="filter" placeholder="{T("Filtrer les demandes…")}">'
+            + f'<div class="bar"><input type="search" id="gws-filter" placeholder="{T("Filtrer les demandes…")}">'
               f'<a class="btn" href="{url(name, "board", **lq)}">▦ {T("Tableau Kanban")}</a><a class="btn" href="{url(name, "time")}">⏱ {T("Temps passé")}</a>{filt}'
               f'<span class="grow"></span>{new_btn}</div>'
             + f'<div class="box"><div class="boxhead subtabs">{tabs}</div>'

@@ -1972,4 +1972,10 @@ EN = {
     "Sans correspondance :": "Not matched:",
     "Relancer l’import": "Run the import again",
     "Importer": "Import",
+    "Sommaire": "Contents",
+    "Sommaire du document": "Table of contents",
+    "Replier le sommaire": "Collapse the table of contents",
+    "Déplier le sommaire": "Expand the table of contents",
+    "Fermer le sommaire": "Close the table of contents",
+    "Document très long : {n} titres sur {total} sont affichés ici.": "Very long document: {n} of {total} headings are shown here.",
 }

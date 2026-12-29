@@ -399,7 +399,7 @@ JS = r"""
       try{localStorage.setItem('gws_clone',s.selectedIndex)}catch(x){}});
     try{var i=+localStorage.getItem('gws_clone');if(i>0&&i<s.options.length){s.selectedIndex=i;document.getElementById(s.getAttribute('data-clone')).value=s.value}}catch(x){}
   });
-  var f=document.getElementById('filter');
+  var f=document.getElementById('gws-filter');
   if(f){f.addEventListener('input',function(){var q=f.value.toLowerCase();
     document.querySelectorAll('[data-name]').forEach(function(c){c.style.display=c.getAttribute('data-name').indexOf(q)>=0?'':'none'})})}
   // Éditeur Markdown : barre d'icônes, aperçu, raccourcis, suggestions @pseudo.
@@ -427,9 +427,11 @@ JS = r"""
     });
   }
   window.gwsMentions=mentions;
+  // Sans DOMPurify, le HTML du document ne serait pas nettoyé : il reste alors en texte brut.
+  function mdReady(){return !!(window.marked&&marked.parse&&window.DOMPurify&&DOMPurify.sanitize)}
   function renderMd(text,target){
-    if(!window.marked){target.textContent=text;return}
-    var h=marked.parse(text); if(window.DOMPurify) h=DOMPurify.sanitize(h);
+    if(!mdReady()){target.textContent=text;return}
+    var h=DOMPurify.sanitize(marked.parse(text));
     target.innerHTML=h; target.classList.add('markdown'); mentions(target);
     if(window.hljs) target.querySelectorAll('pre code').forEach(function(c){hljs.highlightElement(c)});
   }
@@ -613,7 +615,7 @@ JS = r"""
   });
   document.querySelectorAll('script[type="application/json"][data-md]').forEach(function(s){
     var target=document.getElementById(s.getAttribute('data-md'));
-    if(!window.marked||!target) return;
+    if(!mdReady()||!target) return;
     target.className=''; renderMd(JSON.parse(s.textContent),target);
   });
   if(window.hljs){document.querySelectorAll('code[data-lang]').forEach(function(c){
@@ -810,15 +812,16 @@ def clone_box(name):
         return ""
     sel = ""
     if len(urls) > 1:
-        sel = ('<select data-clone="clone-url">' + "".join(f'<option value="{e(u)}">{e(k)}</option>' for k, u in urls)
+        sel = ('<select data-clone="gws-clone-url">' + "".join(f'<option value="{e(u)}">{e(k)}</option>' for k, u in urls)
                + "</select>")
-    return (f'<div class="clone">{sel}<input id="clone-url" type="text" readonly value="{e(urls[0][1])}">'
-            f'<button class="btn green" data-copy="clone-url">{T("Copier")}</button></div>')
+    return (f'<div class="clone">{sel}<input id="gws-clone-url" type="text" readonly value="{e(urls[0][1])}">'
+            f'<button class="btn green" data-copy="gws-clone-url">{T("Copier")}</button></div>')
 
 
-def md_block(text, target_id):
+def md_block(text, target_id, plain=None):
+    """Markdown mis en forme par le navigateur ; plain : HTML du texte brut affiché sans JavaScript (voir toc.py)."""
     payload = json.dumps(text).replace("<", "\\u003c")
-    return (f'<div id="{target_id}"><pre class="plain">{e(text)}</pre></div>'
+    return (f'<div id="{target_id}"><pre class="plain">{e(text) if plain is None else plain}</pre></div>'
             f'<script type="application/json" data-md="{target_id}">{payload}</script>')
 
 

@@ -14,10 +14,11 @@ from .branches import delete_merged, merged_branches, pull_mirror
 from .diff import parse_diff, render_diff
 from .web import (
     avatar, clone_box, commit_rows, crumbs, empty_repo, fdate, human_size, ICON_BRANCH, ICON_CAL, ICON_COMMIT, ICON_DIR,
-    flash_from, ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, ICON_TEAM, lang_of, md_block, menu, mini_form, page, ref_selector, repo_header, when)
+    flash_from, ICON_FILE, ICON_RELEASE, ICON_REPO, ICON_TAG, ICON_TEAM, lang_of, menu, mini_form, page, ref_selector, repo_header, when)
 from .pages_pulls import pr_suggestions
 from .pages_edit import can_edit
 from .stats import stats_link
+from .toc import document
 from .sitepages import link as site_link
 from .packages import link as packages_link
 from .lfs import blob_info as lfs_blob_info, obj_path as lfs_obj_path, parse_pointer
@@ -76,10 +77,9 @@ def page_tree(name, repo, q):
     readme_html = ""
     if readme:
         text = git(repo, "cat-file", "blob", f"{sha}:{readme}", binary=True)[:MAX_BLOB].decode("utf-8", "replace")
-        body = md_block(text, "readme") if readme.lower().endswith((".md", ".markdown")) \
-            else f'<pre class="plain">{e(text)}</pre>'
-        readme_html = (f'<div class="box"><div class="boxhead">{ICON_FILE}<b>{e(readme.rsplit("/", 1)[-1])}</b></div>'
-                       f'{body}</div>')
+        rhead = f'<div class="boxhead">{ICON_FILE}<b>{e(readme.rsplit("/", 1)[-1])}</b></div>'
+        readme_html = document(text, "gws-readme", rhead) if readme.lower().endswith((".md", ".markdown")) \
+            else f'<div class="box">{rhead}<pre class="plain">{e(text)}</pre></div>'
     crumb = crumbs(name, ref, path) if path else ""
     sugg = "" if path or q.get("ref") else pr_suggestions(name, repo, heads, ref)
     if not path and branch_sha(repo, ref):
@@ -117,6 +117,7 @@ def page_blob(name, repo, q):
                  + mini_form(url(name, "edit"), {"do": "delete", "ref": ref, "base": branch_sha(repo, ref), "old_path": path},
                              "", T("Supprimer"), "btn red", T("Supprimer {path} (commit sur {branch}) ?", path=path, branch=ref)))
     head += "</div>"
+    box = None
     mime = mimetypes.guess_type(fname)[0] or ""
     if lfs and not lfs[2]:
         content = (f'<div class="empty">{T("Fichier suivi par Git LFS, mais son contenu n’a pas été envoyé au serveur.")}'
@@ -134,7 +135,7 @@ def page_blob(name, repo, q):
         else:
             text = data.decode("utf-8", "replace")
             if fname.lower().endswith((".md", ".markdown")):
-                content = md_block(text, "mdview")
+                box = document(text, "gws-mdview", head)
             else:
                 lines = text.split("\n")
                 if lines and lines[-1] == "":
@@ -144,7 +145,7 @@ def page_blob(name, repo, q):
                            f'<pre><code data-lang="{e(lang_of(fname))}">{e(chr(10).join(lines))}</code></pre></div>')
     bar = f'<div class="bar">{ref_selector(repo, name, "blob", ref, {"path": path})}</div>'
     return page(f"{fname} · {name}", flash_from(q) + bar + crumbs(name, ref, path, True)
-                + f'<div class="box">{head}{content}</div>', repo_header(name, "code", ref))
+                + (box or f'<div class="box">{head}{content}</div>'), repo_header(name, "code", ref))
 
 
 def parse_blame(text):
@@ -368,7 +369,7 @@ def page_branches(name, repo, q):
     clean = (f'<a class="btn" href="{url(name, "branches/merged")}">{T("Branches fusionnées")}</a>'
              if len(heads) > 1 and acc().repo(name) >= WRITE else "")
     body = (f'<div class="bar"><h2 class="grow" style="margin:0">Branches <span class="count">{len(heads)}</span></h2>{clean}'
-            f'<input type="search" id="filter" placeholder="{T("Filtrer…")}"></div>')
+            f'<input type="search" id="gws-filter" placeholder="{T("Filtrer…")}"></div>')
     body += (f'<div class="box"><table class="list"><tbody>'
              + "".join(r.replace("<tr>", f'<tr data-name="{e(b["name"].lower())}">', 1) for r, b in zip(rows, heads))
              + "</tbody></table></div>") if rows else f'<div class="box empty">{T("Aucune branche.")}</div>'

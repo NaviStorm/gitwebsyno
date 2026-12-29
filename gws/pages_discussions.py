@@ -135,7 +135,7 @@ def page_discussions(name, repo, q):
                      f'{CATEGORY_ICON[k]} {e(lbl)} <span class="count">{per_cat.get(k, 0)}</span></a></li>' for k, lbl in CATEGORIES.items()))
     new_btn = ("" if is_archived(repo) else
                f'<a class="btn green" href="{url(name, "discussions/new", category=cat)}">{T("Nouvelle discussion")}</a>')
-    body = (flash_from(q) + f'<div class="bar"><input type="search" id="filter" placeholder="{T("Filtrer les discussions…")}">'
+    body = (flash_from(q) + f'<div class="bar"><input type="search" id="gws-filter" placeholder="{T("Filtrer les discussions…")}">'
             f'<span class="grow"></span>{new_btn}</div><div class="dgrid"><nav class="box wikiside"><ul>{nav}</ul></nav>'
             f'<div class="box"><div class="boxhead subtabs">{tabs}</div>'
             + (f'<table class="list"><tbody>{items}</tbody></table>' if items else f'<div class="empty">{T("Aucune discussion ici.")}</div>')

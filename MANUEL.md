@@ -990,6 +990,7 @@ Chaque sauvegarde est un dossier `gitwebsyno-AAAAMMJJ-HHMMSS/` :
 - **Historique** (sur un fichier) : les commits qui l'ont modifié.
 - **Blame** (sur un fichier) : pour chaque ligne, le dernier commit qui l'a modifiée, avec son auteur et sa date. Les lignes consécutives du même commit sont regroupées ; un clic sur le commit l'ouvre. Pas de blame pour un fichier binaire ou trop volumineux.
 - **Brut** : le fichier tel quel.
+- **Sommaire** (README et fichiers `.md`) : à partir de 3 titres, un volet à gauche liste les titres de niveau 1 à 3 et suit la section en cours de lecture. Un clic y mène et change l'adresse (`#nom-du-titre`), à copier pour partager une section. **«** le replie (choix gardé dans le navigateur). Sur téléphone ou petite fenêtre, le bouton **Sommaire** l'ouvre par-dessus le document. Rien à ajouter dans les documents. Les ancres suivent la règle de GitHub (`## Feuille de route` donne `#feuille-de-route`, puis `-1`, `-2` pour les titres identiques) ; seule exception, un titre dont l'ancre commencerait par `gws-`, réservé à l'interface, reçoit `titre-` devant. Les titres d'une citation ou d'une liste et ceux de niveau 4 à 6 ont une ancre mais ne sont pas dans le volet. Au-delà de 500 titres, seuls les niveaux 1 et 2 sont listés.
 - **Comparer** (onglet du dépôt) : choisis deux branches, tags ou commits, dans n'importe quelle combinaison, sans ouvrir de pull request. Un commit se saisit par son hash (court ou complet) en bas de chaque menu ; **⇄** inverse les deux côtés. La page liste les commits en plus et les fichiers modifiés. Si les deux côtés ont avancé, **Depuis l'ancêtre commun** ne montre que les changements du côté comparé (comme une pull request) et **Entre les deux versions** montre toutes les différences. Entre deux branches, **Ouvrir une pull request** est proposé. Les boutons **Comparer** des pages Branches, Tags et d'un commit mènent au même endroit.
 
 ### Modifier dans le navigateur (rôle Développeur ou plus)
@@ -1195,6 +1196,7 @@ Sauvegarde : le dossier `data/` (base `gitwebsyno.db` avec PR, comptes, organisa
 | `diff.py` | Analyse et affichage des diffs |
 | `pages_compare.py` | Page Comparer (branches, tags, commits) |
 | `web.py` | Gabarit HTML, styles, icônes, composants communs |
+| `toc.py` | Sommaire des documents Markdown : titres, ancres et volet |
 | `static/` | Icône de gitwebsyno (onglet, en-tête, écran d'accueil) |
 | `pages_code.py`, `pages_pulls.py`, `pages_issues.py`, `pages_discussions.py`, `pages_snippets.py`, `pages_settings.py`, `settings_menu.py`, `pages_orgs.py`, `pages_account.py`, `pages_search.py`, `pages_board.py`, `pages_releases.py`, `pages_edit.py`, `linecomments.py`, `codeowners.py`, `notifications.py`, `twofa.py`, `wiki.py`, `forks.py`, `magiclink.py`, `passkeys.py`, `devicelogin.py`, `stats.py`, `restapi.py`, `mirrors.py`, `github_status.py`, `github_import.py`, `extauth.py`, `lfs.py`, `sitepages.py`, `packages.py` | Les pages |
 | `app.py` | Routage, serveur HTTP, démarrage |
